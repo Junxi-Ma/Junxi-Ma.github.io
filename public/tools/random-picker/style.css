@@ -1,0 +1,723 @@
+/* ============================================================
+   random-picker — 随机选择器样式
+   全部基于 tool-shell.css 的设计令牌：浅色暖纸 / 深色近墨，
+   主色随 --hue 走，不写死任何品牌色。
+   只做本页局部类（rp-*），不覆盖任何全局组件。
+   ============================================================ */
+
+/* ---------- 页面骨架（与站内工具页一致） ---------- */
+.tool {
+  padding-top: calc(var(--nav-h) + clamp(40px, 7vw, 72px));
+  padding-bottom: var(--section-y);
+}
+.tool__head {
+  max-width: 760px;
+  margin-bottom: 26px;
+}
+.tool__head h1 {
+  margin-top: 22px;
+}
+
+/* ---------- 场景切换 ---------- */
+.rp-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.rp-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-btn) - 3px);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.rp-tab:hover {
+  color: var(--text-1);
+  background: var(--tint-hover);
+}
+.rp-tab:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+.rp-tab.is-active {
+  color: var(--accent-fg);
+  background: var(--accent-fill);
+  box-shadow: 0 3px 12px var(--accent-glow);
+}
+.rp-tab__num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  opacity: 0.62;
+}
+
+/* ---------- 面板与两栏 ---------- */
+.rp-panel[hidden] {
+  display: none !important;
+}
+.rp-panel:focus {
+  outline: none;
+}
+
+.rp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.rp-grid--wheel {
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+}
+
+.rp-side {
+  min-width: 0;
+}
+.rp-main {
+  min-width: 0;
+}
+
+/* ---------- 表单 ---------- */
+.rp-field {
+  display: block;
+  margin-bottom: 15px;
+}
+.rp-field > span {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+}
+
+.rp-input {
+  width: 100%;
+  padding: 10px 13px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-1);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.rp-input::placeholder {
+  color: var(--text-3);
+}
+.rp-input:hover {
+  border-color: var(--border-hover);
+}
+.rp-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+.rp-input--num {
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+.rp-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.rp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+/* 原生 checkbox 在深色主题下会变成「实心绿块 + 几乎看不见的白勾」，
+   这里自己画：16px 圆角方块，选中后铺主色并叠一个深色勾。 */
+.rp-check input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background-color: var(--surface-1);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.rp-check input:hover {
+  border-color: var(--text-3);
+}
+.rp-check input:checked {
+  background-color: var(--accent-fill);
+  border-color: var(--accent-fill);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5.2 4.3 8.4 11 1.4' fill='none' stroke='%2314261f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10px 8px;
+}
+.rp-check input:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+
+.rp-textarea {
+  width: 100%;
+  height: 190px;
+  min-height: 150px;
+  padding: 13px 15px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--text-1);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.rp-textarea::placeholder {
+  color: var(--text-3);
+}
+.rp-textarea:hover {
+  border-color: var(--border-hover);
+}
+.rp-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* tool-shell.css 里没有 select 的样式（json-formatter 的 .tool__select 是那页
+   内联的），这里自带一套：appearance:none 之后原生控件的深色 / 浅色跟随
+   就不会再把下拉框渲染成黑底白字。 */
+.rp-select {
+  width: 100%;
+  padding: 10px 34px 10px 13px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-1);
+  background-color: var(--surface-1);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.4 6 6.4l5-5' fill='none' stroke='%239a9a9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13px center;
+  background-size: 11px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.rp-select:hover {
+  border-color: var(--border-hover);
+}
+.rp-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.rp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+
+.rp-note {
+  min-height: 1.2em;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-3);
+}
+.rp-note.is-err {
+  color: var(--danger-fg);
+}
+
+/* ---------- 结果卡 ---------- */
+.rp-out {
+  min-height: 180px;
+  padding: 20px 22px 22px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.rp-out > .mono-label {
+  margin: 0 0 14px;
+}
+.rp-out--center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.rp-out--center > .mono-label {
+  margin-bottom: 4px;
+}
+
+.rp-meta {
+  min-height: 1.2em;
+  margin: 14px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+
+.rp-empty {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+/* ---------- 01 随机数 ---------- */
+.rp-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rp-num {
+  padding: 8px 16px 10px;
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 5.2vw, 2.7rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  box-shadow: var(--shadow-card);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.rp-nums.is-many .rp-num {
+  padding: 6px 12px 8px;
+  font-size: clamp(1.3rem, 3vw, 1.7rem);
+}
+.rp-nums.is-rolling .rp-num {
+  opacity: 0.5;
+}
+
+/* ---------- 02 转盘 ---------- */
+.rp-wheel-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 280px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#wheel-canvas {
+  display: block;
+  border-radius: 50%;
+  filter: drop-shadow(0 10px 26px rgba(20, 30, 26, 0.16));
+  transition: transform 3.6s cubic-bezier(0.17, 0.67, 0.19, 1);
+  will-change: transform;
+}
+
+.rp-wheel-pointer {
+  position: absolute;
+  top: -21px;
+  left: 50%;
+  z-index: 3;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-top: 22px solid var(--accent);
+  border-right: 10px solid transparent;
+  border-left: 10px solid transparent;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+}
+
+.rp-wheel-hub {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: auto;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  color: var(--text-2);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+}
+
+.rp-wheel-result {
+  min-height: 1.4em;
+  margin: 18px 0 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.5rem, 3.6vw, 2.1rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--text-2);
+  transition: color var(--dur-hover) var(--ease);
+  word-break: break-word;
+}
+.rp-wheel-result.is-win {
+  color: var(--accent-strong);
+  animation: rpPop 420ms var(--ease-bounce) both;
+}
+
+@keyframes rpPop {
+  from {
+    opacity: 0.35;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 03 抽签 ---------- */
+.rp-pick {
+  padding: 10px 0 4px;
+  font-family: var(--font-serif);
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  word-break: break-word;
+}
+.rp-pick.is-rolling {
+  opacity: 0.55;
+}
+.rp-pick.is-win {
+  color: var(--accent-strong);
+  animation: rpPop 480ms var(--ease-bounce) both;
+}
+
+.rp-drawn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.rp-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.rp-chip b {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+/* ---------- 04 抛硬币 ---------- */
+.rp-coin-stage {
+  display: grid;
+  place-items: center;
+  min-height: 250px;
+  perspective: 1000px;
+}
+
+.rp-coin {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  transform-style: preserve-3d;
+  transition: transform 2.1s cubic-bezier(0.2, 0.72, 0.16, 1);
+  will-change: transform;
+}
+
+.rp-coin__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-size: 54px;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(120, 92, 30, 0.28);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.rp-coin__face.is-long {
+  font-size: 32px;
+  letter-spacing: 0.02em;
+}
+.rp-coin__face--heads {
+  color: #5a3c0d;
+  background: radial-gradient(circle at 33% 27%, #fff9ea 0%, #f4dfae 42%, #d8ae60 100%);
+  box-shadow:
+    inset 0 0 0 7px rgba(255, 255, 255, 0.34),
+    inset 0 0 26px rgba(150, 105, 25, 0.22),
+    0 12px 26px rgba(90, 60, 10, 0.22);
+  transform: translateZ(7px);
+}
+.rp-coin__face--tails {
+  color: #33413c;
+  background: radial-gradient(circle at 33% 27%, #f7faf9 0%, #d5dedb 44%, #a8b6b1 100%);
+  border-color: rgba(60, 80, 74, 0.3);
+  box-shadow:
+    inset 0 0 0 7px rgba(255, 255, 255, 0.4),
+    inset 0 0 26px rgba(60, 80, 74, 0.16),
+    0 12px 26px rgba(30, 45, 40, 0.2);
+  transform: rotateY(180deg) translateZ(7px);
+}
+
+.rp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+.rp-stat {
+  padding: 12px 8px;
+  text-align: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+}
+.rp-stat b {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-1);
+}
+.rp-stat span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ---------- 05 掷骰子 ---------- */
+.rp-dice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rp-die {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  width: 68px;
+  height: 68px;
+  padding: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+.rp-die__cell {
+  border-radius: 50%;
+}
+.rp-die__cell.is-on {
+  background: var(--accent-strong);
+}
+.rp-die--num {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 25px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.rp-die.is-rolling {
+  animation: rpShake 240ms ease-in-out infinite;
+}
+
+@keyframes rpShake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(-2px, 1px) rotate(-6deg);
+  }
+  75% {
+    transform: translate(2px, -1px) rotate(6deg);
+  }
+}
+
+/* ---------- 06 洗牌 ---------- */
+.rp-shuffle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rp-shuffle;
+}
+.rp-shuffle li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--text-1);
+  border-bottom: 1px dashed var(--border);
+  animation: rpIn 320ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.rp-shuffle li::before {
+  content: counter(rp-shuffle, decimal-leading-zero);
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.rp-shuffle li:last-child {
+  border-bottom: 0;
+}
+.rp-shuffle li.rp-empty {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+  font-size: 14px;
+  color: var(--text-3);
+  animation: none;
+}
+.rp-shuffle li.rp-empty::before {
+  content: none;
+}
+
+@keyframes rpIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 页脚说明 ---------- */
+.rp-foot {
+  max-width: 760px;
+  margin: 34px 0 0;
+  padding-top: 18px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 820px) {
+  .rp-grid,
+  .rp-grid--wheel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .rp-out--center {
+    min-height: 150px;
+  }
+}
+
+@media (max-width: 560px) {
+  .rp-row2 {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  /* 窄屏先把序号让出来，六个场景尽量能在一屏里同时看见
+     （320px 的手机仍可横向滑动） */
+  .rp-tab {
+    gap: 0;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+  .rp-tabs {
+    gap: 2px;
+  }
+  .rp-tab__num {
+    display: none;
+  }
+  .rp-actions .btn {
+    flex: 1 1 auto;
+  }
+  .rp-die {
+    width: 56px;
+    height: 56px;
+    padding: 6px;
+  }
+  .rp-die--num {
+    padding: 0;
+    font-size: 21px;
+  }
+  .rp-coin {
+    width: 140px;
+    height: 140px;
+  }
+  .rp-coin__face {
+    font-size: 44px;
+  }
+  .rp-coin__face.is-long {
+    font-size: 27px;
+  }
+  .rp-stat b {
+    font-size: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #wheel-canvas,
+  .rp-coin {
+    transition: none;
+  }
+  .rp-shuffle li {
+    animation: none;
+  }
+}

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>随机选择器 — Michael</title>
+  <meta name="description" content="随机数、转盘、抽签、抛硬币、掷骰子与列表洗牌，六个日常场景收在一页。随机源取自浏览器加密接口，全程本地运行。">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
+  <script>
+    /* 首帧前定下主题，避免闪烁。
+       与主站共用 localStorage 的 theme / hue 两个键：
+       theme ∈ {light, dark, system}；hue 是 0-360 的主题色相。
+       同时写 data-theme（部分工具的自有 CSS 仍在用）和 .dark（tool-shell 用）。 */
+    (function () {
+      var DARK = 'dark', LIGHT = 'light', SYS = 'system';
+      var t = null, hue = null;
+      try {
+        t = localStorage.getItem('theme');
+        hue = localStorage.getItem('hue');
+      } catch (e) {}
+      if (t !== DARK && t !== LIGHT) t = SYS;
+      var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = t === DARK || (t === SYS && sysDark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? DARK : LIGHT;
+      document.documentElement.classList.add('js');
+      if (hue) document.documentElement.style.setProperty('--hue', hue);
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+    })();
+  </script>
+  <link rel="stylesheet" href="../../assets/css/tool-shell.css">
+  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="../../assets/css/site-gate.css">
+  <script>document.documentElement.dataset.gateCheck = "1";</script>
+</head>
+<body>
+
+  <a class="tool-back" href="/tools/">
+    <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
+    <span>全部工具</span>
+  </a>
+  <button class="tool-theme" id="tool-theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+    <svg class="tool-theme__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="tool-theme__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <main id="main">
+    <div class="container tool">
+      <div class="tool__head">
+        <p class="mono-label">Tool <span>/</span> 12</p>
+        <h1>随机选择器</h1>
+        <p>拿不定主意的时候交给它。随机数、转盘、抽签、抛硬币、掷骰子、洗牌，六个场景放在一页里；随机源取自浏览器的加密接口，结果只在这台设备上出现。</p>
+      </div>
+
+      <div class="rp-tabs" role="tablist" aria-label="随机选择器场景">
+        <button class="rp-tab is-active" id="tab-number" type="button" role="tab" aria-selected="true" aria-controls="panel-number" data-panel="number">
+          <span class="rp-tab__num">01</span>随机数
+        </button>
+        <button class="rp-tab" id="tab-wheel" type="button" role="tab" aria-selected="false" aria-controls="panel-wheel" data-panel="wheel" tabindex="-1">
+          <span class="rp-tab__num">02</span>转盘
+        </button>
+        <button class="rp-tab" id="tab-draw" type="button" role="tab" aria-selected="false" aria-controls="panel-draw" data-panel="draw" tabindex="-1">
+          <span class="rp-tab__num">03</span>抽签
+        </button>
+        <button class="rp-tab" id="tab-coin" type="button" role="tab" aria-selected="false" aria-controls="panel-coin" data-panel="coin" tabindex="-1">
+          <span class="rp-tab__num">04</span>抛硬币
+        </button>
+        <button class="rp-tab" id="tab-dice" type="button" role="tab" aria-selected="false" aria-controls="panel-dice" data-panel="dice" tabindex="-1">
+          <span class="rp-tab__num">05</span>掷骰子
+        </button>
+        <button class="rp-tab" id="tab-shuffle" type="button" role="tab" aria-selected="false" aria-controls="panel-shuffle" data-panel="shuffle" tabindex="-1">
+          <span class="rp-tab__num">06</span>洗牌
+        </button>
+      </div>
+
+      <!-- ================= 01 随机数 ================= -->
+      <section class="rp-panel" id="panel-number" role="tabpanel" aria-labelledby="tab-number" tabindex="0">
+        <div class="rp-grid">
+          <div class="rp-side">
+            <div class="rp-row2">
+              <label class="rp-field">
+                <span>最小值</span>
+                <input class="rp-input rp-input--num" id="num-min" type="number" inputmode="numeric" value="1">
+              </label>
+              <label class="rp-field">
+                <span>最大值</span>
+                <input class="rp-input rp-input--num" id="num-max" type="number" inputmode="numeric" value="100">
+              </label>
+            </div>
+            <label class="rp-field">
+              <span>生成几个</span>
+              <input class="rp-input rp-input--num" id="num-count" type="number" inputmode="numeric" min="1" max="100" value="1">
+            </label>
+            <label class="rp-check">
+              <input type="checkbox" id="num-unique">
+              <span>不重复，每个数只出一次</span>
+            </label>
+            <label class="rp-check">
+              <input type="checkbox" id="num-sort">
+              <span>从小到大排序</span>
+            </label>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="num-go" type="button">生成</button>
+              <button class="btn btn--ghost" id="num-copy" type="button">复制</button>
+            </div>
+            <p class="rp-note" id="num-note">整数，含两端。回车也能生成。</p>
+          </div>
+          <div class="rp-main">
+            <div class="rp-out">
+              <p class="mono-label">结果</p>
+              <div class="rp-nums" id="num-result" aria-live="polite">
+                <span class="rp-empty">还没有生成</span>
+              </div>
+              <p class="rp-meta" id="num-meta"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 02 转盘 ================= -->
+      <section class="rp-panel" id="panel-wheel" role="tabpanel" aria-labelledby="tab-wheel" tabindex="0" hidden>
+        <div class="rp-grid rp-grid--wheel">
+          <div class="rp-side">
+            <label class="rp-field">
+              <span>转盘选项（一行一个，也可用逗号分隔）</span>
+              <textarea class="rp-textarea" id="wheel-items" rows="9" spellcheck="false" placeholder="火锅&#10;烧烤&#10;日料"></textarea>
+            </label>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="wheel-go" type="button">转一下</button>
+              <button class="btn btn--ghost" id="wheel-reset" type="button">恢复示例</button>
+            </div>
+            <p class="rp-note" id="wheel-note">2 到 24 个选项，重复的会自动合并。</p>
+          </div>
+          <div class="rp-main">
+            <div class="rp-wheel-stage" id="wheel-stage">
+              <div class="rp-wheel-pointer" aria-hidden="true"></div>
+              <canvas id="wheel-canvas" aria-hidden="true"></canvas>
+              <div class="rp-wheel-hub" aria-hidden="true"><span>转</span></div>
+            </div>
+            <p class="rp-wheel-result" id="wheel-result" aria-live="polite">按「转一下」开始</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 03 抽签 ================= -->
+      <section class="rp-panel" id="panel-draw" role="tabpanel" aria-labelledby="tab-draw" tabindex="0" hidden>
+        <div class="rp-grid">
+          <div class="rp-side">
+            <label class="rp-field">
+              <span>名单（一行一个，也可用逗号分隔）</span>
+              <textarea class="rp-textarea" id="draw-items" rows="9" spellcheck="false"></textarea>
+            </label>
+            <label class="rp-check">
+              <input type="checkbox" id="draw-norepeat" checked>
+              <span>抽过的不再出现</span>
+            </label>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="draw-go" type="button">抽一个</button>
+              <button class="btn btn--ghost" id="draw-reset" type="button">重置已抽</button>
+            </div>
+            <p class="rp-note" id="draw-note"></p>
+          </div>
+          <div class="rp-main">
+            <div class="rp-out rp-out--center">
+              <p class="mono-label">抽中</p>
+              <div class="rp-pick" id="draw-result" aria-live="polite">—</div>
+              <p class="rp-meta" id="draw-meta"></p>
+            </div>
+            <div class="rp-drawn" id="draw-history"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 04 抛硬币 ================= -->
+      <section class="rp-panel" id="panel-coin" role="tabpanel" aria-labelledby="tab-coin" tabindex="0" hidden>
+        <div class="rp-grid">
+          <div class="rp-side">
+            <div class="rp-row2">
+              <label class="rp-field">
+                <span>正面文字</span>
+                <input class="rp-input" id="coin-head" maxlength="4" value="正">
+              </label>
+              <label class="rp-field">
+                <span>反面文字</span>
+                <input class="rp-input" id="coin-tail" maxlength="4" value="反">
+              </label>
+            </div>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="coin-go" type="button">抛一次</button>
+              <button class="btn btn--ghost" id="coin-ten" type="button">连抛 10 次</button>
+            </div>
+            <p class="rp-note">正反各占一半。次数多了，比例会慢慢向 50% 靠拢。</p>
+            <div class="rp-stats">
+              <div class="rp-stat"><b id="coin-head-count">0</b><span>正面</span></div>
+              <div class="rp-stat"><b id="coin-tail-count">0</b><span>反面</span></div>
+              <div class="rp-stat"><b id="coin-total">0</b><span>合计</span></div>
+            </div>
+          </div>
+          <div class="rp-main">
+            <div class="rp-coin-stage">
+              <div class="rp-coin" id="coin">
+                <div class="rp-coin__face rp-coin__face--heads" id="coin-face-head">正</div>
+                <div class="rp-coin__face rp-coin__face--tails" id="coin-face-tail">反</div>
+              </div>
+            </div>
+            <p class="rp-meta" id="coin-last">还没抛过</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 05 掷骰子 ================= -->
+      <section class="rp-panel" id="panel-dice" role="tabpanel" aria-labelledby="tab-dice" tabindex="0" hidden>
+        <div class="rp-grid">
+          <div class="rp-side">
+            <label class="rp-field">
+              <span>骰子颗数</span>
+              <select class="tool__select rp-select" id="dice-count">
+                <option value="1">1 颗</option>
+                <option value="2" selected>2 颗</option>
+                <option value="3">3 颗</option>
+                <option value="4">4 颗</option>
+                <option value="5">5 颗</option>
+                <option value="6">6 颗</option>
+              </select>
+            </label>
+            <label class="rp-field">
+              <span>面数</span>
+              <select class="tool__select rp-select" id="dice-sides">
+                <option value="4">D4 · 四面</option>
+                <option value="6" selected>D6 · 六面</option>
+                <option value="8">D8 · 八面</option>
+                <option value="10">D10 · 十面</option>
+                <option value="12">D12 · 十二面</option>
+                <option value="20">D20 · 二十面</option>
+              </select>
+            </label>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="dice-go" type="button">掷一次</button>
+            </div>
+            <p class="rp-note">六面显示点阵，其余面数直接显示数字。回车也能掷。</p>
+          </div>
+          <div class="rp-main">
+            <div class="rp-out">
+              <p class="mono-label">点数</p>
+              <div class="rp-dice" id="dice-view" aria-live="polite"></div>
+              <p class="rp-meta" id="dice-meta"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 06 洗牌 ================= -->
+      <section class="rp-panel" id="panel-shuffle" role="tabpanel" aria-labelledby="tab-shuffle" tabindex="0" hidden>
+        <div class="rp-grid">
+          <div class="rp-side">
+            <label class="rp-field">
+              <span>要打乱的列表（一行一个）</span>
+              <textarea class="rp-textarea" id="shuffle-items" rows="9" spellcheck="false"></textarea>
+            </label>
+            <div class="rp-actions">
+              <button class="btn btn--primary" id="shuffle-go" type="button">打乱</button>
+              <button class="btn btn--ghost" id="shuffle-copy" type="button">复制结果</button>
+            </div>
+            <p class="rp-note" id="shuffle-note">每一项都有相同的概率落在任意位置。</p>
+          </div>
+          <div class="rp-main">
+            <div class="rp-out">
+              <p class="mono-label">新顺序</p>
+              <ol class="rp-shuffle" id="shuffle-result" aria-live="polite">
+                <li class="rp-empty">还没有打乱</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <p class="rp-foot">
+        <span aria-hidden="true">·</span>
+        所有结果都在这台设备的浏览器里算出来：不经过服务器，也不会被记录。输入和已抽名单只存在本机的 localStorage 里，清掉浏览器数据就没了。
+      </p>
+    </div>
+  </main>
+
+  <script src="app.js?v=1"></script>
+  <script type="module" src="../../assets/js/site-gate.js"></script>
+  <script>
+    /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致 */
+    (function () {
+      var btn = document.getElementById('tool-theme');
+      if (!btn) return;
+      function apply(dark) {
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+        /* 转盘的颜色跟着主题走，切主题后重绘一次 */
+        window.dispatchEvent(new CustomEvent('rp:theme'));
+      }
+      btn.addEventListener('click', function () {
+        apply(!document.documentElement.classList.contains('dark'));
+      });
+    })();
+  </script>
+</body>
+</html>
