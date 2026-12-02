@@ -32,7 +32,7 @@
     })();
   </script>
   <link rel="stylesheet" href="../../assets/css/tool-shell.css">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=3">
   <link rel="stylesheet" href="../../assets/css/site-gate.css">
   <script>document.documentElement.dataset.gateCheck = "1";</script>
 </head>
@@ -115,7 +115,10 @@
           </div>
           <div class="rp-main">
             <div class="rp-out">
-              <p class="mono-label">结果</p>
+              <div class="rp-out__head">
+                <p class="mono-label">结果</p>
+                <button class="rp-clear" type="button" data-clear="number">清除</button>
+              </div>
               <div class="rp-nums" id="num-result" aria-live="polite">
                 <span class="rp-empty">还没有生成</span>
               </div>
@@ -130,14 +133,14 @@
         <div class="rp-grid rp-grid--wheel">
           <div class="rp-side">
             <label class="rp-field">
-              <span>转盘选项（一行一个，也可用逗号分隔）</span>
-              <textarea class="rp-textarea" id="wheel-items" rows="9" spellcheck="false" placeholder="火锅&#10;烧烤&#10;日料"></textarea>
+              <span>转盘选项（一行一个，可写「名称*权重」）</span>
+              <textarea class="rp-textarea" id="wheel-items" rows="9" spellcheck="false" placeholder="火锅*3&#10;烧烤*2&#10;日料"></textarea>
             </label>
             <div class="rp-actions">
               <button class="btn btn--primary" id="wheel-go" type="button">转一下</button>
               <button class="btn btn--ghost" id="wheel-reset" type="button">恢复示例</button>
             </div>
-            <p class="rp-note" id="wheel-note">2 到 24 个选项，重复的会自动合并。</p>
+            <p class="rp-note" id="wheel-note">不写权重按 1 算；权重越大，扇区越大，越容易被转到。</p>
           </div>
           <div class="rp-main">
             <div class="rp-wheel-stage" id="wheel-stage">
@@ -145,7 +148,10 @@
               <canvas id="wheel-canvas" aria-hidden="true"></canvas>
               <div class="rp-wheel-hub" aria-hidden="true"><span>转</span></div>
             </div>
-            <p class="rp-wheel-result" id="wheel-result" aria-live="polite">按「转一下」开始</p>
+            <div class="rp-wheel-foot">
+              <p class="rp-wheel-result" id="wheel-result" aria-live="polite">按「转一下」开始</p>
+              <button class="rp-clear rp-wheel-clear" type="button" data-clear="wheel">清除</button>
+            </div>
           </div>
         </div>
       </section>
@@ -170,7 +176,10 @@
           </div>
           <div class="rp-main">
             <div class="rp-out rp-out--center">
-              <p class="mono-label">抽中</p>
+              <div class="rp-out__head">
+                <p class="mono-label">抽中</p>
+                <button class="rp-clear" type="button" data-clear="draw">清除</button>
+              </div>
               <div class="rp-pick" id="draw-result" aria-live="polite">—</div>
               <p class="rp-meta" id="draw-meta"></p>
             </div>
@@ -206,12 +215,13 @@
           </div>
           <div class="rp-main">
             <div class="rp-coin-stage">
-              <div class="rp-coin" id="coin">
+              <div class="rp-coin" id="coin" role="button" tabindex="0" aria-label="点一下抛硬币">
                 <div class="rp-coin__face rp-coin__face--heads" id="coin-face-head">正</div>
                 <div class="rp-coin__face rp-coin__face--tails" id="coin-face-tail">反</div>
               </div>
             </div>
-            <p class="rp-meta" id="coin-last">还没抛过</p>
+            <p class="rp-meta rp-meta--center" id="coin-last">还没抛过</p>
+            <button class="rp-clear rp-clear--center" type="button" data-clear="coin">清除统计</button>
           </div>
         </div>
       </section>
@@ -249,8 +259,11 @@
           </div>
           <div class="rp-main">
             <div class="rp-out">
-              <p class="mono-label">点数</p>
-              <div class="rp-dice" id="dice-view" aria-live="polite"></div>
+              <div class="rp-out__head">
+                <p class="mono-label">点数</p>
+                <button class="rp-clear" type="button" data-clear="dice">清除</button>
+              </div>
+              <div class="rp-dice" id="dice-view" role="button" tabindex="0" aria-label="点一下掷骰子" aria-live="polite"></div>
               <p class="rp-meta" id="dice-meta"></p>
             </div>
           </div>
@@ -273,7 +286,10 @@
           </div>
           <div class="rp-main">
             <div class="rp-out">
-              <p class="mono-label">新顺序</p>
+              <div class="rp-out__head">
+                <p class="mono-label">新顺序</p>
+                <button class="rp-clear" type="button" data-clear="shuffle">清除</button>
+              </div>
               <ol class="rp-shuffle" id="shuffle-result" aria-live="polite">
                 <li class="rp-empty">还没有打乱</li>
               </ol>
@@ -289,7 +305,7 @@
     </div>
   </main>
 
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=3"></script>
   <script type="module" src="../../assets/js/site-gate.js"></script>
   <script>
     /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致 */

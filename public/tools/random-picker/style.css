@@ -293,6 +293,52 @@
   margin-bottom: 4px;
 }
 
+/* 结果卡标题行：左边标签，右边清除 */
+.rp-out__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.rp-out__head .mono-label {
+  margin: 0;
+}
+.rp-out--center .rp-out__head {
+  margin-bottom: 2px;
+}
+
+/* 清除按钮：只清这一块的结果，不碰输入 */
+.rp-clear {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.rp-clear:hover {
+  color: var(--danger-fg);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+.rp-clear:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+.rp-clear--center {
+  display: block;
+  margin: 2px auto 0;
+}
+
 .rp-meta {
   min-height: 1.2em;
   margin: 14px 0 0;
@@ -300,6 +346,9 @@
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--text-3);
+}
+.rp-meta--center {
+  text-align: center;
 }
 
 .rp-empty {
@@ -389,7 +438,7 @@
 
 .rp-wheel-result {
   min-height: 1.4em;
-  margin: 18px 0 0;
+  margin: 0;
   font-family: var(--font-serif);
   font-size: clamp(1.5rem, 3.6vw, 2.1rem);
   font-weight: 500;
@@ -403,6 +452,21 @@
 .rp-wheel-result.is-win {
   color: var(--accent-strong);
   animation: rpPop 420ms var(--ease-bounce) both;
+}
+
+/* 结果和清除同占一行，省下一段高度，按钮也不压到圆盘上 */
+.rp-wheel-foot {
+  position: relative;
+  margin-top: 18px;
+}
+.rp-wheel-foot .rp-wheel-result {
+  padding: 0 64px;
+}
+.rp-wheel-clear {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
 }
 
 @keyframes rpPop {
@@ -471,9 +535,15 @@
   position: relative;
   width: 168px;
   height: 168px;
+  cursor: pointer;
   transform-style: preserve-3d;
   transition: transform 2.1s cubic-bezier(0.2, 0.72, 0.16, 1);
   will-change: transform;
+}
+.rp-coin:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 6px;
+  border-radius: 50%;
 }
 
 .rp-coin__face {
@@ -546,6 +616,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+  cursor: pointer;
+}
+.rp-dice:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 4px;
+  border-radius: var(--radius-btn);
 }
 .rp-die {
   display: grid;
@@ -559,6 +635,10 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.rp-dice:hover .rp-die {
+  border-color: var(--accent);
 }
 .rp-die__cell {
   border-radius: 50%;
@@ -604,6 +684,8 @@
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;
+  /* 序号靠这个递增；只 reset 不 increment，每项都会读成 00 */
+  counter-increment: rp-shuffle;
   font-size: 14.5px;
   line-height: 1.55;
   color: var(--text-1);
@@ -627,6 +709,7 @@
   border-bottom: 0;
   font-size: 14px;
   color: var(--text-3);
+  counter-increment: none;
   animation: none;
 }
 .rp-shuffle li.rp-empty::before {
@@ -709,6 +792,19 @@
   }
   .rp-stat b {
     font-size: 19px;
+  }
+  .rp-wheel-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rp-wheel-foot .rp-wheel-result {
+    padding: 0;
+  }
+  .rp-wheel-clear {
+    position: static;
+    align-self: center;
+    transform: none;
   }
 }
 

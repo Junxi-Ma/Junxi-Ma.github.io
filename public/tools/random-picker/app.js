@@ -66,6 +66,35 @@
     return out;
   }
 
+  /**
+   * 转盘条目：选项后面可以用 * 跟权重，例如「火锅*3」。
+   * 不写权重按 1 算；同名选项的权重累加。
+   * 返回 [{ text, weight }]，weight 恒为正数。
+   */
+  function parseWheelItems(text) {
+    const map = new Map();
+    text
+      .split(/[\n\r,，、;；]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((raw) => {
+        let name = raw;
+        let weight = 1;
+        const m = raw.match(/^(.+?)\s*[*×]\s*(\d+(?:\.\d+)?)$/);
+        if (m) {
+          name = m[1].trim();
+          const w = Number(m[2]);
+          if (Number.isFinite(w) && w > 0) weight = Math.min(999, w);
+        }
+        if (!name) return;
+        map.set(name, (map.get(name) || 0) + weight);
+      });
+    return [...map.entries()].map(([t, weight]) => ({ text: t, weight }));
+  }
+
+  /** 权重显示：整数不带小数点，小数留一位 */
+  const fmtWeight = (w) => (Number.isInteger(w) ? String(w) : String(Math.round(w * 10) / 10));
+
   function debounce(fn, ms) {
     let t = 0;
     return (...args) => {
@@ -122,6 +151,18 @@
     });
   }
 
+  /** 让一个容器像按钮一样：可点、可回车、可空格 */
+  function bindActivate(el, fn) {
+    if (!el) return;
+    el.addEventListener('click', fn);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fn();
+      }
+    });
+  }
+
   /* ============================================================
      1 · 状态与持久化
      只存输入和抽签进度；不存结果 —— 结果没有留下来展示的必要，
@@ -133,7 +174,7 @@
   const DEFAULTS = {
     tab: 'number',
     num: { min: 1, max: 100, count: 1, unique: false, sort: false },
-    wheel: { items: '火锅\n烧烤\n日料\n面馆\n食堂\n点外卖' },
+    wheel: { items: '火锅*3\n烧烤*2\n日料*2\n面馆\n食堂\n点外卖' },
     draw: { items: '张一鸣\n李思远\n王浩然\n陈晓\n刘洋', done: [], noRepeat: true },
     coin: { head: '正', tail: '反', heads: 0, tails: 0 },
     dice: { count: 2, sides: 6 },
@@ -410,6 +451,10 @@
   const WHEEL_DEFAULT = DEFAULTS.wheel.items;
   const WHEEL_MAX = 24;
   const WHEEL_MAX_PX = 420;
+  /* 扇区色相在主色附近的偏移。原先用正弦摆动，块数能被 4 整除时
+     第 0 块和第 2 块会算出同一个色相 + 同一个明度，两块颜色完全一样；
+     改成固定步进表，相邻永远不同色。 */
+  const WHEEL_HUE_STEPS = [-40, 12, 32, -18, 40, -8, 20, -30];
 
   let wheelList = [];
   let wheelRot = 0;
@@ -427,6 +472,12 @@
     let s = text;
     while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
     return `${s}…`;
+  }
+
+  /** 每块占的弧度：权重 / 总权重 × 2π */
+  function wheelSpans() {
+    const total = wheelList.reduce((s, it) => s + it.weight, 0) || 1;
+    return wheelList.map((it) => (it.weight / total) * Math.PI * 2);
   }
 
   function drawWheel(size, dpr) {
@@ -454,20 +505,27 @@
       return;
     }
 
-    const seg = (Math.PI * 2) / n;
+    /* 起点退半格，让第 0 块的中心正对指针（静止时不压线）；
+       后面每块的跨度按权重算，权重大的扇区自然更宽。 */
+    const spans = wheelSpans();
+    const starts = new Array(n);
+    let angle = -Math.PI / 2 - spans[0] / 2;
+    for (let i = 0; i < n; i++) {
+      starts[i] = angle;
+      angle += spans[i];
+    }
 
     /* 扇区：色相在主色 ±52° 里来回摆，明度奇偶交替。
-       同一色系不会花，明度差保证相邻两块分得开。
-       起点特意退半格，让第 0 块的中心正对指针（静止时不压线）。 */
+       同一色系不会花，明度差保证相邻两块分得开。 */
     for (let i = 0; i < n; i++) {
-      const a0 = -Math.PI / 2 - seg / 2 + i * seg;
-      const h = hue + 52 * Math.sin((i / n) * Math.PI * 2);
+      const a0 = starts[i];
+      const h = hue + WHEEL_HUE_STEPS[i % WHEEL_HUE_STEPS.length];
       const l = dark ? (i % 2 ? 0.44 : 0.58) : (i % 2 ? 0.68 : 0.82);
       const s = dark ? 46 : 56;
 
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, R, a0, a0 + seg);
+      ctx.arc(cx, cy, R, a0, a0 + spans[i]);
       ctx.closePath();
       ctx.fillStyle = `hsl(${h.toFixed(1)} ${s}% ${(l * 100).toFixed(1)}%)`;
       ctx.fill();
@@ -483,9 +541,13 @@
     ctx.textBaseline = 'middle';
 
     for (let i = 0; i < n; i++) {
-      const mid = -Math.PI / 2 + i * seg;
+      /* 权重落差大时会出现很窄的扇区，字放进去必然压到邻块，
+         宁可只在结果里报名字，也不画一团糊字 */
+      if (spans[i] * (R - 46) < fs * 1.2) continue;
+
+      const mid = starts[i] + spans[i] / 2;
       const l = dark ? (i % 2 ? 0.44 : 0.58) : (i % 2 ? 0.68 : 0.82);
-      const label = fitText(ctx, wheelList[i], R * 0.6);
+      const label = fitText(ctx, wheelList[i].text, R * 0.6);
 
       /* 左半圈的扇区照原角度画，汉字会上下颠倒；整块多转 180°
          并改成左对齐，字就还是正着的（正上/正下两块是竖排，属正常）。 */
@@ -546,7 +608,7 @@
   }
 
   function refreshWheelList() {
-    let list = parseList(wheelEls.items.value);
+    let list = parseWheelItems(wheelEls.items.value);
     if (list.length > WHEEL_MAX) {
       list = list.slice(0, WHEEL_MAX);
       wheelEls.note.textContent = `最多 ${WHEEL_MAX} 个选项，超出的不参与转动`;
@@ -555,12 +617,31 @@
       wheelEls.note.textContent = list.length ? '至少要有 2 个选项才能转' : '先填几个选项';
       wheelEls.note.classList.remove('is-err');
     } else {
-      wheelEls.note.textContent = `${list.length} 个选项，重复的会自动合并`;
+      const total = list.reduce((s, it) => s + it.weight, 0);
+      const uniform = list.every((it) => it.weight === list[0].weight);
+      wheelEls.note.textContent = uniform
+        ? `${list.length} 个选项，权重相同（各占 1/${list.length}）`
+        : `${list.length} 个选项 · 合计权重 ${fmtWeight(total)}，扇区按权重分配`;
       wheelEls.note.classList.remove('is-err');
     }
     wheelList = list;
     resetWheel();
     layoutWheel(true);
+  }
+
+  /**
+   * 按权重抽一块：权重越大，落在它区间里的概率越高。
+   * 取 32 位随机数换算成 [0,1)，再乘以总权重累减 —— 步长足够细，
+   * 小数权重也不会被吃掉。
+   */
+  function pickWeightedIndex() {
+    const total = wheelList.reduce((s, it) => s + it.weight, 0) || 1;
+    let r = (randInt(0, 0xffffffff) / 4294967296) * total;
+    for (let i = 0; i < wheelList.length; i++) {
+      r -= wheelList[i].weight;
+      if (r < 0) return i;
+    }
+    return wheelList.length - 1;
   }
 
   function spinWheel() {
@@ -577,14 +658,21 @@
     wheelEls.result.textContent = '转动中…';
 
     const n = wheelList.length;
-    const segDeg = 360 / n;
-    const idx = randInt(0, n - 1);
+    const spans = wheelSpans();
+    const idx = pickWeightedIndex();
 
-    /* 扇区从 -90° - 半格 起画，第 idx 块的中心在
-       -90 + idx*seg；指针固定在 -90°，所以把盘子转到
-       -idx*seg（mod 360）就对准了。 */
-    const jitter = (Math.random() - 0.5) * segDeg * 0.62;
-    const targetMod = mod(-(idx * segDeg) + jitter, 360);
+    /* 第 idx 块的中心相对正上方偏了多少：绘制起点退了半格，
+       偏移里就带着 -spans[0]/2。指针固定在正上方，把盘子转到
+       -offset 就对准了。 */
+    let offset = -spans[0] / 2;
+    for (let i = 0; i < idx; i++) offset += spans[i];
+    offset += spans[idx] / 2;
+
+    const offsetDeg = (offset * 180) / Math.PI;
+    const spanDeg = (spans[idx] * 180) / Math.PI;
+    /* 在扇区内部随机落点，既不会压线，也不总是正中 */
+    const jitter = (Math.random() - 0.5) * spanDeg * 0.62;
+    const targetMod = mod(-offsetDeg + jitter, 360);
     const curMod = mod(wheelRot, 360);
     const delta = mod(targetMod - curMod, 360);
 
@@ -598,7 +686,7 @@
     const settle = () => {
       wheelSpinning = false;
       wheelEls.go.disabled = false;
-      wheelEls.result.textContent = wheelList[idx];
+      wheelEls.result.textContent = wheelList[idx].text;
       wheelEls.result.classList.add('is-win');
       state.wheel.items = wheelEls.items.value;
       save();
@@ -875,6 +963,8 @@
 
   coinEls.go.addEventListener('click', throwCoin);
   coinEls.ten.addEventListener('click', () => throwCoinBatch(10));
+  /* 点硬币本身也能抛 */
+  bindActivate(coinEls.coin, throwCoin);
   [coinEls.head, coinEls.tail].forEach((el) => {
     el.addEventListener('input', () => {
       updateCoinFaces();
@@ -982,6 +1072,7 @@
   }
 
   diceEls.go.addEventListener('click', rollDice);
+  bindActivate(diceEls.view, rollDice);
   bindEnter(diceEls.count, rollDice);
   bindEnter(diceEls.sides, rollDice);
 
@@ -1031,6 +1122,20 @@
     });
   }
 
+  /** Fisher-Yates：从后往前，每一项与它前面（含自己）的随机一项交换 */
+  function shuffleOnce(items) {
+    const out = items.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = randInt(0, i);
+      const t = out[i];
+      out[i] = out[j];
+      out[j] = t;
+    }
+    return out;
+  }
+
+  const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
   function doShuffle() {
     const items = parseList(shuffleEls.items.value);
     if (items.length < 2) {
@@ -1041,13 +1146,11 @@
     shuffleEls.note.textContent = SHUFFLE_NOTE;
     shuffleEls.note.classList.remove('is-err');
 
-    /* Fisher-Yates：从后往前，每一项与它前面（含自己）的随机一项交换 */
-    const out = items.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = randInt(0, i);
-      const t = out[i];
-      out[i] = out[j];
-      out[j] = t;
+    /* 只有两三件事的时候，连着抽到同一个顺序并不稀奇，
+       但那看起来就像按钮没生效，所以和上一次一样就再洗一遍 */
+    let out = shuffleOnce(items);
+    for (let attempt = 0; attempt < 2 && sameOrder(out, shuffleOut); attempt++) {
+      out = shuffleOnce(items);
     }
 
     shuffleOut = out;
@@ -1074,16 +1177,90 @@
   );
 
   /* ============================================================
-     9 · 初始化
+     9 · 清除结果
+     只清当前展示的结果，输入框和设置都留着，想再抽一次直接点。
+     ============================================================ */
+
+  function setEmpty(box, text) {
+    box.replaceChildren();
+    const span = document.createElement('span');
+    span.className = 'rp-empty';
+    span.textContent = text;
+    box.appendChild(span);
+  }
+
+  function clearResult(name) {
+    if (name === 'number') {
+      clearInterval(numTimer);
+      lastNumbers = [];
+      numEls.result.classList.remove('is-many', 'is-rolling');
+      setEmpty(numEls.result, '还没有生成');
+      numEls.meta.textContent = '';
+      numEls.note.textContent = NUM_NOTE;
+      numEls.note.classList.remove('is-err');
+      return;
+    }
+
+    if (name === 'wheel') {
+      clearTimeout(wheelTimer);
+      wheelSpinning = false;
+      wheelEls.go.disabled = false;
+      /* 正在转的时候清除，直接把过渡掐掉，别让它自己飘到某个扇区 */
+      wheelEls.canvas.style.transitionDuration = '0ms';
+      wheelEls.result.classList.remove('is-win');
+      wheelEls.result.textContent = '按「转一下」开始';
+      return;
+    }
+
+    if (name === 'draw') {
+      clearTimeout(drawTimer);
+      drawRunning = false;
+      drawEls.go.disabled = false;
+      drawEls.result.classList.remove('is-win', 'is-rolling');
+      drawEls.result.textContent = '—';
+      return;
+    }
+
+    if (name === 'coin') {
+      state.coin.heads = 0;
+      state.coin.tails = 0;
+      coinRecent = [];
+      coinRot = 0;
+      applyCoinRot(0, 0);
+      save();
+      renderCoinStats();
+      return;
+    }
+
+    if (name === 'dice') {
+      diceValues = [];
+      renderDice([], false);
+      setEmpty(diceEls.view, '还没有掷');
+      diceEls.meta.textContent = '';
+      return;
+    }
+
+    if (name === 'shuffle') {
+      shuffleOut = [];
+      renderShuffle([]);
+      shuffleEls.note.textContent = SHUFFLE_NOTE;
+      shuffleEls.note.classList.remove('is-err');
+    }
+  }
+
+  document.querySelectorAll('.rp-clear').forEach((btn) => {
+    btn.addEventListener('click', () => clearResult(btn.dataset.clear));
+  });
+
+  /* ============================================================
+     10 · 初始化
      ============================================================ */
 
   function init() {
     fillNumberForm();
 
     wheelEls.items.value = state.wheel.items;
-    wheelList = parseList(state.wheel.items);
-    if (wheelList.length > WHEEL_MAX) wheelList = wheelList.slice(0, WHEEL_MAX);
-    wheelEls.note.textContent = wheelList.length >= 2 ? `${wheelList.length} 个选项，重复的会自动合并` : '先填几个选项';
+    refreshWheelList();
 
     drawEls.items.value = state.draw.items;
     drawEls.noRepeat.checked = state.draw.noRepeat !== false;
