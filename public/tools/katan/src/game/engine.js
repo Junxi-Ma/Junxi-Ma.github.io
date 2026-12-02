@@ -186,6 +186,7 @@ export function createGame(settings) {
     stealFrom: [], pendingStealer: null,
     roadBuildLeft: 0, devPlayedTurn: null, longest: { holder: null, len: 0 }, army: { holder: null, count: 0 },
     offer: null, winner: null, log: [], events: [], eventSeq: 0, pendingStealEvent: null, turn: 1,
+    prodSeq: 0, lastProduction: null,
   };
   for (const p of players) for (const r of RES) g.bank[r] -= p.res[r];
   addLog(g, null, `游戏开始：${({ small: '小地图', medium: '中地图', large: '大地图', epic: '超大大陆', twin: '双岛地峡' })[mapSize] || '小地图'} ${map.hexes.length} 块 · ${targetVP} 分获胜`);
@@ -401,12 +402,17 @@ function doRoll(g, pi) {
 export function produce(g, n) {
   // Compute everyone's entitlement before mutating the shared bank.
   const payouts = g.players.map(() => Object.fromEntries(RES.map(r => [r, 0])));
+  const detail = []; // 逐张记录：哪块地、什么资源、给谁
   for (const h of g.map.hexes) {
     if (h.number !== n || h.id === g.map.robber || h.resource === 'desert') continue;
     for (const v of g.map.vertices) if (v.hexes.includes(h.id)) g.players.forEach((p, i) => {
-      payouts[i][h.resource] += p.settlements.includes(v.id) ? 1 : p.cities.includes(v.id) ? 2 : 0;
+      const amount = p.settlements.includes(v.id) ? 1 : p.cities.includes(v.id) ? 2 : 0;
+      if (!amount) return;
+      payouts[i][h.resource] += amount;
+      detail.push({ hex: h.id, res: h.resource, player: i, amount });
     });
   }
+  const before = g.players.map(p => ({ ...p.res }));
   const notes = [];
   for (const r of RES) {
     const recipients = payouts.map((p, i) => ({ i, amount: p[r] })).filter(p => p.amount);
@@ -422,6 +428,18 @@ export function produce(g, n) {
     }
     if (distributed) notes.push(`${RES_CN[r]}×${distributed}`);
   }
+  // 用实际到手量校正明细：银行不足时不会凭空飞出资源卡
+  const real = g.players.map((p, i) => {
+    const d = {};
+    for (const r of RES) { const diff = p.res[r] - before[i][r]; if (diff) d[r] = diff; }
+    return d;
+  });
+  const entries = [];
+  for (const e of detail) {
+    const d = real[e.player];
+    if (d[e.res] > 0) { entries.push(e); d[e.res]--; }
+  }
+  g.lastProduction = { seq: (g.prodSeq = (g.prodSeq || 0) + 1), dice: n, entries };
   if (notes.length) addLog(g, null, `产出：${notes.join('、')}`);
 }
 function stealRandomOne(g, to, from) {
@@ -770,6 +788,7 @@ export function serialize(g, viewerId) {
     players, viewer: vi, current: g.current, rolled: g.rolled,
     eventPending: !!(g.discardQueue.length || g.needMoveRobber || g.stealFrom.length),
     dice: g.dice, tally: g.tally, deckLeft: g.deck.length,
+    lastProduction: g.lastProduction || null,
     offer: g.offer ? { from: g.offer.from, fromName: tradePlayerName(g, g.offer.from), fromColor: g.players[g.offer.from].color, give: g.offer.give, want: g.offer.want, targets: g.offer.targets } : null,
     longest: { ...g.longest, name: g.longest.holder != null ? tradePlayerName(g, g.longest.holder) : null },
     army: { ...g.army, name: g.army.holder != null ? tradePlayerName(g, g.army.holder) : null },

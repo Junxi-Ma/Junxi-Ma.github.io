@@ -98,9 +98,29 @@
     if (!payload) return;
     if (payload.room) t._msg({ type: 'room', room: roomView(payload.room, me) });
     if (payload.type !== 'state' || !payload.views) return;
-    var gamePlayerId = payload.seatMap && payload.seatMap[me];
+    var viewer = activeLocalSeat(t, me);
+    var gamePlayerId = payload.seatMap && payload.seatMap[viewer];
     var state = payload.views[gamePlayerId] || payload.views.__spectator;
     if (state) t._msg({ type: 'state', state: state });
+  }
+
+  // 同屏轮流玩：视角跟着当前该操作的那位本机玩家走，手牌才不会串人。
+  function activeLocalSeat(t, me) {
+    var core = t._core;
+    var room = core && core.room;
+    var g = room && room.game;
+    if (!g) return me;
+    // 开局摆放阶段不推进 g.current，当前玩家由 setupSteps 决定
+    var idx = g.phase === 'setup' && g.setupSteps
+      ? (g.setupSteps[g.setupStep] || {}).p
+      : g.current;
+    if (!Number.isInteger(idx)) return me;
+    var cur = g.players[idx];
+    if (!cur) return me;
+    var who = room.players.filter(function (p) {
+      return p.gamePlayerId === cur.id && p.kind !== 'bot';
+    })[0];
+    return who ? who.seatId : me;
   }
 
   // ---------- 单机 ----------
@@ -123,8 +143,11 @@
     }
 
     t.__solo = true;
+    t._core = core;
     t._dispatch = function (msg) {
-      var r = core.handle(me, msg);
+      // 同屏轮流：动作要以"当前该操作的人"的身份发出，否则第二个人永远被判越权。
+      var actor = activeLocalSeat(t, me);
+      var r = core.handle(actor, msg);
       if (r && r.error) t._msg({ type: 'error', msg: r.error });
       if (r && r.left) { liveSolo = null; t._msg({ type: 'left' }); }
     };

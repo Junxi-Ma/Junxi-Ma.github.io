@@ -3020,3 +3020,134 @@ body:has(#game.spectating) #offerBar { bottom:84px; }
 .katan-back:hover { color: #174e50; border-color: #174e50; transform: translateY(-1px); }
 .katan-back:active { transform: translateY(0); }
 #game:not([hidden]) ~ .katan-back { display: none; }
+
+
+/* ---- 反馈动画：资源飞卡 / 得分飘字 ---- */
+.fly-resource {
+  position: fixed;
+  width: 36px;
+  height: 36px;
+  z-index: 9998;
+  pointer-events: none;
+  border-radius: 9px;
+  background: #fff;
+  padding: 3px;
+  box-shadow: 0 6px 16px rgba(23, 78, 80, 0.28);
+  transition: transform 0.75s cubic-bezier(0.33, 0.02, 0.3, 1), opacity 0.75s ease;
+}
+.pcard { position: relative; }
+.vp-pop {
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  z-index: 3;
+  font-size: 17px;
+  font-weight: 800;
+  color: #c2410c;
+  text-shadow: 0 1px 0 #fff;
+  pointer-events: none;
+  animation: vpPop 1.25s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+@keyframes vpPop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.7); }
+  18% { opacity: 1; transform: translateY(0) scale(1.2); }
+  70% { opacity: 1; transform: translateY(-10px) scale(1); }
+  100% { opacity: 0; transform: translateY(-26px) scale(0.95); }
+}
+.pcard-gain { animation: cardGlow 0.9s ease-out; }
+@keyframes cardGlow {
+  0% { box-shadow: 0 0 0 0 rgba(234, 140, 60, 0.55); }
+  100% { box-shadow: 0 0 0 14px rgba(234, 140, 60, 0); }
+}
+
+
+/* ---- 骰子翻滚 ---- */
+#diceView.rolling .dice-tile { animation: diceTumble 0.62s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#diceView.rolling .dice-total { animation: totalPop 0.62s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes diceTumble {
+  0% { transform: rotate(-14deg) scale(0.9); }
+  30% { transform: rotate(12deg) scale(1.1); }
+  60% { transform: rotate(-6deg) scale(1.02); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+@keyframes totalPop {
+  0% { transform: scale(0.6); opacity: 0.3; }
+  55% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+/* ---- 胜利庆祝 ---- */
+.win-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  overflow: hidden;
+  animation: winFade 5.2s ease forwards;
+  background: radial-gradient(circle at 50% 46%, rgba(255, 244, 214, 0.75), rgba(23, 78, 80, 0.1) 60%, transparent 75%);
+}
+.win-card {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 26px 46px 30px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 3px solid var(--win-color, #c05f4f);
+  box-shadow: 0 26px 64px rgba(23, 78, 80, 0.32);
+  animation: winPop 0.85s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.win-eyebrow { font-size: 11px; letter-spacing: 0.24em; font-weight: 700; color: var(--win-color, #c05f4f); }
+.win-card strong { font-size: 30px; line-height: 1.2; }
+.win-sub { font-size: 13px; color: #5b7068; }
+@keyframes winPop {
+  0% { transform: scale(0.4) translateY(30px); opacity: 0; }
+  70% { transform: scale(1.06) translateY(0); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes winFade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.confetti {
+  position: absolute;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: confettiFall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes confettiFall {
+  0% { opacity: 1; transform: translateY(0) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(105vh) rotate(720deg); }
+}
+
+
+/* ---- 港口标识 ---- */
+.pcard-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pcard-ports span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px 2px 4px;
+  border-radius: 999px;
+  background: rgba(214, 154, 76, 0.18);
+  color: #8a5a1e;
+  font-size: 11px;
+  font-weight: 700;
+}
+.pcard-ports .resource-icon { width: 14px; height: 14px; }
+.rate-note { font-size: 11px; font-weight: 600; color: #8b988f; }
+.rate-note.has-port { color: #b06a1c; }

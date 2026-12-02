@@ -351,7 +351,9 @@ var Katan = (() => {
       events: [],
       eventSeq: 0,
       pendingStealEvent: null,
-      turn: 1
+      turn: 1,
+      prodSeq: 0,
+      lastProduction: null
     };
     for (const p of players) for (const r of RES) g.bank[r] -= p.res[r];
     addLog(g, null, `\u6E38\u620F\u5F00\u59CB\uFF1A${{ small: "\u5C0F\u5730\u56FE", medium: "\u4E2D\u5730\u56FE", large: "\u5927\u5730\u56FE", epic: "\u8D85\u5927\u5927\u9646", twin: "\u53CC\u5C9B\u5730\u5CE1" }[mapSize] || "\u5C0F\u5730\u56FE"} ${map.hexes.length} \u5757 \xB7 ${targetVP} \u5206\u83B7\u80DC`);
@@ -622,12 +624,17 @@ var Katan = (() => {
   }
   function produce(g, n) {
     const payouts = g.players.map(() => Object.fromEntries(RES.map((r) => [r, 0])));
+    const detail = [];
     for (const h of g.map.hexes) {
       if (h.number !== n || h.id === g.map.robber || h.resource === "desert") continue;
       for (const v of g.map.vertices) if (v.hexes.includes(h.id)) g.players.forEach((p, i) => {
-        payouts[i][h.resource] += p.settlements.includes(v.id) ? 1 : p.cities.includes(v.id) ? 2 : 0;
+        const amount = p.settlements.includes(v.id) ? 1 : p.cities.includes(v.id) ? 2 : 0;
+        if (!amount) return;
+        payouts[i][h.resource] += amount;
+        detail.push({ hex: h.id, res: h.resource, player: i, amount });
       });
     }
+    const before = g.players.map((p) => ({ ...p.res }));
     const notes = [];
     for (const r of RES) {
       const recipients = payouts.map((p, i) => ({ i, amount: p[r] })).filter((p) => p.amount);
@@ -645,6 +652,23 @@ var Katan = (() => {
       }
       if (distributed) notes.push(`${RES_CN[r]}\xD7${distributed}`);
     }
+    const real = g.players.map((p, i) => {
+      const d = {};
+      for (const r of RES) {
+        const diff = p.res[r] - before[i][r];
+        if (diff) d[r] = diff;
+      }
+      return d;
+    });
+    const entries = [];
+    for (const e of detail) {
+      const d = real[e.player];
+      if (d[e.res] > 0) {
+        entries.push(e);
+        d[e.res]--;
+      }
+    }
+    g.lastProduction = { seq: g.prodSeq = (g.prodSeq || 0) + 1, dice: n, entries };
     if (notes.length) addLog(g, null, `\u4EA7\u51FA\uFF1A${notes.join("\u3001")}`);
   }
   function stealRandomOne(g, to, from) {
@@ -1054,6 +1078,7 @@ var Katan = (() => {
       dice: g.dice,
       tally: g.tally,
       deckLeft: g.deck.length,
+      lastProduction: g.lastProduction || null,
       offer: g.offer ? { from: g.offer.from, fromName: tradePlayerName(g, g.offer.from), fromColor: g.players[g.offer.from].color, give: g.offer.give, want: g.offer.want, targets: g.offer.targets } : null,
       longest: { ...g.longest, name: g.longest.holder != null ? tradePlayerName(g, g.longest.holder) : null },
       army: { ...g.army, name: g.army.holder != null ? tradePlayerName(g, g.army.holder) : null },
@@ -2233,6 +2258,20 @@ ${prompt}` }
       room.settings.botCount = room.players.filter((p) => p.kind === "bot").length;
       room.settings.withBots = room.settings.botCount > 0;
     }
+    // 同屏轮流玩的第二位真人：引擎层按真人处理，只是视角需要跟着回合切换。
+    addLocalPlayer(room, name) {
+      const seated = room.players.filter((p) => p.kind !== "bot").length;
+      const fallback = "\u73A9\u5BB6" + (seated + 1);
+      const pl = {
+        seatId: "local-" + randomId(5),
+        name: String(name || fallback).trim().slice(0, 12) || fallback,
+        kind: "local",
+        gamePlayerId: null,
+        connected: true
+      };
+      room.players.push(pl);
+      return pl;
+    }
     addBotTo(room, spec = {}) {
       const profile = getBotProfile(spec.difficulty || (spec.type === "rule" ? "low" : DEFAULT_BOT_DIFFICULTY));
       const bot = {
@@ -2358,6 +2397,14 @@ ${prompt}` }
           this.push();
           return {};
         }
+        case "addLocal": {
+          if (!this.isHost(room, pl)) return { error: "\u53EA\u6709\u623F\u4E3B\u53EF\u4EE5\u6DFB\u52A0\u672C\u673A\u73A9\u5BB6" };
+          if (room.game) return { error: "\u5BF9\u5C40\u5F00\u59CB\u540E\u4E0D\u80FD\u6DFB\u52A0\u672C\u673A\u73A9\u5BB6" };
+          if (room.players.length >= 8) return { error: "\u6700\u591A 8 \u4E2A\u5E2D\u4F4D" };
+          this.addLocalPlayer(room, msg.name);
+          this.push();
+          return {};
+        }
         case "addBot":
         case "updateBot":
         case "removeBot": {
@@ -2427,7 +2474,7 @@ ${prompt}` }
           room.game = createGame({
             ...room.settings,
             playerNames: room.players.map((p) => p.name),
-            playerKinds: room.players.map((p) => p.kind),
+            playerKinds: room.players.map((p) => p.kind === "bot" ? "bot" : "human"),
             playerDifficulties: room.players.map((p) => p.difficulty)
           });
           room.players.forEach((p, i) => {
@@ -2452,7 +2499,7 @@ ${prompt}` }
           room.game = createGame({
             ...room.settings,
             playerNames: room.players.map((p) => p.name),
-            playerKinds: room.players.map((p) => p.kind),
+            playerKinds: room.players.map((p) => p.kind === "bot" ? "bot" : "human"),
             playerDifficulties: room.players.map((p) => p.difficulty)
           });
           room.players.forEach((p, i) => {
@@ -2505,11 +2552,11 @@ ${prompt}` }
       const seatMap = {};
       const views = {};
       for (const p of room.players) {
-        if (p.kind !== "human" || !p.gamePlayerId) continue;
+        if (p.kind === "bot" || !p.gamePlayerId) continue;
         seatMap[p.seatId] = p.gamePlayerId;
         views[p.gamePlayerId] = serialize(room.game, p.gamePlayerId);
       }
-      const needsSpectator = room.spectators.length > 0 || room.players.some((p) => p.kind === "human" && !p.gamePlayerId);
+      const needsSpectator = room.spectators.length > 0 || room.players.some((p) => p.kind !== "bot" && !p.gamePlayerId);
       if (needsSpectator) views.__spectator = serialize(room.game, null);
       return { type: "state", room: pub, seatMap, views, seq: ++this.seq, ts: Date.now() };
     }

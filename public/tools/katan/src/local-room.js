@@ -74,6 +74,21 @@ export class RoomCore {
     room.settings.withBots = room.settings.botCount > 0;
   }
 
+  // 同屏轮流玩的第二位真人：引擎层按真人处理，只是视角需要跟着回合切换。
+  addLocalPlayer(room, name) {
+    const seated = room.players.filter((p) => p.kind !== 'bot').length;
+    const fallback = '玩家' + (seated + 1);
+    const pl = {
+      seatId: 'local-' + randomId(5),
+      name: String(name || fallback).trim().slice(0, 12) || fallback,
+      kind: 'local',
+      gamePlayerId: null,
+      connected: true,
+    };
+    room.players.push(pl);
+    return pl;
+  }
+
   addBotTo(room, spec = {}) {
     const profile = getBotProfile(spec.difficulty || (spec.type === 'rule' ? 'low' : DEFAULT_BOT_DIFFICULTY));
     const bot = {
@@ -207,6 +222,15 @@ export class RoomCore {
         return {};
       }
 
+      case 'addLocal': {
+        if (!this.isHost(room, pl)) return { error: '只有房主可以添加本机玩家' };
+        if (room.game) return { error: '对局开始后不能添加本机玩家' };
+        if (room.players.length >= 8) return { error: '最多 8 个席位' };
+        this.addLocalPlayer(room, msg.name);
+        this.push();
+        return {};
+      }
+
       case 'addBot':
       case 'updateBot':
       case 'removeBot': {
@@ -283,7 +307,7 @@ export class RoomCore {
         room.game = createGame({
           ...room.settings,
           playerNames: room.players.map((p) => p.name),
-          playerKinds: room.players.map((p) => p.kind),
+          playerKinds: room.players.map((p) => (p.kind === 'bot' ? 'bot' : 'human')),
           playerDifficulties: room.players.map((p) => p.difficulty),
         });
         room.players.forEach((p, i) => { p.gamePlayerId = room.game.players[i].id; });
@@ -308,7 +332,7 @@ export class RoomCore {
         room.game = createGame({
           ...room.settings,
           playerNames: room.players.map((p) => p.name),
-          playerKinds: room.players.map((p) => p.kind),
+          playerKinds: room.players.map((p) => (p.kind === 'bot' ? 'bot' : 'human')),
           playerDifficulties: room.players.map((p) => p.difficulty),
         });
         room.players.forEach((p, i) => { p.gamePlayerId = room.game.players[i].id; });
@@ -366,13 +390,13 @@ export class RoomCore {
     const views = {};
     // 只给真人座位生成视角：机器人由内核直接序列化，写进库纯属浪费（每个视角约 20KB）。
     for (const p of room.players) {
-      if (p.kind !== 'human' || !p.gamePlayerId) continue;
+      if (p.kind === 'bot' || !p.gamePlayerId) continue;
       seatMap[p.seatId] = p.gamePlayerId;
       views[p.gamePlayerId] = serialize(room.game, p.gamePlayerId);
     }
     // 观战者，以及开局后才进来的玩家（没有 gamePlayerId），都靠这份脱敏视角。
     const needsSpectator = room.spectators.length > 0
-      || room.players.some((p) => p.kind === 'human' && !p.gamePlayerId);
+      || room.players.some((p) => p.kind !== 'bot' && !p.gamePlayerId);
     if (needsSpectator) views.__spectator = serialize(room.game, null);
     return { type: 'state', room: pub, seatMap, views, seq: ++this.seq, ts: Date.now() };
   }

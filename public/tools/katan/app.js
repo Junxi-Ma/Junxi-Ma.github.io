@@ -47,6 +47,7 @@ const BOT_TOOL_LABELS = Object.freeze({ inspectBuilds:'建造位置', inspectRes
 const BOT_PHASE_LABELS = Object.freeze({ thinking:'分析当前局面', continue:'继续决策', tool:'读取只读工具结果',
   repair:'校正不合法的建议', review:'复核关键动作', formatFallback:'切换兼容输出格式' });
 let name = localStorage.getItem('catan_name') || '';
+let rollTimer = null;
 let reconnectTimer = null, reconnectAttempts = 0;
 let reconnectPassword = '';
 let roomCode = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
@@ -161,10 +162,12 @@ function connect(code, password = '') {
         pendingBuild = null;
         if (!['discard', 'steal', 'win'].includes(modalKind)) closeModal();
       }
+      const prevState = S;
       syncRobberMotion(S, m.state);
       S = m.state; clockReceivedAt = performance.now(); showGame();
       if (S.roadBuildLeft && S.viewer === S.current) pickMode = 'road';
       render();
+      playEffects(prevState, S);
       if (modalKind === 'trade') window.refreshTrade?.();
     }
     else if (m.type === 'bot-progress') {
@@ -259,6 +262,100 @@ function showRoom(r) {
   setUnavailable($('#roomRoleBtn'), watchRoom && r.players.length >= 8 ? '席位已满，请等待空位或由房主移除 AI' : '');
   syncBotOptions();
 }
+/* ---------- 反馈动画：资源飞卡、得分飘字 ---------- */
+function playEffects(prev, next) {
+  if (!prev || !next || prev.id !== next.id) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  flyProduction(prev, next);
+  popScoreGains(prev, next);
+  if (next.winner != null && prev.winner == null) celebrateWin(next);
+}
+
+// 分出胜负时铺一层庆祝卡片，避免"突然就结束了"的空白感。
+function celebrateWin(state) {
+  const w = state.players[state.winner];
+  if (!w) return;
+  const layer = document.createElement('div');
+  layer.className = 'win-burst';
+  layer.innerHTML = `<div class="win-card" style="--win-color:${w.color}">
+    <span class="win-eyebrow">VICTORY</span>
+    <strong>${esc(w.name)}</strong>
+    <span class="win-sub">${w.vp} 分 · 率先开拓完成</span>
+  </div>`;
+  for (let i = 0; i < 16; i++) {
+    const bit = document.createElement('i');
+    bit.className = 'confetti';
+    bit.style.left = (8 + Math.random() * 84) + '%';
+    bit.style.background = ['#c05f4f', '#3f7b9b', '#568361', '#d69a4c', '#8a6fb0'][i % 5];
+    bit.style.animationDelay = (Math.random() * 0.6) + 's';
+    bit.style.animationDuration = (1.6 + Math.random()) + 's';
+    layer.appendChild(bit);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 5200);
+}
+
+// 骰子产出后，把资源卡从地块飞到收卡的玩家卡片上。
+function flyProduction(prev, next) {
+  const lp = next.lastProduction;
+  if (!lp || !lp.entries || !lp.entries.length) return;
+  if (prev.lastProduction && prev.lastProduction.seq === lp.seq) return;
+  requestAnimationFrame(() => {
+    const rect = cv.getBoundingClientRect();
+    const seen = new Map();
+    for (const e of lp.entries) {
+      const hex = next.map.hexes.find(h => h.id === e.hex);
+      const card = document.querySelector(`.pcard[data-player-index="${e.player}"]`);
+      if (!hex || !card) continue;
+      const [sx, sy] = W2S(hex.x, hex.y);
+      const key = e.player + '|' + e.res;
+      const n = seen.get(key) || 0;
+      seen.set(key, n + 1);
+      flyCardTo(e.res, rect.left + sx, rect.top + sy, card, n);
+    }
+  });
+}
+
+function flyCardTo(res, x, y, card, index) {
+  const img = document.createElement('img');
+  img.src = `./assets/${res}.svg`;
+  img.className = 'fly-resource';
+  img.alt = '';
+  const jitter = ((index % 3) - 1) * 12;
+  img.style.left = (x - 18 + jitter) + 'px';
+  img.style.top = (y - 18) + 'px';
+  img.style.transitionDelay = (index * 80) + 'ms';
+  document.body.appendChild(img);
+  const target = card.getBoundingClientRect();
+  const dx = target.left + 26 - x;
+  const dy = target.top + target.height / 2 - y;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      img.style.transform = `translate(${dx}px, ${dy}px) scale(.7) rotate(${index % 2 ? 16 : -16}deg)`;
+      img.style.opacity = '0.08';
+    });
+  });
+  setTimeout(() => img.remove(), 1150 + index * 80);
+}
+
+// 分数上涨时在玩家卡片上飘一个 +N。
+function popScoreGains(prev, next) {
+  next.players.forEach((p, i) => {
+    const before = prev.players[i] ? prev.players[i].vp : 0;
+    const gain = (p.vp || 0) - (before || 0);
+    if (gain <= 0) return;
+    const card = document.querySelector(`.pcard[data-player-index="${i}"]`);
+    if (!card) return;
+    const tag = document.createElement('span');
+    tag.className = 'vp-pop';
+    tag.textContent = '+' + gain;
+    card.appendChild(tag);
+    card.classList.add('pcard-gain');
+    setTimeout(() => tag.remove(), 1300);
+    setTimeout(() => card.classList.remove('pcard-gain'), 900);
+  });
+}
+
 function difficultyBadge(p) {
   if (p.kind !== 'bot') return '';
   const profile = botProfiles.find(b => b.id === p.difficulty);
@@ -305,6 +402,12 @@ function syncBotOptions() {
 }
 botDifficulty.addEventListener('change', syncBotOptions);
 $('#addBotBtn').onclick = () => send({type:'addBot',difficulty:botDifficulty.value});
+$('#addLocalBtn').onclick = () => {
+  const seated = (currentRoom?.players || []).filter(p => p.kind !== 'bot').length;
+  const raw = prompt('本机另一位玩家的名字（同一台电脑轮流操作，轮到他时会自动切到他的手牌）', '玩家' + (seated + 1));
+  if (raw === null) return;
+  send({ type: 'addLocal', name: raw.trim().slice(0, 12) });
+};
 $('#roomPlayers').addEventListener('change', e => {
   if (e.target.matches('.seat-difficulty')) send({type:'updateBot',seatId:e.target.closest('[data-seat-id]').dataset.seatId,difficulty:e.target.value});
 });
@@ -392,6 +495,14 @@ function renderHeader() {
   if (stamp !== lastDiceStamp || !$('#diceView').innerHTML) {
     $('#diceView').innerHTML = S.dice ? `<span class="dice-caption">本轮骰点</span>${die(S.dice.a)}${die(S.dice.b)}<strong class="dice-total">${S.dice.a + S.dice.b}</strong>` : '<span class="dice-caption">资源产出</span><span class="dice-pending">等待掷骰</span>';
     $('#diceView').classList.toggle('rolled', !!S.dice); lastDiceStamp = stamp;
+    if (S.dice && stamp) {
+      const dv = $('#diceView');
+      dv.classList.remove('rolling');
+      void dv.offsetWidth; // 强制重排，让同一元素能重新触发动画
+      dv.classList.add('rolling');
+      clearTimeout(rollTimer);
+      rollTimer = setTimeout(() => dv.classList.remove('rolling'), 720);
+    }
   }
   const cur = S.players[activePlayer()];
   const ph = S.phase === 'setup' ? '摆放' : S.phase === 'over' ? '已结束' : `回合 ${S.turn}`;
@@ -451,6 +562,11 @@ function renderPlayerCards() {
         <div title="仅统计主动打出骑士卡后的成功移动；掷出 7 不计入"><span>${icon('knight')}骑士</span><strong>${p.robberMoves ?? 0}</strong></div>
       </div>
       <div class="pcard-inventory"><span title="资源手牌数量">手 ${p.total}</span><span title="发展卡数量">卡 ${p.devCount}</span>${p.needDiscard ? '<span title="等待弃牌">弃</span>' : ''}</div>
+      ${(() => {
+        const own = p.ports ? Object.entries(p.ports).filter(([, rate]) => rate < 4) : [];
+        if (!own.length) return '';
+        return `<div class="pcard-ports" title="你在港口上建房，银行交易享这些比例">${own.map(([res, rate]) => `<span>${resourceIcon(res)}<b>${rate}:1</b></span>`).join('')}</div>`;
+      })()}
       <div class="pcard-details"><span>已建道路 ${p.roads}</span><span>骑士出牌 ${p.knightsPlayed || 0}</span><span>手牌 ${p.total}</span><span>${p.needDiscard ? '待弃牌' : `发展卡 ${p.devCount}`}</span></div>
       <div class="score-track"><span style="width:${Math.min(100,p.vp/S.settings.targetVP*100)}%"></span></div>`;
     if (list.children[position] !== card) list.insertBefore(card, list.children[position] || null);
@@ -651,7 +767,7 @@ window.openTrade = () => {
   openModal(`<div class="trade-scroll"><span class="eyebrow">A FAIR EXCHANGE</span><h3>让每一张资源，物尽其用</h3>
     <div class="trade-inventory" aria-label="我的资源与银行库存">${RES.map(res => `<div class="res-${res}">${resourceIcon(res)}<span>${CN[res]}</span><strong id="stock_${res}"></strong><small id="bank_stock_${res}"></small></div>`).join('')}</div>
     <div class="trade-title">银行交易 <span>有港口时自动采用最优比例</span></div>
-    <div class="mrow">出 <select id="bg"></select><b id="bn">4</b> 张 → 得 1 张 <select id="bw"></select>
+    <div class="mrow">出 <select id="bg"></select><b id="bn">4</b> 张 <small id="bankRateNote" class="rate-note"></small> → 得 1 张 <select id="bw"></select>
     <button id="bankConfirm" class="btn tiny primary" onclick="bankGo()">成交</button></div><p id="bankPreview" class="trade-preview" aria-live="polite"></p>
     <div class="trade-title">玩家交易 <span>可组合多种资源</span></div>
     <div class="trade-grid"><div><b>我给出</b>${bundleInputs('give', res => r[res] || 0)}</div><div><b>我想要</b>${bundleInputs('want', () => BANK_SIZE)}</div></div>
@@ -677,7 +793,10 @@ window.openTrade = () => {
       $('#bg').querySelector(`[value="${res}"]`).textContent = `${CN[res]}（持有 ${r[res]}）`;
       $('#bw').querySelector(`[value="${res}"]`).textContent = `${CN[res]}（银行 ${S.bank?.[res] ?? 0}）`;
     });
-    $('#bn').textContent = rate($('#bg').value);
+    const curRate = rate($('#bg').value);
+    $('#bn').textContent = curRate;
+    $('#bankRateNote').textContent = curRate < 4 ? `（${CN[$('#bg').value]}港口 ${curRate}:1）` : '（无港口 4:1）';
+    $('#bankRateNote').classList.toggle('has-port', curRate < 4);
     const bankGive = $('#bg').value, bankWant = $('#bw').value;
     $('#bankPreview').textContent = bankGive === bankWant ? '请选择两种不同的资源' : `成交后：${CN[bankGive]}剩 ${Math.max(0,r[bankGive] - rate(bankGive))} 张，${CN[bankWant]}共 ${r[bankWant] + 1} 张 · 银行${CN[bankWant]}余 ${Math.max(0,(S.bank?.[bankWant] || 0) - 1)} 张`;
     $('#tradePreview').textContent = `本次给出 ${countBundle(give)} 张，换回 ${countBundle(want)} 张 · 对方各类手牌保密，以实际回复为准`;
@@ -1194,6 +1313,9 @@ cv.addEventListener('click',e=>{
   if(matchMedia('(pointer: coarse)').matches){pendingBuild={action,label,target:t};renderBuildConfirm();drawBoard();}
   else act(action);
 });
+
+/* 只读调试接口：自动化测试与线上排查用，不修改任何状态 */
+window.catanDebug = { state: () => S, toScreen: (x, y) => W2S(x, y) };
 
 /* ---------- 启动 ---------- */
 if (roomCode) {
