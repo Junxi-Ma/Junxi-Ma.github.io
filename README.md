@@ -3,7 +3,7 @@
 小工具、子网页与学习笔记。
 
 前端是 Astro 7 + Firefly 主题（Svelte 5 / Tailwind 4），后端是 Supabase，
-部署在 GitHub Pages。12 个小工具和 4 个分支页是**纯静态页面**，原样放在
+部署在 GitHub Pages。13 个小工具和 4 个分支页是**纯静态页面**，原样放在
 `public/` 下，不经过 Astro 构建，各自跑各自的逻辑。
 
 > 2026-11 从「零框架静态站」迁移而来。旧站的结构、配色和构建方式已全部替换，
@@ -63,7 +63,7 @@ VNDB 封面三个要联网的步骤），本站用不到，留着备用。
 │   ├── lib/supabase.ts       Supabase 客户端
 │   └── styles/               全局样式、自定义 Markdown 样式
 ├── public/                   ← 原样复制进 dist，不经构建
-│   ├── tools/                ★ 12 个小工具
+│   ├── tools/                ★ 13 个小工具
 │   ├── branches/             ★ 4 个分支页 + index.json
 │   ├── admin/                管理后台（静态页）
 │   ├── assets/               共享 CSS / JS / 图片 / 音乐 / KaTeX
