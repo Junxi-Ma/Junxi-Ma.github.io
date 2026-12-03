@@ -3151,3 +3151,18 @@ body:has(#game.spectating) #offerBar { bottom:84px; }
 .pcard-ports .resource-icon { width: 14px; height: 14px; }
 .rate-note { font-size: 11px; font-weight: 600; color: #8b988f; }
 .rate-note.has-port { color: #b06a1c; }
+
+
+/* ---- 隐藏分数提示 ---- */
+.vp-unknown {
+  font-style: normal;
+  margin-left: 2px;
+  color: #b06a1c;
+  font-weight: 800;
+  cursor: help;
+}
+.win-detail {
+  font-size: 12px;
+  color: #7e8f69;
+  letter-spacing: 0.02em;
+}

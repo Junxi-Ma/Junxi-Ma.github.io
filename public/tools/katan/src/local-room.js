@@ -95,7 +95,8 @@ export class RoomCore {
       seatId: 'bot-' + randomId(5),
       name: spec.name || 'AI',
       kind: 'bot',
-      difficulty: profile?.ai?.id || 'low',
+      // 用档位自身的 id；之前取 profile.ai.id 只有旧模型档才有，导致所有 AI 都被存成 low
+      difficulty: profile?.id || DEFAULT_BOT_DIFFICULTY,
       gamePlayerId: null,
       connected: true,
     };

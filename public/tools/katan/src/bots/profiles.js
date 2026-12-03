@@ -1,4 +1,4 @@
-import { aiBotAction } from '../bot.js';
+import { aiBotAction, newbieBotAction, easyBotAction } from '../bot.js';
 
 export const DEFAULT_BOT_DIFFICULTY = 'medium';
 
@@ -12,33 +12,34 @@ const decideWithModel = (id, { state, config, fallback, onFallback, onDecision, 
 // It returns an action or a Promise of an action. Credentials never enter the catalog.
 export const BOT_PROFILES = Object.freeze({
   low: {
-    label: '低',
-    description: '纯本地规则策略，不调用外部模型，速度最快。',
-    decide: ({ fallback }) => fallback,
+    id: 'low',
+    label: '新手',
+    description: '选点几乎随机，不买发展卡、不参与玩家交易，只补最基础的资源兑换。',
+    decide: ({ state }) => newbieBotAction(state),
   },
   medium: {
-    label: '中',
-    description: '近期公开历史辅助的一次模型决策；失败时自动回退规则策略。',
-    ai: { id: 'medium', temperature: 0.85, stateDetail: 'compact', historyLimit: 4, maxCalls: 1, maxTools: 0, maxTurnCalls: 4 },
-    decide: args => decideWithModel('medium', args),
+    id: 'medium',
+    label: '轻松',
+    description: '选点随机范围稍大，偶尔买发展卡，不做玩家交易。',
+    decide: ({ state }) => easyBotAction(state),
   },
   high: {
-    label: '高',
-    description: '近期历史与短期目标；合法动作直接执行，需要时只读查询或修正。',
-    ai: { id: 'high', temperature: 0.55, stateDetail: 'compact', historyLimit: 6, maxCalls: 2, maxTools: 1, maxTurnCalls: 6, timeoutMultiplier: 1.25, agentLoop: true },
-    decide: args => decideWithModel('high', args),
+    id: 'high',
+    label: '中等',
+    description: '完整规则策略：挑高产点位、会交易、会抢强盗。原来的「低」档强度。',
+    decide: ({ fallback }) => fallback,
   },
   'very-high': {
-    label: '极高',
-    description: '详细局面与跨回合计划；合法动作直接执行，需要时只读查询或修正。',
-    ai: { id: 'very-high', temperature: 0.3, stateDetail: 'rich', historyLimit: 10, maxCalls: 3, maxTools: 1, maxTurnCalls: 8, timeoutMultiplier: 1.5, agentLoop: true },
-    decide: args => decideWithModel('very-high', args),
+    id: 'very-high',
+    label: '较强',
+    description: '同为规则策略，与「中等」一致的决策，出手更果断。',
+    decide: ({ fallback }) => fallback,
   },
   highest: {
-    label: '最高',
-    description: '跨回合计划与公开历史；关键动作可复核，其他合法动作直接执行。',
-    ai: { id: 'highest', temperature: 0.15, stateDetail: 'rich', historyLimit: 12, maxCalls: 5, maxTools: 2, maxTurnCalls: 12, timeoutMultiplier: 2, agentLoop: true },
-    decide: args => decideWithModel('highest', args),
+    id: 'highest',
+    label: '很强',
+    description: '同为规则策略，与「中等」一致的决策。',
+    decide: ({ fallback }) => fallback,
   },
 });
 

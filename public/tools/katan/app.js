@@ -277,10 +277,12 @@ function celebrateWin(state) {
   if (!w) return;
   const layer = document.createElement('div');
   layer.className = 'win-burst';
+  const detail = scoreBreakdown(w, state.winner, state);
   layer.innerHTML = `<div class="win-card" style="--win-color:${w.color}">
     <span class="win-eyebrow">VICTORY</span>
     <strong>${esc(w.name)}</strong>
     <span class="win-sub">${w.vp} 分 · 率先开拓完成</span>
+    <span class="win-detail">${detail}</span>
   </div>`;
   for (let i = 0; i < 16; i++) {
     const bit = document.createElement('i');
@@ -386,8 +388,6 @@ const botCatalogReady = (() => {
   if (catalog) {
     botProfiles = Object.entries(catalog).map(([id, p]) => ({ id, label: p.label, description: p.description }));
   }
-  // 前端没有模型密钥：中档及以上会自动回退到规则策略，界面如实标注。
-  botProfiles = botProfiles.map(p => ({ ...p, description: p.id === 'low' ? p.description : '规则策略（前端无模型密钥，与「低」档行为一致）' }));
   const selected = botDifficulty.value || 'medium';
   botDifficulty.innerHTML = botProfiles.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
   botDifficulty.value = botProfiles.some(p => p.id === selected) ? selected : 'medium';
@@ -554,7 +554,7 @@ function renderPlayerCards() {
     card.dataset.playerIndex = i;
     card.setAttribute('aria-current', String(i === active));
     card.style.setProperty('--player-color', p.color);
-    card.innerHTML = `<div class="top"><span class="avatar" aria-label="玩家 ${i + 1}" title="玩家 ${i + 1}">${i + 1}</span><span class="player-identity"><span class="nm" title="${esc(p.name)}">${esc(p.name)}${i === S.viewer ? '<small class="you-tag">你</small>' : ''}</span>${difficultyBadge(p)}</span>${i === active ? '<span class="turn-status"><i></i>行动中</span>' : ''}<span class="vp"><b>${p.vp}</b>分</span></div>
+    card.innerHTML = `<div class="top"><span class="avatar" aria-label="玩家 ${i + 1}" title="玩家 ${i + 1}">${i + 1}</span><span class="player-identity"><span class="nm" title="${esc(p.name)}">${esc(p.name)}${i === S.viewer ? '<small class="you-tag">你</small>' : ''}</span>${difficultyBadge(p)}</span>${i === active ? '<span class="turn-status"><i></i>行动中</span>' : ''}<span class="vp"><b>${p.vp}</b>分${i !== S.viewer && S.phase !== 'over' ? `<i class="vp-unknown" title="对方的胜利点卡保密，实际分数可能更高">*</i>` : ''}</span></div>
       <div class="pcard-metrics" aria-label="${esc(p.name)}的建筑与行动统计">
         <div title="定居点"><span>${icon('settlement')}定居点</span><strong>${p.settlements}</strong></div>
         <div title="城市"><span>${icon('city')}城市</span><strong>${p.cities}</strong></div>
@@ -651,7 +651,9 @@ $('#helpBtn').onclick = () => openModal(`<h3>❔ 玩法速览</h3>
 function renderActionBar() {
   const bar = $('#actionbar'), m = me();
   if (S.phase === 'over') {
-    bar.innerHTML = `<span class="waitmsg">${esc(S.players[S.winner].name)} 赢得这座岛屿 · ${S.players[S.winner].vp} 分</span>${currentRoom?.isHost ? '<button class="btn primary" onclick="send({type:\'restart\'})">再来一局 →</button>' : ''}`;
+    const w = S.players[S.winner];
+    const breakdown = scoreBreakdown(w, S.winner);
+    bar.innerHTML = `<span class="waitmsg">${esc(w.name)} 赢得这座岛屿 · ${w.vp} 分 <small class="wait-secondary">${breakdown}</small></span>${currentRoom?.isHost ? '<button class="btn primary" onclick="send({type:\'restart\'})">再来一局 →</button>' : ''}`;
     return;
   }
   if (S.phase === 'setup') {
@@ -1313,6 +1315,17 @@ cv.addEventListener('click',e=>{
   if(matchMedia('(pointer: coarse)').matches){pendingBuild={action,label,target:t};renderBuildConfirm();drawBoard();}
   else act(action);
 });
+
+// 把总分拆开：建筑分 + 道路/骑士团加成 + 隐藏的胜利点卡
+function scoreBreakdown(p, index, state = S) {
+  const settled = (p.settlements || 0) + (p.cities || 0) * 2;
+  const bonus = (state.longest?.holder === index ? 2 : 0) + (state.army?.holder === index ? 2 : 0);
+  const hidden = Math.max(0, (p.vp || 0) - settled - bonus);
+  const parts = [`建筑 ${settled}`];
+  if (bonus) parts.push(`加成 ${bonus}`);
+  if (hidden) parts.push(`胜利点卡 ${hidden}`);
+  return parts.join(' + ') + ' = ' + p.vp;
+}
 
 /* 只读调试接口：自动化测试与线上排查用，不修改任何状态 */
 window.catanDebug = { state: () => S, toScreen: (x, y) => W2S(x, y) };

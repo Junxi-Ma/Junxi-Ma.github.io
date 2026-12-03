@@ -204,6 +204,112 @@ export function ruleBotAction(state) {
   return { type: 'endTurn' };
 }
 
+// ---------- 简化策略 ----------
+// 规则 Bot 会完整评估最优点位、交易与卡牌，对休闲玩家几乎是降维打击。
+// 下面两档刻意做得"笨"：点位随机、砍掉交易、按概率漏掉建造，输赢更接近新手水平。
+function randomDiscardAction(state, me) {
+  const total = RES.reduce((n, r) => n + ((me.res && me.res[r]) || 0), 0);
+  const need = Math.floor(total / 2);
+  const pool = [];
+  for (const r of RES) for (let i = 0; i < ((me.res && me.res[r]) || 0); i++) pool.push(r);
+  const res = {};
+  for (let i = 0; i < need && pool.length; i++) {
+    const r = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    res[r] = (res[r] || 0) + 1;
+  }
+  return { type: 'discard', res };
+}
+
+function simplePreAction(state) {
+  const me = state.players[state.viewer];
+  if (!me) return null;
+  if (me.needDiscard) return randomDiscardAction(state, me);
+  if (state.offer && !state.eventPending && state.offer.targets?.includes(state.viewer))
+    return { type: Math.random() < 0.5 ? 'acceptOffer' : 'rejectOffer' };
+  if (state.stealFrom?.length) return { type: 'steal', from: pick(state.stealFrom) };
+  if (state.needMoveRobber && state.viewer === state.current) {
+    const hexes = (state.map?.hexes || []).filter(h => h.id !== state.map.robber);
+    const hex = pick(hexes);
+    return hex ? { type: 'moveRobber', hex: hex.id } : null;
+  }
+  return null;
+}
+
+function simpleSetupAction(state) {
+  if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
+  return state.legal.kind === 'settlement'
+    ? { type: 'placeSettlement', vertex: pick(state.legal.setup) }
+    : { type: 'placeRoad', edge: pick(state.legal.setup) };
+}
+
+// 从合法列表里随机抽 n 个候选，再用原有评分挑其中最好的一个。
+// 纯随机选址会卡死：玩家选到不产木/砖的地块就永远修不出第二条路。
+const sampleBest = (state, list, n, scorer) => {
+  if (!list || !list.length) return null;
+  const pool = list.slice();
+  const sample = [];
+  for (let i = 0; i < n && pool.length; i++) sample.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return scorer(state, sample);
+};
+
+// 新手：候选窗口只有 2 个，点位质量接近瞎选；但该建就建，不会把局拖死。
+export function newbieBotAction(state) {
+  const pre = simplePreAction(state);
+  if (pre) return pre;
+  if (state.phase === 'setup') {
+    if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
+    if (state.legal.kind === 'settlement') return { type: 'placeSettlement', vertex: sampleBest(state, state.legal.setup, 2, bestVertex) };
+    const road = sampleBest(state, state.legal.setup, 2, bestRoad);
+    return road ? { type: 'placeRoad', edge: road.id } : null;
+  }
+  if (state.viewer !== state.current || state.eventPending) return null;
+  if (state.offer?.from === state.viewer) return null;
+  if (state.roadBuildLeft && state.legal?.road?.length) {
+    const free = sampleBest(state, state.legal.road, 2, bestRoad);
+    return free ? { type: 'buildRoad', edge: free.id } : null;
+  }
+  if (!state.rolled) return { type: 'roll' };
+  if (state.legal?.city?.length) return { type: 'buildCity', vertex: sampleBest(state, state.legal.city, 2, bestVertex) };
+  if (state.legal?.settlement?.length) return { type: 'buildSettlement', vertex: sampleBest(state, state.legal.settlement, 2, bestVertex) };
+  if (state.legal?.road?.length) {
+    const road = sampleBest(state, state.legal.road, 2, bestRoad);
+    if (road) return { type: 'buildRoad', edge: road.id };
+  }
+  // 不做交易会资源偏科卡死：留一手最基础的银行兑换兜底。
+  const rescue = usefulBankTrade(state, state.players[state.viewer]);
+  if (rescue) return rescue;
+  return { type: 'endTurn' };
+}
+
+// 轻松：候选窗口 4 个，偶尔买发展卡，只做银行兑换不做玩家交易。
+export function easyBotAction(state) {
+  const pre = simplePreAction(state);
+  if (pre) return pre;
+  if (state.phase === 'setup') {
+    if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
+    if (state.legal.kind === 'settlement') return { type: 'placeSettlement', vertex: sampleBest(state, state.legal.setup, 4, bestVertex) };
+    const road = sampleBest(state, state.legal.setup, 4, bestRoad);
+    return road ? { type: 'placeRoad', edge: road.id } : null;
+  }
+  if (state.viewer !== state.current || state.eventPending) return null;
+  if (state.offer?.from === state.viewer) return null;
+  if (state.roadBuildLeft && state.legal?.road?.length) {
+    const free = sampleBest(state, state.legal.road, 4, bestRoad);
+    return free ? { type: 'buildRoad', edge: free.id } : null;
+  }
+  if (!state.rolled) return { type: 'roll' };
+  if (state.legal?.city?.length) return { type: 'buildCity', vertex: sampleBest(state, state.legal.city, 4, bestVertex) };
+  if (state.legal?.settlement?.length) return { type: 'buildSettlement', vertex: sampleBest(state, state.legal.settlement, 4, bestVertex) };
+  if (state.legal?.road?.length && Math.random() < 0.5) {
+    const road = sampleBest(state, state.legal.road, 4, bestRoad);
+    if (road) return { type: 'buildRoad', edge: road.id };
+  }
+  if (state.legal?.dev && Math.random() < 0.3) return { type: 'buyDev' };
+  const rescue = usefulBankTrade(state, state.players[state.viewer]);
+  if (rescue) return rescue;
+  return { type: 'endTurn' };
+}
+
 function parseAIJson(value) {
   if (Array.isArray(value)) value = value.filter(part => part?.type === 'text' && typeof part.text === 'string')
     .map(part => part.text).join('');
