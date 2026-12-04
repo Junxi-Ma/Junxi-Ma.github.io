@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#174e50"/>
 <title>卡坦岛 · 一起开拓这座岛</title>
 <link rel="icon" href="./assets/wood.svg" type="image/svg+xml"/>
-<link rel="stylesheet" href="./style.css?v=20261209"/>
+<link rel="stylesheet" href="./style.css?v=20261212"/>
 </head>
 <body>
 <div id="lobby" class="screen">
@@ -39,7 +39,7 @@
           <label class="fld" style="display:none"><span>房间密码</span><input id="setPassword" type="password" maxlength="24" autocomplete="off" placeholder="留空为公开牌桌"/></label>
         </div>
         <p id="mapDescription" class="tip"></p>
-        <div class="solo-settings"><div class="bot-add"><label class="fld"><span>新 AI 的难度</span><select id="botDifficulty" aria-describedby="botDescription"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option><option value="very-high">极高</option><option value="highest">最高</option></select></label><button id="addBotBtn" class="btn" type="button">＋ 添加 AI</button><button id="addLocalBtn" class="btn" type="button" title="同一台电脑上再坐一位，轮到他时界面自动切到他的手牌">＋ 本机玩家</button></div><p id="botDescription" class="tip"></p></div>
+        <div class="solo-settings"><div class="bot-add"><label class="fld"><span>新 AI 的难度</span><select id="botDifficulty" aria-describedby="botDescription"><option value="easy">入门</option><option value="normal" selected>轻松</option><option value="hard">标准</option><option value="expert">困难</option></select></label><button id="addBotBtn" class="btn" type="button">＋ 添加 AI</button><button id="addLocalBtn" class="btn" type="button" title="同一台电脑上再坐一位，轮到他时界面自动切到他的手牌">＋ 本机玩家</button></div><p id="botDescription" class="tip"></p></div>
         <button id="startBtn" class="btn primary big">启程，开始游戏 →</button><p id="hostTip" class="tip"></p>
       </div>
     </div>
@@ -71,8 +71,8 @@
 <div id="modal" hidden><div class="modal-card" id="modalCard" role="dialog" aria-modal="true" aria-label="游戏操作" tabindex="-1"></div></div>
 <div id="offerBar" hidden role="status"></div><div id="toasts" aria-live="polite"></div>
 <a class="katan-back" href="/tools/" title="返回全部工具">&larr; 全部工具</a>
-<script src="./core.js?v=20261209"></script>
-<script src="./bridge.js?v=20261209"></script>
-<script src="./app.js?v=20261210"></script>
+<script src="./core.js?v=20261212"></script>
+<script src="./bridge.js?v=20261212"></script>
+<script src="./app.js?v=20261212"></script>
 </body>
 </html>

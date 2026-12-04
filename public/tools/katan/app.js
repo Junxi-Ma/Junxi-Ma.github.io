@@ -388,9 +388,9 @@ const botCatalogReady = (() => {
   if (catalog) {
     botProfiles = Object.entries(catalog).map(([id, p]) => ({ id, label: p.label, description: p.description }));
   }
-  const selected = botDifficulty.value || 'medium';
+  const selected = botDifficulty.value || 'normal';
   botDifficulty.innerHTML = botProfiles.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
-  botDifficulty.value = botProfiles.some(p => p.id === selected) ? selected : 'medium';
+  botDifficulty.value = botProfiles.some(p => p.id === selected) ? selected : 'normal';
   renderRoomRoster(); syncBotOptions();
   return Promise.resolve(true);
 })();

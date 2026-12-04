@@ -1457,9 +1457,25 @@ var Katan = (() => {
     const options = state.map.hexes.filter((h) => h.id !== state.map.robber);
     return options.length ? { type: "moveRobber", hex: pick2(options).id } : null;
   }
-  function ruleBotAction(state) {
+  function ruleBotAction(state, opts = {}) {
+    const {
+      pointSample = Infinity,
+      allowTrade = true,
+      allowPlayerTrade = true,
+      allowDev = true,
+      allowRoad = true
+    } = opts;
     const me = state.players[state.viewer];
     if (!me) return null;
+    const sampleIds = (ids) => {
+      if (!Number.isFinite(pointSample) || ids.length <= pointSample) return ids;
+      const pool = ids.slice(), out = [];
+      for (let i = 0; i < pointSample && pool.length; i++)
+        out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      return out;
+    };
+    const pickVertex = (ids) => bestVertex(state, sampleIds(ids));
+    const pickRoad = (ids) => bestRoad(state, sampleIds(ids));
     if (me.needDiscard) return discardAction(state, me);
     if (state.offer && !state.eventPending && state.offer.targets?.includes(state.viewer))
       return { type: worthwhileOffer(state, me) ? "acceptOffer" : "rejectOffer" };
@@ -1470,17 +1486,17 @@ var Katan = (() => {
     if (state.needMoveRobber && state.viewer === state.current) return chooseRobber(state);
     if (state.phase === "setup") {
       if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
-      return state.legal.kind === "settlement" ? { type: "placeSettlement", vertex: bestVertex(state, state.legal.setup) } : { type: "placeRoad", edge: bestRoad(state, state.legal.setup)?.id };
+      return state.legal.kind === "settlement" ? { type: "placeSettlement", vertex: pickVertex(state.legal.setup) } : { type: "placeRoad", edge: pickRoad(state.legal.setup)?.id };
     }
     if (state.viewer !== state.current) return null;
     const legal = state.legal || {};
     const cards = state.cards || {};
     if (state.eventPending) return null;
     if (state.offer?.from === state.viewer) return null;
-    if (state.roadBuildLeft && legal.road?.length) return { type: "buildRoad", edge: bestRoad(state, legal.road)?.id };
+    if (state.roadBuildLeft && legal.road?.length) return { type: "buildRoad", edge: pickRoad(legal.road)?.id };
     if (!state.rolled) return { type: "roll" };
-    if (legal.city?.length) return { type: "buildCity", vertex: bestVertex(state, legal.city) };
-    if (legal.settlement?.length) return { type: "buildSettlement", vertex: bestVertex(state, legal.settlement) };
+    if (legal.city?.length) return { type: "buildCity", vertex: pickVertex(legal.city) };
+    if (legal.settlement?.length) return { type: "buildSettlement", vertex: pickVertex(legal.settlement) };
     if (!state.devPlayed && cards.year > (cards.fresh || []).filter((t) => t === "year").length) {
       const year = usefulYearAction(state, me);
       if (year) return year;
@@ -1491,100 +1507,18 @@ var Katan = (() => {
     }
     if (!state.devPlayed && cards.knight > (cards.fresh || []).filter((t) => t === "knight").length) return { type: "playKnight" };
     if (!state.devPlayed && cards.road > (cards.fresh || []).filter((t) => t === "road").length && legal.canPlayRoad) return { type: "playRoad" };
-    const trade = usefulBankTrade(state, me);
-    if (trade) return trade;
-    const route = legal.road?.length ? bestRoad(state, legal.road) : null;
-    if (route?.worthwhile && me.roads < 15)
+    if (allowTrade) {
+      const trade = usefulBankTrade(state, me);
+      if (trade) return trade;
+    }
+    const route = legal.road?.length ? pickRoad(legal.road) : null;
+    if (allowRoad && route?.worthwhile && me.roads < 15)
       return { type: "buildRoad", edge: route.id };
-    if (legal.dev) return { type: "buyDev" };
-    const playerTrade = usefulPlayerTrade(state, me);
-    if (playerTrade) return playerTrade;
-    return { type: "endTurn" };
-  }
-  function randomDiscardAction(state, me) {
-    const total2 = RES.reduce((n, r) => n + (me.res && me.res[r] || 0), 0);
-    const need = Math.floor(total2 / 2);
-    const pool = [];
-    for (const r of RES) for (let i = 0; i < (me.res && me.res[r] || 0); i++) pool.push(r);
-    const res = {};
-    for (let i = 0; i < need && pool.length; i++) {
-      const r = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-      res[r] = (res[r] || 0) + 1;
+    if (allowDev && legal.dev) return { type: "buyDev" };
+    if (allowPlayerTrade) {
+      const playerTrade = usefulPlayerTrade(state, me);
+      if (playerTrade) return playerTrade;
     }
-    return { type: "discard", res };
-  }
-  function simplePreAction(state) {
-    const me = state.players[state.viewer];
-    if (!me) return null;
-    if (me.needDiscard) return randomDiscardAction(state, me);
-    if (state.offer && !state.eventPending && state.offer.targets?.includes(state.viewer))
-      return { type: Math.random() < 0.5 ? "acceptOffer" : "rejectOffer" };
-    if (state.stealFrom?.length) return { type: "steal", from: pick2(state.stealFrom) };
-    if (state.needMoveRobber && state.viewer === state.current) {
-      const hexes = (state.map?.hexes || []).filter((h) => h.id !== state.map.robber);
-      const hex = pick2(hexes);
-      return hex ? { type: "moveRobber", hex: hex.id } : null;
-    }
-    return null;
-  }
-  var sampleBest = (state, list, n, scorer) => {
-    if (!list || !list.length) return null;
-    const pool = list.slice();
-    const sample = [];
-    for (let i = 0; i < n && pool.length; i++) sample.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    return scorer(state, sample);
-  };
-  function newbieBotAction(state) {
-    const pre = simplePreAction(state);
-    if (pre) return pre;
-    if (state.phase === "setup") {
-      if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
-      if (state.legal.kind === "settlement") return { type: "placeSettlement", vertex: sampleBest(state, state.legal.setup, 2, bestVertex) };
-      const road = sampleBest(state, state.legal.setup, 2, bestRoad);
-      return road ? { type: "placeRoad", edge: road.id } : null;
-    }
-    if (state.viewer !== state.current || state.eventPending) return null;
-    if (state.offer?.from === state.viewer) return null;
-    if (state.roadBuildLeft && state.legal?.road?.length) {
-      const free = sampleBest(state, state.legal.road, 2, bestRoad);
-      return free ? { type: "buildRoad", edge: free.id } : null;
-    }
-    if (!state.rolled) return { type: "roll" };
-    if (state.legal?.city?.length) return { type: "buildCity", vertex: sampleBest(state, state.legal.city, 2, bestVertex) };
-    if (state.legal?.settlement?.length) return { type: "buildSettlement", vertex: sampleBest(state, state.legal.settlement, 2, bestVertex) };
-    if (state.legal?.road?.length) {
-      const road = sampleBest(state, state.legal.road, 2, bestRoad);
-      if (road) return { type: "buildRoad", edge: road.id };
-    }
-    const rescue = usefulBankTrade(state, state.players[state.viewer]);
-    if (rescue) return rescue;
-    return { type: "endTurn" };
-  }
-  function easyBotAction(state) {
-    const pre = simplePreAction(state);
-    if (pre) return pre;
-    if (state.phase === "setup") {
-      if (state.legal?.setupPlayer !== state.viewer || !state.legal.setup?.length) return null;
-      if (state.legal.kind === "settlement") return { type: "placeSettlement", vertex: sampleBest(state, state.legal.setup, 4, bestVertex) };
-      const road = sampleBest(state, state.legal.setup, 4, bestRoad);
-      return road ? { type: "placeRoad", edge: road.id } : null;
-    }
-    if (state.viewer !== state.current || state.eventPending) return null;
-    if (state.offer?.from === state.viewer) return null;
-    if (state.roadBuildLeft && state.legal?.road?.length) {
-      const free = sampleBest(state, state.legal.road, 4, bestRoad);
-      return free ? { type: "buildRoad", edge: free.id } : null;
-    }
-    if (!state.rolled) return { type: "roll" };
-    if (state.legal?.city?.length) return { type: "buildCity", vertex: sampleBest(state, state.legal.city, 4, bestVertex) };
-    if (state.legal?.settlement?.length) return { type: "buildSettlement", vertex: sampleBest(state, state.legal.settlement, 4, bestVertex) };
-    if (state.legal?.road?.length && Math.random() < 0.5) {
-      const road = sampleBest(state, state.legal.road, 4, bestRoad);
-      if (road) return { type: "buildRoad", edge: road.id };
-    }
-    if (state.legal?.dev && Math.random() < 0.3) return { type: "buyDev" };
-    const rescue = usefulBankTrade(state, state.players[state.viewer]);
-    if (rescue) return rescue;
     return { type: "endTurn" };
   }
 
@@ -1606,43 +1540,52 @@ var Katan = (() => {
   }
 
   // bots/profiles.js
-  var DEFAULT_BOT_DIFFICULTY = "medium";
+  var DEFAULT_BOT_DIFFICULTY = "normal";
+  var TIERS = Object.freeze({
+    // 修路不能关：不修路就没有新点位，会直接死锁。入门档的弱体现在选址和卡牌。
+    easy: Object.freeze({ pointSample: 3, allowTrade: true, allowPlayerTrade: false, allowDev: false, allowRoad: true }),
+    normal: Object.freeze({ pointSample: 6, allowTrade: true, allowPlayerTrade: true, allowDev: true, allowRoad: true }),
+    hard: Object.freeze({ pointSample: 12, allowTrade: true, allowPlayerTrade: true, allowDev: true, allowRoad: true }),
+    expert: Object.freeze({ pointSample: Infinity, allowTrade: true, allowPlayerTrade: true, allowDev: true, allowRoad: true })
+  });
   var BOT_PROFILES = Object.freeze({
-    low: {
-      id: "low",
-      label: "\u65B0\u624B",
-      description: "\u9009\u70B9\u51E0\u4E4E\u968F\u673A\uFF0C\u4E0D\u4E70\u53D1\u5C55\u5361\u3001\u4E0D\u53C2\u4E0E\u73A9\u5BB6\u4EA4\u6613\uFF0C\u53EA\u8865\u6700\u57FA\u7840\u7684\u8D44\u6E90\u5151\u6362\u3002",
-      decide: ({ state }) => newbieBotAction(state)
+    easy: {
+      id: "easy",
+      label: "\u5165\u95E8",
+      description: "\u9009\u5740\u53EA\u5728\u773C\u524D\u4E09\u56DB\u5904\u91CC\u6311\uFF0C\u4E0D\u4E70\u53D1\u5C55\u5361\u3001\u4E0D\u627E\u73A9\u5BB6\u4EA4\u6613\uFF0C\u6269\u5F20\u9760\u5F97\u6BD4\u8F83\u6162\u3002",
+      decide: ({ state }) => ruleBotAction(state, TIERS.easy)
     },
-    medium: {
-      id: "medium",
+    normal: {
+      id: "normal",
       label: "\u8F7B\u677E",
-      description: "\u9009\u70B9\u968F\u673A\u8303\u56F4\u7A0D\u5927\uFF0C\u5076\u5C14\u4E70\u53D1\u5C55\u5361\uFF0C\u4E0D\u505A\u73A9\u5BB6\u4EA4\u6613\u3002",
-      decide: ({ state }) => easyBotAction(state)
+      description: "\u4F1A\u5728\u8F83\u5927\u8303\u56F4\u91CC\u6311\u70B9\u4F4D\uFF0C\u4F1A\u4E70\u53D1\u5C55\u5361\u4E0E\u94F6\u884C\u5151\u6362\uFF0C\u4E0D\u4E3B\u52A8\u627E\u73A9\u5BB6\u4EA4\u6613\u3002",
+      decide: ({ state }) => ruleBotAction(state, TIERS.normal)
     },
-    high: {
-      id: "high",
-      label: "\u4E2D\u7B49",
-      description: "\u5B8C\u6574\u89C4\u5219\u7B56\u7565\uFF1A\u6311\u9AD8\u4EA7\u70B9\u4F4D\u3001\u4F1A\u4EA4\u6613\u3001\u4F1A\u62A2\u5F3A\u76D7\u3002\u539F\u6765\u7684\u300C\u4F4E\u300D\u6863\u5F3A\u5EA6\u3002",
-      decide: ({ fallback }) => fallback
+    hard: {
+      id: "hard",
+      label: "\u6807\u51C6",
+      description: "\u5168\u5C40\u8BC4\u4F30\u70B9\u4F4D\uFF0C\u4E3B\u52A8\u4FEE\u8DEF\u3001\u73A9\u5BB6\u4EA4\u6613\u4E0E\u5F3A\u76D7\u5E72\u6270\u5168\u5F00\u3002",
+      decide: ({ state }) => ruleBotAction(state, TIERS.hard)
     },
-    "very-high": {
-      id: "very-high",
-      label: "\u8F83\u5F3A",
-      description: "\u540C\u4E3A\u89C4\u5219\u7B56\u7565\uFF0C\u4E0E\u300C\u4E2D\u7B49\u300D\u4E00\u81F4\u7684\u51B3\u7B56\uFF0C\u51FA\u624B\u66F4\u679C\u65AD\u3002",
-      decide: ({ fallback }) => fallback
-    },
-    highest: {
-      id: "highest",
-      label: "\u5F88\u5F3A",
-      description: "\u540C\u4E3A\u89C4\u5219\u7B56\u7565\uFF0C\u4E0E\u300C\u4E2D\u7B49\u300D\u4E00\u81F4\u7684\u51B3\u7B56\u3002",
-      decide: ({ fallback }) => fallback
+    expert: {
+      id: "expert",
+      label: "\u56F0\u96BE",
+      description: "\u4E0E\u6807\u51C6\u540C\u4E00\u5957\u7B56\u7565\uFF0C\u4F46\u6BCF\u6B65\u90FD\u8BC4\u4F30\u5168\u90E8\u5408\u6CD5\u4F4D\u7F6E\uFF0C\u4E0D\u505A\u91C7\u6837\u6298\u4E2D\u3002",
+      decide: ({ state }) => ruleBotAction(state, TIERS.expert)
     }
   });
+  var ALIAS = Object.freeze({
+    low: "easy",
+    medium: "normal",
+    high: "hard",
+    "very-high": "hard",
+    highest: "hard",
+    rule: "easy",
+    llm: "normal"
+  });
   function getBotProfile(id = DEFAULT_BOT_DIFFICULTY) {
-    if (id === "rule") id = "low";
-    if (id === "llm") id = "medium";
-    return Object.hasOwn(BOT_PROFILES, id) ? BOT_PROFILES[id] : null;
+    const key = ALIAS[id] || id;
+    return Object.hasOwn(BOT_PROFILES, key) ? BOT_PROFILES[key] : null;
   }
 
   // local-room.js
