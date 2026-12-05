@@ -1,0 +1,381 @@
+/* ============================================================
+   纸感 2048
+   和数独同一套纸：象牙白 + 噪点纹理，暗色主题下也是一张摊在桌上的纸。
+   瓷砖配色走暖棕→赭红，不铺高饱和色，免得和纸面打架。
+   ============================================================ */
+
+body.gd-page [hidden] { display: none !important; }
+
+.gd-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.gd-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 8px;
+  /* 棋盘里的块全是绝对定位，纸面宽度得自己给，否则会被 aside 挤扁 */
+  flex: 1 1 460px;
+  max-width: 460px;
+}
+
+/* ---------- 纸 ---------- */
+.gd-sheet {
+  width: 100%;
+  max-width: 460px;
+  padding: 16px 16px 14px;
+  border-radius: 18px;
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='140'%20height='140'%3E%3Cfilter%20id='p'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.8'%20numOctaves='2'%20seed='7'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.42%200%200%200%200%200.36%200%200%200%200%200.26%200%200%200%200.055%200'/%3E%3C/filter%3E%3Crect%20width='140'%20height='140'%20filter='url(%23p)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #fdfaf2, #f5efdf);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 1px 2px rgba(56, 44, 24, 0.10),
+    0 18px 40px -14px rgba(56, 44, 24, 0.30);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 纸头：分数 / 步数 / 最高 ---------- */
+.gd-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 6px 12px;
+}
+.gd-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gd-stat:nth-child(2) { align-items: center; text-align: center; }
+.gd-stat:last-child { align-items: flex-end; text-align: right; }
+.gd-stat__k {
+  font: 700 11px/1 "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.16em;
+  color: #8a7a5c;
+}
+.gd-stat__v {
+  font: 700 22px/1 ui-monospace, "SF Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #4c4436;
+  letter-spacing: 0.02em;
+}
+.gd-stat__v.is-up { animation: gd-score-jump 220ms ease; }
+@keyframes gd-score-jump {
+  0% { transform: translateY(0); color: #4c4436; }
+  40% { transform: translateY(-2px); color: #b7563a; }
+  100% { transform: translateY(0); color: #4c4436; }
+}
+
+/* ---------- 棋盘 ---------- */
+.gd-board {
+  --gap: 10px;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: var(--gap);
+  box-sizing: border-box;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, #ddcbaa, #d5c3a1);
+  box-shadow:
+    inset 0 2px 5px rgba(91, 76, 48, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.5);
+  touch-action: none;
+  overflow: hidden;
+}
+.gd-board.is-bump { animation: gd-bump 180ms ease; }
+@keyframes gd-bump {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  60% { transform: translateX(2px); }
+}
+
+/* 16 个空格底 */
+.gd-cells {
+  position: absolute;
+  inset: var(--gap);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: var(--gap);
+}
+.gd-cells i {
+  border-radius: 8px;
+  background: rgba(255, 252, 245, 0.44);
+  box-shadow: inset 0 1px 2px rgba(91, 76, 48, 0.09);
+}
+
+/* 实体块容器：绝对定位，坐标由 JS 算 */
+.gd-tiles {
+  position: absolute;
+  inset: var(--gap);
+}
+
+.gd-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 8px;
+  transition: transform 130ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+/* 新建的块落位不走过渡，否则会从左上角滑过来 */
+.gd-tile.is-fresh { transition: none; }
+.gd-tile__in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-family: Georgia, "Times New Roman", "STSong", "SimSun", serif;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 1px 2px rgba(56, 44, 24, 0.16);
+  transform-origin: center;
+}
+
+/* 新块冒出 / 合并鼓一下 */
+.gd-tile__in.is-new { animation: gd-appear 150ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
+@keyframes gd-appear {
+  from { transform: scale(0.35); opacity: 0.4; }
+  to { transform: scale(1); opacity: 1; }
+}
+.gd-tile__in.is-pop { animation: gd-pop 170ms ease; }
+@keyframes gd-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 瓷砖配色：暖棕 → 赭红 → 深墨 ---------- */
+.gd-tile__in[data-v="2"] { background: #fbf5e7; color: #5e5238; }
+.gd-tile__in[data-v="4"] { background: #f2e6cb; color: #5c4e33; }
+.gd-tile__in[data-v="8"] { background: #e6cd9a; color: #5a4a2c; }
+.gd-tile__in[data-v="16"] { background: #ddb472; color: #4f4026; }
+.gd-tile__in[data-v="32"] { background: #d79b55; color: #fffaf0; }
+.gd-tile__in[data-v="64"] { background: #cd7c3a; color: #fff8ea; }
+.gd-tile__in[data-v="128"] { background: #c4632f; color: #fff6e6; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 6px rgba(150, 70, 25, 0.28); }
+.gd-tile__in[data-v="256"] { background: #b44e29; color: #fff3e0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 2px 7px rgba(140, 58, 20, 0.32); }
+.gd-tile__in[data-v="512"] { background: #a03a22; color: #ffefe0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), 0 3px 8px rgba(120, 46, 16, 0.34); }
+.gd-tile__in[data-v="1024"] { background: #86281a; color: #ffeadb; box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 3px 9px rgba(100, 32, 12, 0.36); }
+.gd-tile__in[data-v="2048"] {
+  background: linear-gradient(160deg, #7d1f16, #58110c);
+  color: #ffe2ac;
+  box-shadow:
+    inset 0 0 0 1px rgba(232, 185, 60, 0.55),
+    0 0 14px rgba(226, 168, 43, 0.5),
+    0 3px 10px rgba(80, 20, 8, 0.42);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+}
+.gd-tile__in[data-v="4096"] {
+  background: linear-gradient(160deg, #4a3324, #2f1f13);
+  color: #ffd79a;
+  box-shadow: inset 0 0 0 1px rgba(232, 185, 60, 0.5), 0 0 16px rgba(226, 168, 43, 0.45), 0 4px 12px rgba(40, 26, 14, 0.45);
+}
+.gd-tile__in[data-v="8192"],
+.gd-tile__in[data-v="16384"] {
+  background: linear-gradient(160deg, #2b2018, #16100b);
+  color: #ffcf8a;
+  box-shadow: inset 0 0 0 1px rgba(232, 185, 60, 0.6), 0 0 20px rgba(226, 168, 43, 0.5), 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- 按钮行 ---------- */
+.gd-tools {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+}
+.gd-btn {
+  flex: 1;
+  border: 1px solid #d8cfba;
+  border-radius: 10px;
+  background: #fffdf6;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 1px 2px rgba(56, 44, 24, 0.10);
+  padding: 10px 6px;
+  font: 600 13px/1 "Microsoft YaHei", sans-serif;
+  color: #4c4436;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) ease, transform var(--dur-fast) ease, opacity var(--dur-fast) ease;
+}
+.gd-btn:hover { background: #fff6dd; }
+.gd-btn:active { transform: translateY(1px); }
+.gd-btn[disabled] { opacity: 0.4; cursor: default; }
+.gd-btn[disabled]:hover { background: #fffdf6; }
+
+.gd-tip {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: center;
+  max-width: 440px;
+  line-height: 1.6;
+}
+
+/* ---------- 右侧说明 / 记录 ---------- */
+.gd-side {
+  flex: 0 0 300px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gd-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+.gd-panel h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.gd-rules {
+  margin: 0;
+  padding-left: 1.15em;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.gd-rules li + li { margin-top: 6px; }
+.gd-rules b {
+  color: var(--text-1);
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.gd-stats { margin: 0; }
+.gd-stats__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.gd-stats__row:last-child { border-bottom: 0; }
+.gd-stats dt { color: var(--text-3); font-size: 13px; }
+.gd-stats dd {
+  margin: 0;
+  color: var(--text-1);
+  font: 700 16px/1 ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.gd-note {
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---------- 卡片式对话框 ---------- */
+.gd-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 19, 10, 0.45);
+  backdrop-filter: blur(3px);
+  padding: 18px;
+}
+.gd-card {
+  width: min(360px, 100%);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fdfaf2, #f5efdf);
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  padding: 22px 22px 18px;
+  color: #33302a;
+}
+.gd-card h3 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+  text-align: center;
+}
+.gd-card-body p { margin: 0 0 10px; line-height: 1.65; font-size: 14px; }
+.gd-card-body .big {
+  font: 700 30px/1.2 ui-monospace, Consolas, monospace;
+  text-align: center;
+  margin: 6px 0 12px;
+  color: #2456c4;
+  font-variant-numeric: tabular-nums;
+}
+.gd-card-body .muted { color: #7a715c; font-size: 12.5px; text-align: center; }
+.gd-card-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.gd-abtn {
+  min-width: 96px;
+  border: 1px solid #cfc5ab;
+  border-radius: 12px;
+  background: #fffdf6;
+  color: #33302a;
+  font: 600 14px "Microsoft YaHei", sans-serif;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+.gd-abtn:hover { background: #fff6dd; }
+.gd-abtn.primary {
+  background: #4c4436;
+  border-color: #4c4436;
+  color: #fdfaf2;
+}
+.gd-abtn.primary:hover { background: #3a3327; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 860px) {
+  .gd-layout { flex-direction: column; align-items: center; }
+  .gd-stage { flex: 0 0 auto; width: 100%; max-width: 460px; }
+  .gd-side { flex: 0 0 auto; width: min(100%, 460px); }
+}
+@media (max-width: 480px) {
+  .gd-sheet { padding: 12px 12px 10px; border-radius: 16px; }
+  .gd-head { padding: 0 4px 10px; }
+  .gd-stat__v { font-size: 19px; }
+  .gd-stat__k { font-size: 10.5px; }
+  .gd-board { --gap: 8px; }
+  .gd-tools { padding-top: 10px; }
+  .gd-panel { padding: 14px 16px; }
+}
+/* 横屏矮窗口：先把说明藏掉，别让棋盘被挤出屏幕 */
+@media (max-height: 700px) {
+  .gd-tip { display: none; }
+}
+@media (max-height: 620px) {
+  .gd-sheet { width: min(100%, 360px); }
+}
+
+/* 减少动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .gd-tile,
+  .gd-tile__in,
+  .gd-btn { transition: none; animation: none; }
+  .gd-tile__in.is-new,
+  .gd-tile__in.is-pop,
+  .gd-board.is-bump,
+  .gd-stat__v.is-up { animation: none; }
+}

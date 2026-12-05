@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>纸感 2048 — Michael</title>
+  <meta name="description" content="纸感版 2048：4×4 的纸上把相同数字撞到一起，一次翻一倍，每走一步随机冒出一个新块。方向键、WASD、鼠标拖动、手机滑动都认。分数和最高分存在本机，关掉页面回来接着打，走错一步能撤回去。">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
+  <script>
+    /* 首帧前定下主题，避免闪烁。
+       与主站共用 localStorage 的 theme / hue 两个键：
+       theme ∈ {light, dark, system}；hue 是 0-360 的主题色相。
+       同时写 data-theme（部分工具的自有 CSS 仍在用）和 .dark（tool-shell 用）。 */
+    (function () {
+      var DARK = 'dark', LIGHT = 'light', SYS = 'system';
+      var t = null, hue = null;
+      try {
+        t = localStorage.getItem('theme');
+        hue = localStorage.getItem('hue');
+      } catch (e) {}
+      if (t !== DARK && t !== LIGHT) t = SYS;
+      var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = t === DARK || (t === SYS && sysDark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? DARK : LIGHT;
+      document.documentElement.classList.add('js');
+      if (hue) document.documentElement.style.setProperty('--hue', hue);
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+    })();
+  </script>
+  <link rel="stylesheet" href="../../assets/css/tool-shell.css">
+  <link rel="stylesheet" href="style.css?v=1">
+  <style>
+    /* ---- 页面骨架：与数独、json-formatter 逐字一致，顶距内联提供 ---- */
+    .tool {
+      padding-top: calc(var(--nav-h) + clamp(40px, 7vw, 72px));
+      padding-bottom: var(--section-y);
+    }
+    .tool__head {
+      max-width: 720px;
+      margin-bottom: 32px;
+    }
+    .tool__head h1 {
+      font-size: var(--fs-h1);
+      letter-spacing: -0.02em;
+      margin-top: 22px;
+    }
+    .tool__head p {
+      margin-top: 14px;
+      color: var(--text-2);
+      line-height: 1.7;
+    }
+    @media (max-width: 640px) {
+      .tool__head h1 {
+        font-size: clamp(28px, 8vw, 36px);
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="../../assets/css/site-gate.css">
+  <script>document.documentElement.dataset.gateCheck = "1";</script>
+</head>
+<body class="gd-page">
+
+  <a class="tool-back" href="/tools/">
+    <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
+    <span>全部工具</span>
+  </a>
+  <button class="tool-theme" id="tool-theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+    <svg class="tool-theme__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="tool-theme__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <main id="main">
+    <div class="container tool">
+      <div class="tool__head">
+        <p class="mono-label">Tool <span>/</span> 14</p>
+        <h1>纸感 2048</h1>
+        <p>把相同数字撞到一起，一次翻一倍。方向键、WASD、按住鼠标往一个方向拖、手机上直接滑，都认——拖多远不要紧，看的是起手方向。分数和最高分存在这台设备上，关掉页面再回来接着打；走错一步能撤回去。</p>
+      </div>
+
+      <div class="gd-layout">
+        <div class="gd-stage">
+
+          <!-- 一张摊开的纸：纸头记分数，纸面是棋盘 -->
+          <div class="gd-sheet" id="gd-sheet">
+            <header class="gd-head">
+              <div class="gd-stat">
+                <span class="gd-stat__k">分数</span>
+                <strong class="gd-stat__v" id="gd-score">0</strong>
+              </div>
+              <div class="gd-stat">
+                <span class="gd-stat__k">步数</span>
+                <strong class="gd-stat__v" id="gd-steps">0</strong>
+              </div>
+              <div class="gd-stat">
+                <span class="gd-stat__k">最高</span>
+                <strong class="gd-stat__v" id="gd-best">0</strong>
+              </div>
+            </header>
+
+            <div class="gd-board" id="gd-board" role="group" aria-label="2048 棋盘">
+              <div class="gd-cells" id="gd-cells" aria-hidden="true"></div>
+              <div class="gd-tiles" id="gd-tiles"></div>
+            </div>
+
+            <div class="gd-tools">
+              <button type="button" class="gd-btn" id="gd-new" title="新开一局（R）">↻ 新开一局</button>
+              <button type="button" class="gd-btn" id="gd-undo" title="撤销上一步（Z）" disabled>↩ 撤销</button>
+            </div>
+          </div>
+
+          <p class="gd-tip">棋盘上没路可走就结束了。拼出 2048 算通关，还能接着往上打。</p>
+
+          <!-- 卡片式对话框（通关 / 结束）。
+               放在 .gd-stage 里面，将来加全屏时不会跑到全屏层外面。 -->
+          <div class="gd-modal" id="gd-modal" hidden>
+            <div class="gd-card" role="dialog" aria-modal="true" aria-labelledby="gd-card-title">
+              <h3 id="gd-card-title"></h3>
+              <div class="gd-card-body" id="gd-card-body"></div>
+              <div class="gd-card-actions" id="gd-card-actions"></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="gd-side">
+          <section class="gd-panel">
+            <h2>怎么玩</h2>
+            <ol class="gd-rules">
+              <li>每走一步选一个方向，所有块一起往那边挤。撞上数字相同的，合成一块。</li>
+              <li>一步里同一块只合一次：<b>4 4 4 4</b> 往左是 <b>8 8</b>，不是 16。</li>
+              <li>每走一步，空格子里随机冒出一个 2，偶尔是 4。</li>
+              <li>格子占满、四个方向都挤不动，这一局就结束了。</li>
+            </ol>
+          </section>
+
+          <section class="gd-panel">
+            <h2>我的记录</h2>
+            <dl class="gd-stats">
+              <div class="gd-stats__row"><dt>最高分</dt><dd id="gd-stat-best">0</dd></div>
+              <div class="gd-stats__row"><dt>最大块</dt><dd id="gd-stat-max">—</dd></div>
+              <div class="gd-stats__row"><dt>开局数</dt><dd id="gd-stat-games">0</dd></div>
+            </dl>
+            <p class="gd-note">存在这台设备的浏览器里，换设备不会带过去。</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="app.js?v=1"></script>
+  <script type="module" src="../../assets/js/site-gate.js"></script>
+  <script>
+    /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致 */
+    (function () {
+      var btn = document.getElementById('tool-theme');
+      if (!btn) return;
+      function apply(dark) {
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+      btn.addEventListener('click', function () {
+        apply(!document.documentElement.classList.contains('dark'));
+      });
+    })();
+  </script>
+</body>
+</html>
