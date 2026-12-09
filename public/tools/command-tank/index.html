@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>指令坦克 — Michael</title>
+  <meta name="description" content="回合制预排指令的网格对战：每回合三条指令，锁定后和对手一起执行。撞墙扣血、撞人推人、激光遇镜拐弯、地雷踩了就炸。少操作，多预判。">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
+  <script>
+    /* 首帧前定下主题，避免闪烁。与主站共用 localStorage 的 theme / hue。 */
+    (function () {
+      var DARK = 'dark', LIGHT = 'light', SYS = 'system';
+      var t = null, hue = null;
+      try { t = localStorage.getItem('theme'); hue = localStorage.getItem('hue'); } catch (e) {}
+      if (t !== DARK && t !== LIGHT) t = SYS;
+      var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = t === DARK || (t === SYS && sysDark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? DARK : LIGHT;
+      document.documentElement.classList.add('js');
+      if (hue) document.documentElement.style.setProperty('--hue', hue);
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+    })();
+  </script>
+  <link rel="stylesheet" href="../../assets/css/tool-shell.css">
+  <link rel="stylesheet" href="style.css?v=3">
+  <style>
+    /* ---- 页面骨架：与数独、json-formatter 保持一致 ---- */
+    .tool {
+      padding-top: calc(var(--nav-h) + clamp(40px, 7vw, 72px));
+      padding-bottom: var(--section-y);
+    }
+    .tool__head {
+      max-width: 720px;
+      margin-bottom: 30px;
+    }
+    .tool__head h1 {
+      font-size: var(--fs-h1);
+      letter-spacing: -0.02em;
+      margin-top: 22px;
+    }
+    .tool__head p {
+      margin-top: 14px;
+      color: var(--text-2);
+      line-height: 1.7;
+    }
+    @media (max-width: 640px) {
+      .tool__head h1 { font-size: clamp(28px, 8vw, 36px); }
+    }
+    /* 手机竖屏：页头会吃掉半屏，把棋盘和指令台挤出首屏，这里压到只剩标题 */
+    @media (max-width: 520px) {
+      .tool { padding-top: calc(var(--nav-h) + 10px); padding-bottom: 40px; }
+      .tool__head { margin-bottom: 14px; }
+      .tool__head .mono-label,
+      .tool__head p { display: none; }
+      .tool__head h1 { margin-top: 0; font-size: 26px; }
+    }
+  </style>
+  <link rel="stylesheet" href="../../assets/css/site-gate.css">
+  <script>document.documentElement.dataset.gateCheck = "1";</script>
+</head>
+<body class="ct-page">
+
+  <a class="tool-back" href="/tools/">
+    <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
+    <span>全部工具</span>
+  </a>
+  <button class="tool-theme" id="tool-theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+    <svg class="tool-theme__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="tool-theme__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <main id="main">
+    <div class="container tool">
+      <div class="tool__head">
+        <p class="mono-label">Tool <span>/</span> 15</p>
+        <h1>指令坦克</h1>
+        <p>每回合排三条指令，锁定后双方一起执行。看不见对手怎么走，只能从他的朝向、脚下那格和上一步推断。撞墙扣血，撞到坦克能推就推、推不动两个人一起掉血；激光直走，遇镜拐弯，遇箱烧穿，遇雷引爆。点指令、点锁定，一局五分钟。</p>
+      </div>
+
+      <div class="ct-layout">
+        <div class="ct-stage">
+
+          <!-- 回合条 -->
+          <div class="ct-hud">
+            <div class="ct-pilot ct-pilot--a">
+              <span class="ct-pilot__tag">A</span>
+              <span class="ct-pilot__hp"><strong id="ct-hp-a">5</strong><em>HP</em></span>
+              <span class="ct-pilot__chip" id="ct-shield-a" hidden>盾</span>
+              <span class="ct-pilot__en" id="ct-energy-a">+0</span>
+              <span class="ct-pilot__cd" id="ct-cd-a" hidden></span>
+            </div>
+            <div class="ct-turn">
+              <span class="ct-turn__k">回合</span>
+              <strong id="ct-turn">1</strong>
+              <span class="ct-turn__max" id="ct-turn-max">/ 30</span>
+              <span class="ct-turn__first" id="ct-first">先手 A</span>
+            </div>
+            <div class="ct-pilot ct-pilot--b">
+              <span class="ct-pilot__en" id="ct-energy-b">+0</span>
+                <span class="ct-pilot__cd" id="ct-cd-b" hidden></span>
+              <span class="ct-pilot__chip" id="ct-shield-b" hidden>盾</span>
+              <span class="ct-pilot__hp"><strong id="ct-hp-b">5</strong><em>HP</em></span>
+              <span class="ct-pilot__tag">B</span>
+            </div>
+          </div>
+
+          <!-- 战场 -->
+          <div class="ct-board-wrap">
+            <canvas id="ct-board" role="img" aria-label="12×12 战场"></canvas>
+
+            <div class="ct-start" id="ct-start-panel">
+              <div class="ct-start__inner">
+                <p class="ct-start__k">选一张图</p>
+                <div class="ct-map-pick" id="ct-map-pick"></div>
+                <p class="ct-start__k">对手</p>
+                <div class="ct-levels" id="ct-levels" role="radiogroup" aria-label="对手难度"></div>
+                <button class="ct-go" id="ct-start-go" type="button">开始对局</button>
+                <div class="ct-start__links">
+                  <button class="ct-tutorial-link" id="ct-tutorial" type="button">先学三招</button>
+                  <span class="ct-start__dot" aria-hidden="true">·</span>
+                  <button class="ct-tutorial-link" id="ct-duel" type="button">两人同屏</button>
+                <span class="ct-start__dot" aria-hidden="true">·</span>
+                <button class="ct-tutorial-link" id="ct-last-replay" type="button" hidden>回放上局</button>
+                  <span class="ct-start__dot" aria-hidden="true">·</span>
+                  <button class="ct-tutorial-link" id="ct-lab-open" type="button">自建地图</button>
+                </div>
+                <p class="ct-start__hint">每回合三步，锁定后一起执行。对手的指令你看不到。</p>
+              </div>
+            </div>
+          </div>
+
+          <p class="ct-board-summary" id="ct-board-summary"></p>
+
+          <div class="ct-stagebar">
+            <p class="ct-status" id="ct-status" role="status" aria-live="polite">选择地图和难度，或先练习三招。</p>
+            <div class="ct-stagebar__btns">
+              <label class="ct-switch"><input id="ct-preview" type="checkbox"><span>行动预览</span></label>
+              <label class="ct-switch"><input id="ct-speed" type="checkbox"><span>双倍速度</span></label>
+              <div class="ct-replay-controls" id="ct-replay-controls" hidden><button class="ct-mini" id="ct-replay-next" type="button">下一步</button><button class="ct-mini" id="ct-replay-toggle" type="button">暂停连播</button></div>
+              <button class="ct-mini" id="ct-skip" type="button" disabled>跳过动画</button>
+              <button class="ct-mini" id="ct-reset" type="button">换一张图</button>
+            </div>
+          </div>
+
+        </div>
+
+        <aside class="ct-rail">
+          <section class="ct-panel" id="ct-planner" tabindex="-1" aria-label="指令台">
+            <header class="ct-panel__head">
+              <h2>指令台</h2>
+              <span class="ct-panel__sub">点指令填入当前空槽</span>
+            </header>
+
+            <p class="ct-panel__sub" id="ct-turn-context"></p>
+            <ol class="ct-slots" id="ct-slots" aria-label="本回合指令"></ol>
+            <button class="ct-lab__btn" id="ct-clear-slot" type="button" disabled>清空当前槽</button>
+            <output class="ct-budget" id="ct-budget" aria-live="polite"></output>
+            <ol class="ct-reveal" id="ct-reveal" hidden><li>A：<span id="ct-plans-a"></span></li><li>B：<span id="ct-plans-b"></span></li></ol>
+
+            <div class="ct-cmds" id="ct-cmds"></div>
+
+            <div class="ct-buys">
+              <button class="ct-buy" id="ct-buy-shield" type="button" aria-pressed="false">
+                <span class="ct-buy__t">护盾</span>
+                <span class="ct-buy__c">1 ⚡</span>
+              </button>
+              <button class="ct-buy" id="ct-buy-extra" type="button" aria-pressed="false">
+                <span class="ct-buy__t">第四步</span>
+                <span class="ct-buy__c">2 ⚡</span>
+              </button>
+            </div>
+
+            <button class="ct-lock" id="ct-lock" type="button">锁定 · 执行</button>
+            <p class="ct-keys">点选或把焦点放在指令台：<kbd>1</kbd>–<kbd>6</kbd> 选指令，<kbd>Backspace</kbd> 清槽，<kbd>Enter</kbd> 锁定</p>
+          </section>
+
+          <section class="ct-panel">
+            <h2 class="ct-panel__h">战报</h2>
+            <ol class="ct-log" id="ct-log"></ol>
+          </section>
+
+          <section class="ct-panel ct-panel--help">
+            <h2 class="ct-panel__h">怎么玩</h2>
+            <ul class="ct-help">
+              <li>每回合三条指令，锁定后双方一起执行，先手每回合互换。</li>
+              <li>撞墙扣 1。撞到坦克，后面有空位就推它一格；推不动，两人各扣 1。</li>
+              <li>激光打直线，遇墙停、遇镜拐弯、遇箱子把它烧掉、遇地雷就炸。</li>
+              <li>抢先格让你这一步先动，延迟格让你后动；地雷十字五格。</li>
+              <li>站在充能点上攒能量，1 点买护盾挡一次伤害，2 点买本回合第四步。</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <div class="ct-modal" id="ct-modal" hidden>
+    <div class="ct-modal__card" role="dialog" aria-modal="true" aria-labelledby="ct-modal-title">
+      <h3 id="ct-modal-title"></h3>
+      <p id="ct-modal-body"></p>
+      <div class="ct-modal__btns">
+        <button class="ct-mini ct-mini--solid" id="ct-modal-again" type="button" data-initial-focus>再来一局</button>
+        <button class="ct-mini" id="ct-modal-replay" type="button" hidden>回放本局</button>
+        <button class="ct-mini" id="ct-modal-swap" type="button">换一张图</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 地图工作台 -->
+  <div class="ct-lab" id="ct-lab" hidden>
+    <div class="ct-lab__inner">
+      <header class="ct-lab__head">
+        <div>
+          <p class="ct-lab__k">地图工作台</p>
+          <h2>画一张自己的图</h2>
+          <label class="ct-lab__map-name">地图名称 <input id="ct-lab-name" maxlength="40" value="自定义地图"></label>
+          <p class="ct-lab__status" id="ct-lab-status" role="status" aria-live="polite"></p>
+        </div>
+        <button class="ct-mini" id="ct-lab-close" type="button" data-initial-focus>关闭</button>
+      </header>
+
+      <div class="ct-lab__main">
+        <div class="ct-lab__stage">
+          <canvas id="ct-lab-canvas" role="img" tabindex="0" aria-label="地图编辑区。方向键移动格子光标，Enter 或空格使用当前画笔；鼠标或触屏可直接点格子。"></canvas>
+          <p class="ct-lab__tip">方向键移动光标，Enter 或空格编辑。点已有的出生点会就地旋转朝向。</p>
+        </div>
+
+        <aside class="ct-lab__side">
+          <section class="ct-lab__block">
+            <p class="ct-lab__label">地块</p>
+            <div class="ct-lab__brushes" id="ct-lab-brushes"></div>
+          </section>
+
+          <section class="ct-lab__block">
+            <p class="ct-lab__label">放置</p>
+            <div class="ct-lab__actions">
+              <button class="ct-lab__btn" data-act="spawn-a" type="button">出生点 A</button>
+              <button class="ct-lab__btn" data-act="spawn-b" type="button">出生点 B</button>
+              <button class="ct-lab__btn" data-act="crate" type="button">箱子（≤2）</button>
+              <button class="ct-lab__btn" data-act="mirror" type="button">水平镜像</button>
+              <button class="ct-lab__btn" data-act="rotate" type="button">旋转 180°</button>
+            </div>
+          </section>
+
+          <section class="ct-lab__block">
+            <p class="ct-lab__label">尺寸 <span class="ct-lab__dims" id="ct-lab-dims">12×12</span></p>
+            <div class="ct-lab__actions">
+              <button class="ct-lab__btn" data-act="w-minus" type="button">宽 −</button>
+              <button class="ct-lab__btn" data-act="w-plus" type="button">宽 +</button>
+              <button class="ct-lab__btn" data-act="h-minus" type="button">高 −</button>
+              <button class="ct-lab__btn" data-act="h-plus" type="button">高 +</button>
+            </div>
+          </section>
+
+          <section class="ct-lab__block">
+            <p class="ct-lab__label">校验</p>
+            <ul class="ct-lab__check" id="ct-lab-check"></ul>
+          </section>
+
+          <section class="ct-lab__block">
+            <p class="ct-lab__label">导出 / 导入</p>
+            <textarea class="ct-lab__json" id="ct-lab-json" spellcheck="false" aria-label="地图 JSON"></textarea>
+            <div class="ct-lab__actions">
+              <button class="ct-lab__btn" data-act="copy" type="button">复制 JSON</button>
+              <button class="ct-lab__btn" data-act="import" type="button">导入文本</button>
+              <label class="ct-lab__btn ct-lab__file">导入文件<input id="ct-lab-file" type="file" accept="application/json,.json"></label>
+              <button class="ct-lab__btn" data-act="download" type="button">下载 JSON</button>
+              <button class="ct-lab__btn" data-act="share" type="button">复制分享链接</button>
+              <button class="ct-lab__btn" data-act="restore" type="button">恢复上次有效草稿</button>
+              <button class="ct-lab__btn" data-act="clear" type="button">新建地图</button>
+            </div>
+          </section>
+
+          <button class="ct-go" id="ct-lab-play" type="button" disabled>用这张图开一局</button>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- 双人同屏的交接屏障：不透明，挡住棋盘和指令台，避免后手看到先手的编排 -->
+  <div class="ct-handoff" id="ct-handoff" hidden>
+    <div class="ct-handoff__card" role="dialog" aria-modal="true" aria-labelledby="ct-handoff-title">
+      <p class="ct-handoff__k">第 <span id="ct-handoff-turn">1</span> 回合</p>
+      <h3 id="ct-handoff-title">把设备交给 B</h3>
+      <p class="ct-handoff__hint">对方的指令还没公开。把屏幕转过去，等他排完再一起结算。</p>
+      <button class="ct-go" id="ct-handoff-go" type="button" data-initial-focus>我是 B，开始编排</button>
+    </div>
+  </div>
+
+  <script>
+    /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致 */
+    (function () {
+      var btn = document.getElementById('tool-theme');
+      if (!btn) return;
+      function apply(dark) {
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+      btn.addEventListener('click', function () {
+        apply(!document.documentElement.classList.contains('dark'));
+      });
+    })();
+  </script>
+  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="../../assets/js/site-gate.js"></script>
+</body>
+</html>
