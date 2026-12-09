@@ -1,13 +1,25 @@
 /* ============================================================
    指令坦克
    ------------------------------------------------------------
-   面板跟随站点深浅色，棋盘自己始终是深墨绿——战场不该跟着页面变色，
-   否则格线和地雷的对比度会随主题飘。
+   面板与棋盘都跟随站点深浅色：浅色是纸面战场，深色是墨绿战场。
+   棋盘配色在 board.js 的 PALETTES 里，这里只管 DOM 那部分。
    ============================================================ */
 
 body.ct-page [hidden] { display: none !important; }
 
+/* 键盘焦点用主题色，别让浏览器默认那圈黑描边糊在按钮上。
+   指令台本身是 tabindex="-1" 的焦点容器，程序聚焦时不该画圈。 */
+.ct-page :is(button, input, select, textarea):focus-visible,
+.ct-page [tabindex="0"]:focus-visible {
+  outline: 2px solid var(--ct-glow);
+  outline-offset: 2px;
+}
+
+/* 指令台只用来接键盘和程序聚焦，不参与 Tab 序列，画环只会让整块面板描边 */
+#ct-planner:focus { outline: none; }
+
 .ct-page {
+  color-scheme: light;
   --ct-surface: #ffffff;
   --ct-surface-2: #f1f4f3;
   --ct-line: rgba(16, 36, 30, 0.12);
@@ -21,9 +33,26 @@ body.ct-page [hidden] { display: none !important; }
   --ct-a: #0d8f72;
   --ct-b: #b47a14;
   --ct-danger: #c4453f;
+  /* 棋盘与启动面板 */
+  --ct-board-bg: #e4ebe7;
+  --ct-board-shadow-ink: rgba(20, 44, 37, 0.22);
+  --ct-veil-a: rgba(255, 255, 255, 0.55);
+  --ct-veil-b: rgba(228, 237, 232, 0.94);
+  --ct-card: #ffffff;
+  --ct-card-line: rgba(16, 36, 30, 0.14);
+  --ct-card-shadow: 0 20px 46px -24px rgba(20, 42, 35, 0.32);
+  --ct-chip: #f2f7f4;
+  --ct-chip-line: rgba(16, 36, 30, 0.16);
+  --ct-chip-ink: #43544e;
+  --ct-chip-ink-hi: #0d8f72;
+  --ct-chip-on: rgba(13, 143, 114, 0.12);
+  --ct-k: #6d7f78;
+  --ct-mute: rgba(22, 33, 29, 0.45);
+  --ct-glow: #0d8f72;
 }
 
 .dark .ct-page {
+  color-scheme: dark;
   --ct-surface: #141c1a;
   --ct-surface-2: #1a2421;
   --ct-line: rgba(200, 230, 220, 0.12);
@@ -37,6 +66,21 @@ body.ct-page [hidden] { display: none !important; }
   --ct-a: #62e5c5;
   --ct-b: #f3bb66;
   --ct-danger: #ff807d;
+  --ct-board-bg: #121a17;
+  --ct-board-shadow-ink: rgba(10, 26, 22, 0.6);
+  --ct-veil-a: rgba(18, 30, 26, 0.34);
+  --ct-veil-b: rgba(9, 15, 13, 0.86);
+  --ct-card: rgba(11, 19, 16, 0.82);
+  --ct-card-line: rgba(200, 230, 220, 0.14);
+  --ct-card-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.75);
+  --ct-chip: rgba(28, 42, 38, 0.5);
+  --ct-chip-line: rgba(200, 230, 220, 0.16);
+  --ct-chip-ink: #b9cbc4;
+  --ct-chip-ink-hi: #e4fffa;
+  --ct-chip-on: rgba(98, 229, 197, 0.14);
+  --ct-k: rgba(200, 230, 220, 0.5);
+  --ct-mute: rgba(200, 230, 220, 0.55);
+  --ct-glow: #62e5c5;
 }
 
 /* ---------- 布局 ---------- */
@@ -53,7 +97,7 @@ body.ct-page [hidden] { display: none !important; }
   display: flex;
   flex-direction: column;
   gap: 12px;
-  flex: 1 1 520px;
+  flex: 1 1 470px;
   max-width: 620px;
   min-width: 0;
 }
@@ -63,7 +107,7 @@ body.ct-page [hidden] { display: none !important; }
   flex-direction: column;
   gap: 14px;
   flex: 0 1 318px;
-  min-width: 260px;
+  min-width: 248px;
 }
 
 /* ---------- 回合条 ---------- */
@@ -179,10 +223,10 @@ body.ct-page [hidden] { display: none !important; }
   aspect-ratio: 1 / 1;
   border-radius: 16px;
   overflow: hidden;
-  background: #121a17;
+  background: var(--ct-board-bg);
   border: 1px solid var(--ct-line);
   box-shadow:
-    0 24px 50px -30px rgba(10, 26, 22, 0.6),
+    0 22px 46px -30px var(--ct-board-shadow-ink),
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
@@ -200,7 +244,7 @@ body.ct-page [hidden] { display: none !important; }
   display: flex;
   overflow: auto;
   padding: 22px;
-  background: radial-gradient(circle at 50% 38%, rgba(18, 30, 26, 0.34), rgba(9, 15, 13, 0.86));
+  background: radial-gradient(circle at 50% 38%, var(--ct-veil-a), var(--ct-veil-b));
 }
 
 .ct-start__inner {
@@ -213,9 +257,9 @@ body.ct-page [hidden] { display: none !important; }
   margin: auto;
   padding: 18px 16px;
   border-radius: 16px;
-  background: rgba(11, 19, 16, 0.82);
-  border: 1px solid rgba(200, 230, 220, 0.14);
-  box-shadow: 0 24px 50px -22px rgba(0, 0, 0, 0.75);
+  background: var(--ct-card);
+  border: 1px solid var(--ct-card-line);
+  box-shadow: var(--ct-card-shadow);
   backdrop-filter: blur(7px);
   text-align: center;
 }
@@ -225,7 +269,7 @@ body.ct-page [hidden] { display: none !important; }
   font: 700 10px/1.5 ui-monospace, Consolas, monospace;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(200, 230, 220, 0.5);
+  color: var(--ct-k);
 }
 
 /* ---------- 难度 ---------- */
@@ -244,19 +288,19 @@ body.ct-page [hidden] { display: none !important; }
   gap: 2px;
   padding: 9px 4px;
   border-radius: 10px;
-  border: 1px solid rgba(200, 230, 220, 0.16);
-  background: rgba(28, 42, 38, 0.5);
-  color: #b9cbc4;
+  border: 1px solid var(--ct-chip-line);
+  background: var(--ct-chip);
+  color: var(--ct-chip-ink);
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
 
-.ct-level:hover { border-color: rgba(98, 229, 197, 0.5); color: #dff7ef; }
+.ct-level:hover { border-color: var(--ct-glow); color: var(--ct-chip-ink-hi); }
 
 .ct-level.is-on {
-  border-color: #62e5c5;
-  background: rgba(98, 229, 197, 0.14);
-  color: #e4fffa;
+  border-color: var(--ct-glow);
+  background: var(--ct-chip-on);
+  color: var(--ct-chip-ink-hi);
 }
 
 .ct-level__t {
@@ -274,7 +318,7 @@ body.ct-page [hidden] { display: none !important; }
   padding: 2px;
   border: none;
   background: none;
-  color: rgba(200, 230, 220, 0.55);
+  color: var(--ct-mute);
   font-size: 11.5px;
   line-height: 1.5;
   text-decoration: underline;
@@ -282,7 +326,7 @@ body.ct-page [hidden] { display: none !important; }
   cursor: pointer;
 }
 
-.ct-tutorial-link:hover { color: #62e5c5; }
+.ct-tutorial-link:hover { color: var(--ct-glow); }
 
 .ct-start__links {
   display: flex;
@@ -293,7 +337,7 @@ body.ct-page [hidden] { display: none !important; }
 }
 
 .ct-start__dot {
-  color: rgba(200, 230, 220, 0.3);
+  color: var(--ct-mute);
   font-size: 11px;
 }
 
@@ -353,7 +397,7 @@ body.ct-page [hidden] { display: none !important; }
   width: 100%;
   aspect-ratio: 1 / 1;
   border-radius: 14px;
-  background: #121a17;
+  background: var(--ct-board-bg);
   border: 1px solid var(--ct-line);
   cursor: crosshair;
   touch-action: manipulation;
@@ -483,6 +527,47 @@ body.ct-page [hidden] { display: none !important; }
 .ct-lab__check .is-bad { color: var(--ct-danger); }
 .ct-lab__check .is-bad::before { content: "×"; }
 
+/* 地图名称输入框：默认样式在深色下会变成黑底白字 */
+.ct-lab__map-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ct-text-2);
+}
+
+.ct-lab__map-name input {
+  min-width: 168px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ct-line);
+  background: var(--ct-surface);
+  color: var(--ct-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ct-lab__map-name input:focus {
+  outline: none;
+  border-color: var(--ct-accent);
+}
+
+/* 导入文件：把原生 file input 藏起来，点击整块 label */
+.ct-lab__file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ct-lab__file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
 .ct-lab__json {
   width: 100%;
   height: 92px;
@@ -574,20 +659,20 @@ body.ct-page [hidden] { display: none !important; }
 .ct-map {
   padding: 11px 8px;
   border-radius: 11px;
-  border: 1px solid rgba(200, 230, 220, 0.16);
-  background: rgba(28, 42, 38, 0.55);
-  color: #b9cbc4;
+  border: 1px solid var(--ct-chip-line);
+  background: var(--ct-chip);
+  color: var(--ct-chip-ink);
   font: 600 12.5px/1.3 "Microsoft YaHei", sans-serif;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
 
-.ct-map:hover { border-color: rgba(98, 229, 197, 0.5); color: #dff7ef; }
+.ct-map:hover { border-color: var(--ct-glow); color: var(--ct-chip-ink-hi); }
 
 .ct-map.is-on {
-  border-color: #62e5c5;
-  background: rgba(98, 229, 197, 0.14);
-  color: #e4fffa;
+  border-color: var(--ct-glow);
+  background: var(--ct-chip-on);
+  color: var(--ct-chip-ink-hi);
 }
 
 .ct-map__n {
@@ -617,7 +702,7 @@ body.ct-page [hidden] { display: none !important; }
   margin: 0;
   font-size: 11.5px;
   line-height: 1.6;
-  color: rgba(200, 230, 220, 0.45);
+  color: var(--ct-mute);
 }
 
 /* ---------- 状态条 ---------- */
@@ -669,6 +754,65 @@ body.ct-page [hidden] { display: none !important; }
   line-height: 1.4;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
+}
+
+/* 行动预览 / 双倍速度：两个开关要像按钮，否则在窄屏下文字会被挤成两行 */
+.ct-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--ct-line);
+  background: var(--ct-surface);
+  color: var(--ct-text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ct-switch:hover { border-color: var(--ct-line-strong); }
+
+.ct-switch input {
+  margin: 0;
+  accent-color: var(--ct-accent);
+  cursor: pointer;
+}
+
+/* 难度单选：留着给读屏和键盘，视觉上交给 label 里的两行文字 */
+.ct-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ct-buy__t { font-weight: 600; }
+
+/* 双方指令揭示 */
+.ct-reveal {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 9px;
+  border: 1px dashed var(--ct-line-strong);
+  background: var(--ct-surface-2);
+  font: 500 11.5px/1.7 ui-monospace, Consolas, monospace;
+  color: var(--ct-text-2);
+}
+
+.ct-reveal span { color: var(--ct-text); }
+
+.ct-replay-controls {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .ct-mini:hover:not(:disabled) { border-color: var(--ct-accent); color: var(--ct-text); }
@@ -990,10 +1134,42 @@ body.ct-page [hidden] { display: none !important; }
 
 /* ---------- 响应式 ---------- */
 
-@media (max-width: 900px) {
+/* 886×576 这种小窗口也保持两栏：单列堆叠会把指令台顶到棋盘下方，逼人滚一屏 */
+@media (max-width: 720px) {
   .ct-layout { flex-direction: column; align-items: stretch; }
   .ct-stage { max-width: 100%; flex-basis: auto; }
   .ct-rail { min-width: 0; flex-basis: auto; }
+}
+
+/* 矮窗口（小笔记本、分屏）：右侧栏也要挤进一屏，否则还得滚半天才看到战报 */
+@media (max-height: 780px) and (min-width: 721px) {
+  .ct-layout { align-items: stretch; }
+  .ct-panel--help { display: none; }
+  .ct-panel { padding: 12px 14px; }
+  .ct-log { max-height: 104px; overflow: auto; }
+  .ct-cmds { grid-template-columns: repeat(6, 1fr); gap: 5px; margin-bottom: 7px; }
+  .ct-cmd { padding: 8px 2px; }
+  .ct-cmd__g { font-size: 17px; }
+  .ct-cmd__t { font-size: 10.5px; }
+  .ct-slot { min-height: 54px; }
+  .ct-buys { gap: 6px; margin-bottom: 8px; }
+  .ct-buy { padding: 7px 9px; font-size: 11.5px; }
+  .ct-lock { padding: 11px; }
+  .ct-keys { display: none; }
+  /* 棋盘在这个高度只有 280px，启动面板必须整体缩小才装得下「开始对局」 */
+  .ct-start { padding: 8px; }
+  .ct-start__inner { gap: 7px; padding: 10px 8px; }
+  .ct-start__hint { display: none; }
+  .ct-start__k { font-size: 9px; letter-spacing: 0.18em; }
+  .ct-map-pick { gap: 6px; }
+  .ct-map { padding: 7px 4px; font-size: 11px; }
+  .ct-map__n { margin-bottom: 2px; }
+  .ct-levels { gap: 6px; }
+  .ct-level { padding: 6px 2px; }
+  .ct-level__t { font-size: 11px; }
+  .ct-level__d { font-size: 8.5px; }
+  .ct-go { min-height: 38px; padding: 9px; font-size: 13px; }
+  .ct-tutorial-link { font-size: 10.5px; }
 }
 
 @media (max-width: 520px) {
@@ -1001,6 +1177,10 @@ body.ct-page [hidden] { display: none !important; }
   .ct-pilot__hp strong { font-size: 17px; }
   .ct-turn__k { display: none; }
   .ct-panel { padding: 12px; }
+  /* 状态条挤不下时让按钮组整体换到下一行，别把「行动预览」压成竖排 */
+  .ct-stagebar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ct-stagebar__btns { flex-wrap: wrap; gap: 6px; }
+  .ct-status { flex: 1 1 auto; }
   .ct-cmd { padding: 9px 2px; }
   .ct-cmd__g { font-size: 18px; }
   .ct-slot { min-height: 54px; }

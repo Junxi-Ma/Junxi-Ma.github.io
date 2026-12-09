@@ -58,6 +58,14 @@
       .tool__head p { display: none; }
       .tool__head h1 { margin-top: 0; font-size: 26px; }
     }
+    /* 矮窗口（小笔记本、分屏）同理：576px 高时那段描述要占掉一百多像素 */
+    @media (max-height: 780px) {
+      .tool { padding-top: calc(var(--nav-h) + 12px); padding-bottom: 32px; }
+      .tool__head { margin-bottom: 14px; }
+      .tool__head .mono-label { display: none; }
+      .tool__head h1 { margin-top: 0; font-size: 30px; }
+      .tool__head p { display: none; }
+    }
   </style>
   <link rel="stylesheet" href="../../assets/css/site-gate.css">
   <script>document.documentElement.dataset.gateCheck = "1";</script>

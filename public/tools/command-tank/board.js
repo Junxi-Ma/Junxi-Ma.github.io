@@ -5,33 +5,79 @@
    app.js 把 resolveTurn 产出的 steps 交给 play()，播完回调。
    ============================================================ */
 
-const C = {
-	bg: '#0e1613',
-	cell: '#16211d',
-	grid: '#2c3c36',
-	gridStrong: '#3a4d46',
-	wall: '#42584f',
-	wallTop: '#5f7d71',
-	wallDot: '#7a9a8d',
-	conv: '#243430',
-	convArrow: '#6d9184',
-	mine: '#25221c',
-	mineRing: '#f07f75',
-	prio: '#62e5c5',
-	delay: '#f3bb66',
-	energy: '#8fb8ff',
-	crate: '#8a6a46',
-	crateDark: '#6b5134',
-	crateLine: '#c9a87c',
-	a: '#62e5c5',
-	aDark: '#217a66',
-	b: '#f3bb66',
-	bDark: '#8a6526',
-	beam: '#b6fff0',
-	beamCore: '#ffffff',
-	danger: '#ff807d',
-	dim: 'rgba(231,238,233,.42)',
+/* 两套配色：站点深色时是墨绿战场，浅色时翻成纸面战场。
+   棋盘是画出来的，读不到 CSS 变量，只能在这里跟着主题换一份。 */
+const PALETTES = {
+	dark: {
+		bg: '#0e1613',
+		cell: '#16211d',
+		grid: '#2c3c36',
+		gridStrong: '#3a4d46',
+		wall: '#42584f',
+		wallTop: '#5f7d71',
+		wallDot: '#7a9a8d',
+		conv: '#243430',
+		convArrow: '#6d9184',
+		mine: '#25221c',
+		mineRing: '#f07f75',
+		prio: '#62e5c5',
+		delay: '#f3bb66',
+		energy: '#8fb8ff',
+		crate: '#8a6a46',
+		crateDark: '#6b5134',
+		crateLine: '#c9a87c',
+		a: '#62e5c5',
+		aDark: '#217a66',
+		b: '#f3bb66',
+		bDark: '#8a6526',
+		beam: '#b6fff0',
+		beamCore: '#ffffff',
+		danger: '#ff807d',
+		prioBase: '#1d332c',
+		delayBase: '#2b271b',
+		energyBase: '#1c2938',
+		mirror: 'rgba(127,227,200,.55)',
+		dim: 'rgba(231,238,233,.42)',
+		shadow: 'rgba(0,0,0,.4)',
+		letterStroke: 'rgba(7,13,11,.85)',
+	},
+	light: {
+		bg: '#e4ebe7',
+		cell: '#f8fbf9',
+		grid: '#c8d7d0',
+		gridStrong: '#9fb4ac',
+		wall: '#a9bab2',
+		wallTop: '#c9d7d0',
+		wallDot: '#82a096',
+		conv: '#e3ede7',
+		convArrow: '#437365',
+		mine: '#f1e8e1',
+		mineRing: '#d4594f',
+		prio: '#0d8f72',
+		delay: '#c07f14',
+		energy: '#3f6fb8',
+		crate: '#d9bb90',
+		crateDark: '#c9a877',
+		crateLine: '#8a6a45',
+		a: '#0d8f72',
+		aDark: '#a5e0cd',
+		b: '#b47a14',
+		bDark: '#f2d6a2',
+		beam: '#0d8f72',
+		beamCore: '#ffffff',
+		danger: '#c4453f',
+		prioBase: '#dcefe8',
+		delayBase: '#f5ecd8',
+		energyBase: '#e2e9f6',
+		mirror: 'rgba(13,143,114,.6)',
+		dim: 'rgba(22,33,29,.45)',
+		shadow: 'rgba(36,54,47,.16)',
+		letterStroke: 'rgba(255,255,255,.9)',
+	},
 };
+
+const currentTheme = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+let C = PALETTES[currentTheme()];
 
 const DUR = {
 	TURN: 130,
@@ -406,9 +452,9 @@ export function createBoard(canvas) {
 				if (tl.t === 'WALL') base = C.wall;
 				else if (tl.t === 'CONVEYOR') base = C.conv;
 				else if (tl.t === 'MINE') base = C.mine;
-				else if (tl.t === 'PRIORITY') base = '#1d332c';
-				else if (tl.t === 'DELAY') base = '#2b271b';
-				else if (tl.t === 'ENERGY') base = '#1c2938';
+				else if (tl.t === 'PRIORITY') base = C.prioBase;
+				else if (tl.t === 'DELAY') base = C.delayBase;
+				else if (tl.t === 'ENERGY') base = C.energyBase;
 				ctx.fillStyle = base;
 				ctx.fillRect(px, py, cell, cell);
 
@@ -423,7 +469,7 @@ export function createBoard(canvas) {
 					ctx.globalAlpha = 1;
 				} else if (tl.t === 'MIRROR_A' || tl.t === 'MIRROR_B') {
 					const a = tl.t === 'MIRROR_A' ? 1 : -1;
-					ctx.strokeStyle = 'rgba(127,227,200,.55)';
+					ctx.strokeStyle = C.mirror;
 					ctx.lineWidth = Math.max(1.5, cell * 0.055);
 					ctx.beginPath();
 					if (a > 0) {
@@ -513,7 +559,7 @@ export function createBoard(canvas) {
 			const py = oy + p.y * cell;
 			const m = cell * 0.16;
 			ctx.save();
-			ctx.shadowColor = 'rgba(0,0,0,.45)';
+			ctx.shadowColor = C.shadow;
 			ctx.shadowBlur = cell * 0.12;
 			ctx.shadowOffsetY = cell * 0.05;
 			ctx.fillStyle = C.crate;
@@ -575,7 +621,7 @@ export function createBoard(canvas) {
 			const bodyH = cell * 0.62;
 
 			// 车身投影
-			ctx.fillStyle = 'rgba(0,0,0,.4)';
+			ctx.fillStyle = C.shadow;
 			roundRect(ctx, -bodyW / 2 + cell * 0.03, -bodyH / 2 + cell * 0.06, bodyW, bodyH, cell * 0.12);
 			ctx.fill();
 
@@ -647,7 +693,7 @@ export function createBoard(canvas) {
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.lineWidth = Math.max(2.4, cell * 0.09);
-			ctx.strokeStyle = 'rgba(7,13,11,.85)';
+			ctx.strokeStyle = C.letterStroke;
 			ctx.strokeText(isA ? 'A' : 'B', px + cell * 0.24, py + cell * 0.76);
 			ctx.fillStyle = main;
 			ctx.globalAlpha = 0.92;
@@ -792,6 +838,15 @@ export function createBoard(canvas) {
 		draw(performance.now());
 	});
 	ro.observe(canvas);
+
+	// 站点切换深浅色时棋盘要跟着换一份配色，否则浅色页面上会杵着一块黑
+	// 工作台和主棋盘是两个实例，共享模块级的 C，所以这里不做“切过就跳过”的判断，
+	// 各自重绘一次最省事，也避免后建的那个实例读不到新调色板。
+	const themeWatch = new MutationObserver(() => {
+		C = PALETTES[currentTheme()];
+		draw(performance.now());
+	});
+	themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 	return {
 		setState(state) {
