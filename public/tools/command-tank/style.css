@@ -612,8 +612,9 @@ body.ct-page [hidden] { display: none !important; }
   display: grid;
   place-items: center;
   padding: 22px;
-  /* 这一层必须是不透明的：下面就是刚才那位排的指令 */
-  background: #0a100e;
+  /* 这一层必须是不透明的：下面就是刚才那位排的指令。
+     用棋盘底色而不是写死的黑，浅色主题下才不会突然黑屏。 */
+  background: var(--ct-board-bg);
 }
 
 .ct-handoff__card {
