@@ -1211,3 +1211,280 @@ body.ct-page [hidden] { display: none !important; }
   .ct-lock,
   .ct-mini { transition: none; }
 }
+
+/* ============================================================
+   2.0 · 战役
+   ------------------------------------------------------------
+   关卡目标条、敌人意图条、关卡选择面板。
+   ============================================================ */
+
+/* ---------- 关卡目标条 ---------- */
+
+.ct-goalbar {
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ct-chip-line);
+  background: var(--ct-chip-on);
+  color: var(--ct-chip-ink-hi);
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- 敌人意图 ---------- */
+
+.ct-intent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ct-chip-line);
+  background: var(--ct-chip);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ct-intent__k {
+  color: var(--ct-k);
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+
+.ct-intent__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: var(--ct-surface);
+  border: 1px solid var(--ct-chip-line);
+}
+
+.ct-intent__t {
+  color: var(--ct-danger);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.ct-intent__s {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ct-intent__s i {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--ct-text);
+  line-height: 1;
+}
+
+.ct-intent__s em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--ct-text-3);
+  margin-right: 3px;
+}
+
+/* ---------- 单人 HUD：隐藏 B 侧 ---------- */
+
+.ct-hud.is-solo .ct-pilot--b {
+  visibility: hidden;
+}
+
+/* ---------- 战役入口按钮 ---------- */
+
+.ct-go--campaign {
+  width: 100%;
+  margin-bottom: 4px;
+  background: var(--ct-accent);
+  color: var(--ct-accent-ink);
+  border: 1px solid transparent;
+}
+
+/* ---------- 关卡选择面板 ---------- */
+
+.ct-campaign {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 30px);
+  background: var(--ct-surface-2);
+}
+
+.ct-campaign__inner {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.ct-campaign__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.ct-campaign__k {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ct-k);
+}
+
+.ct-campaign__head h2 {
+  margin: 4px 0 0;
+  font-size: clamp(22px, 4vw, 30px);
+  letter-spacing: -0.02em;
+}
+
+.ct-campaign__brief {
+  margin: 8px 0 0;
+  max-width: 46ch;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ct-text-2);
+}
+
+.ct-campaign__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex: none;
+}
+
+.ct-campaign__prog {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ct-text-3);
+  white-space: nowrap;
+}
+
+.ct-campaign__prog strong {
+  color: var(--ct-accent);
+  font-size: 15px;
+}
+
+.ct-campaign__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ct-lv {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--ct-chip-line);
+  background: var(--ct-surface);
+  color: var(--ct-text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.ct-lv:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--ct-accent);
+}
+
+.ct-lv__n {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ct-k);
+}
+
+.ct-lv__t {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ct-lv__s {
+  font-size: 11.5px;
+  color: var(--ct-text-3);
+}
+
+.ct-lv.is-done {
+  border-color: var(--ct-accent);
+  background: var(--ct-chip-on);
+}
+
+.ct-lv.is-done .ct-lv__s {
+  color: var(--ct-accent);
+}
+
+.ct-lv.is-locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .ct-campaign__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ct-campaign__head {
+    flex-direction: column-reverse;
+  }
+
+  .ct-campaign__side {
+    align-items: flex-start;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-lv {
+    transition: none;
+  }
+}
+
+/* 关卡里没有充能点，用不上护盾和第四步，把那一排收掉 */
+.ct-in-level .ct-buys {
+  display: none;
+}
+
+/* 手机上目标条和意图条要省高度：意图只留图标，文字留给状态行 */
+@media (max-width: 520px) {
+  .ct-goalbar {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    margin-bottom: 8px;
+  }
+
+  .ct-intent {
+    font-size: 11px;
+    padding: 5px 10px;
+    gap: 4px 8px;
+    margin-bottom: 8px;
+  }
+
+  /* 手机上三步指令只压字号，不删文字——图标的 '·' 和等待撞在一起会读错 */
+  .ct-intent__s em {
+    font-size: 9px;
+    margin-right: 2px;
+  }
+
+  .ct-intent__s i {
+    font-size: 11px;
+  }
+
+  .ct-intent__row {
+    padding: 1px 7px 1px 5px;
+  }
+}

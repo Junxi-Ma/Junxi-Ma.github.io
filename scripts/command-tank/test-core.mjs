@@ -140,7 +140,7 @@ test('坏地图会被拒绝', () => {
 
 	const badChar = parseMap({
 		...bad,
-		rows: bad.rows.map((row, i) => (i === 1 ? 'W.X....W' : row)),
+		rows: bad.rows.map((row, i) => (i === 1 ? 'W.Q....W' : row)),
 		spawns: [{ x: 1, y: 6, dir: 1 }, { x: 6, y: 1, dir: 3 }],
 	});
 	assert.ok(badChar.errors.some((e) => e.includes('未知字符')), `应报未知字符，实际：${badChar.errors.join('；')}`);

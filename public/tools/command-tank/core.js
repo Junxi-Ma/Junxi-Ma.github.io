@@ -9,13 +9,18 @@
    朝向 0/1/2/3 = 北/东/南/西，顺时针递增。
    ============================================================ */
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export const DX = [0, 1, 0, -1];
 export const DY = [-1, 0, 1, 0];
 export const DIR_NAME = ['北', '东', '南', '西'];
 
+/** 对战用的基础指令：AI 枚举就是在这六个上做笛卡尔积，别往里加东西 */
 export const CMD_LIST = ['FWD', 'BACK', 'TURN_L', 'TURN_R', 'FIRE', 'WAIT'];
+/** 关卡模式额外开放的指令，靠地图 rules.cmds 逐关解锁 */
+export const EXTRA_CMDS = ['DASH', 'MINE', 'BRACE'];
+/** 全部指令，只用于校验与字典 */
+export const CMD_ALL = [...CMD_LIST, ...EXTRA_CMDS];
 export const CMD_LABEL = {
 	FWD: '前进',
 	BACK: '后退',
@@ -23,8 +28,32 @@ export const CMD_LABEL = {
 	TURN_R: '右转',
 	FIRE: '开火',
 	WAIT: '等待',
+	DASH: '冲刺',
+	MINE: '布雷',
+	BRACE: '架炮',
 };
-export const CMD_GLYPH = { FWD: '↑', BACK: '↓', TURN_L: '↺', TURN_R: '↻', FIRE: '✳', WAIT: '·' };
+export const CMD_GLYPH = {
+	FWD: '↑',
+	BACK: '↓',
+	TURN_L: '↺',
+	TURN_R: '↻',
+	FIRE: '✳',
+	WAIT: '·',
+	DASH: '⇈',
+	MINE: '◉',
+	BRACE: '⌂',
+};
+export const CMD_TIP = {
+	FWD: '朝前走一格',
+	BACK: '朝后倒一格',
+	TURN_L: '逆时针转 90°',
+	TURN_R: '顺时针转 90°',
+	FIRE: '激光直射',
+	WAIT: '原地不动',
+	DASH: '连走两格，撞到就停',
+	MINE: '在脚下埋一颗雷，谁踩上去谁炸',
+	BRACE: '本步挨打减 1，开火多 1 点伤害',
+};
 
 /* 地图字符 → 地块 */
 const CHAR_TILE = {
@@ -40,6 +69,7 @@ const CHAR_TILE = {
 	P: 'PRIORITY',
 	D: 'DELAY',
 	E: 'ENERGY',
+	X: 'EXIT',
 };
 const CONVEYOR_DIR = { '^': 0, '>': 1, v: 2, '<': 3 };
 
@@ -66,7 +96,32 @@ export const BALANCE = {
 	pushMax: 3,
 	sizeMin: 8,
 	sizeMax: 16,
+	dashMax: 2, // 冲刺一次最多走两格
+	braceArmor: 1, // 架炮本步减伤
+	bracePower: 1, // 架炮本步开火加伤
+	mineMax: 6, // 玩家自己埋的雷上限，超了最老的一颗失效
 };
+
+/* ---------- 单位类型 ----------
+   关卡里的敌人和玩家共用一套坦克结构，这样推挤、激光、地雷、传送带
+   全部走同一条结算路径，不用为"敌人"再写一份物理。 */
+
+export const UNIT = {
+	PLAYER: 'player',
+	TURRET: 'turret', // 炮台：不动，按朝向开火；sweep 的每回合转 90°
+	PATROL: 'patrol', // 巡逻：沿一条直线来回走，走到头掉头
+	HUNTER: 'hunter', // 猎手：每步朝玩家靠近，够得着就开火
+};
+
+export const UNIT_LABEL = {
+	player: '我方',
+	turret: '炮台',
+	patrol: '巡逻车',
+	hunter: '猎手',
+};
+
+/** 敌人每回合固定三步，和玩家一样走同一套阶段 */
+const ENEMY_STEPS = 3;
 
 /* ---------- 小工具 ---------- */
 
@@ -212,14 +267,142 @@ export function parseMap(def) {
 	return { ok: errors.length === 0, tiles, errors, warnings };
 }
 
+/* ---------- 关卡解析（多单位） ---------- */
+
+/**
+ * 关卡地图：一个玩家席位加若干敌人。
+ * 格子、箱子走 parseMap 那套字符表，差别只在出生点数量和单位类型。
+ * 敌人和玩家共用坦克结构，所以推挤、激光、地雷、传送带全走同一条结算路径。
+ */
+export function parseLevel(def) {
+	const errors = [];
+	const warnings = [];
+	if (!def || typeof def !== 'object' || Array.isArray(def)) return { ok: false, tiles: [], errors: ['地图必须是对象'], warnings };
+	const w = def.w;
+	const h = def.h;
+	// 关卡比对战自由些：小房间可以小到 5×5，大一点的合战到 20×20
+	const dimensionsValid = Number.isInteger(w) && Number.isInteger(h)
+		&& w >= 5 && w <= 20
+		&& h >= 5 && h <= 20;
+	if (def.v !== 1) errors.push('地图版本必须是 1');
+	if (!dimensionsValid) errors.push('尺寸要在 5–20 之间且为整数');
+	if (!Array.isArray(def.rows)) errors.push('rows 必须是数组');
+	if (!Array.isArray(def.units)) errors.push('units 必须是数组');
+	if (!def.rules || typeof def.rules !== 'object' || Array.isArray(def.rules)) errors.push('rules 必须是对象');
+	if (!dimensionsValid || !Array.isArray(def.rows)) return { ok: false, tiles: [], errors, warnings };
+	const rows = def.rows;
+	if (rows.length !== h) errors.push(`行数应为 ${h}，实际 ${rows.length}`);
+
+	const tiles = [];
+	let badRow = false;
+	for (let y = 0; y < h; y++) {
+		const row = rows[y];
+		if (typeof row !== 'string') { errors.push(`第 ${y + 1} 行必须是字符串`); badRow = true; continue; }
+		if (row.length !== w) { errors.push(`第 ${y + 1} 行宽度应为 ${w}，实际 ${row.length}`); badRow = true; continue; }
+		for (let x = 0; x < w; x++) {
+			const ch = row[x];
+			const t = CHAR_TILE[ch];
+			if (!t) { errors.push(`第 ${y + 1} 行第 ${x + 1} 列有未知字符「${ch}」`); badRow = true; }
+			tiles.push(t === 'CONVEYOR' ? { t, dir: CONVEYOR_DIR[ch] } : { t: t || 'FLOOR' });
+		}
+	}
+	if (badRow || tiles.length !== w * h) return { ok: false, tiles, errors, warnings };
+
+	const units = def.units;
+	if (units.length > 8) errors.push('单位最多 8 个');
+	const occupied = new Set();
+	let players = 0;
+	let foes = 0;
+	const kinds = Object.values(UNIT);
+	for (const [i, u] of units.entries()) {
+		if (!u || typeof u !== 'object' || Array.isArray(u)) { errors.push(`单位 ${i} 格式非法`); continue; }
+		if (!Number.isInteger(u.x) || !Number.isInteger(u.y) || !inBounds({ w, h }, u.x, u.y)) { errors.push(`单位 ${i} 坐标非法`); continue; }
+		const tl = tiles[idxOf({ w, h }, u.x, u.y)];
+		if (isSolid(tl)) errors.push(`单位 ${i} 站在墙或镜面上`);
+		if (tl.t === 'CONVEYOR') errors.push(`单位 ${i} 站在传送带上，开局就会被带走`);
+		const key = `${u.x},${u.y}`;
+		if (occupied.has(key)) errors.push(`单位 ${i} 与其他单位重叠`);
+		occupied.add(key);
+		const kind = u.kind ?? UNIT.PLAYER;
+		if (!kinds.includes(kind)) errors.push(`单位 ${i} 类型未知：${kind}`);
+		if (u.side !== 0 && u.side !== 1) errors.push(`单位 ${i} 的 side 只能是 0 或 1`);
+		if (kind === UNIT.PLAYER) {
+			players += 1;
+			if (u.side === 1) errors.push(`单位 ${i} 是我方，side 不能是 1`);
+		} else {
+			foes += 1;
+			if (u.side !== 1) errors.push(`单位 ${i} 是敌人，side 必须是 1`);
+		}
+		if (u.dir !== undefined && (!Number.isInteger(u.dir) || u.dir < 0 || u.dir > 3)) errors.push(`单位 ${i} 朝向非法`);
+		if (u.hp !== undefined && (!Number.isInteger(u.hp) || u.hp < 1 || u.hp > 9)) errors.push(`单位 ${i} 血量要在 1–9`);
+		if (kind === UNIT.PATROL) {
+			if (u.axis !== 'x' && u.axis !== 'y') errors.push(`单位 ${i} 是巡逻车，axis 只能是 x 或 y`);
+			if (!Number.isInteger(u.from) || !Number.isInteger(u.to)) errors.push(`单位 ${i} 是巡逻车，要给整数 from / to`);
+		}
+	}
+	if (players !== 1) errors.push('关卡必须有且只有一个我方单位');
+	if (foes < 1) errors.push('关卡至少要有一个敌人');
+
+	const crates = Array.isArray(def.crates) ? def.crates : [];
+	if (crates.length > 4) errors.push('箱子最多 4 个');
+	const seenCrate = new Set();
+	for (const [i, c] of crates.entries()) {
+		if (!c || typeof c !== 'object' || !Number.isInteger(c.x) || !Number.isInteger(c.y) || !inBounds({ w, h }, c.x, c.y)) { errors.push(`箱子 ${i} 坐标非法`); continue; }
+		const k = `${c.x},${c.y}`;
+		if (seenCrate.has(k) || occupied.has(k)) errors.push(`箱子 ${i} 与其他东西重叠`);
+		seenCrate.add(k);
+		const tl = tiles[idxOf({ w, h }, c.x, c.y)];
+		if (isSolid(tl) || tl.t === 'MINE') errors.push(`箱子 ${i} 不能放在墙、镜面或地雷上`);
+	}
+
+	const rules = def.rules;
+	if (rules.hp !== undefined && (!Number.isInteger(rules.hp) || rules.hp < 1 || rules.hp > 9)) errors.push('HP 要在 1–9');
+	if (rules.turnLimit !== undefined && (!Number.isInteger(rules.turnLimit) || rules.turnLimit < 1 || rules.turnLimit > 40)) errors.push('回合上限要在 1–40');
+	if (rules.first !== undefined && rules.first !== 0 && rules.first !== 1) errors.push('先手只能是 0 或 1');
+	if (rules.cmds !== undefined) {
+		if (!Array.isArray(rules.cmds)) errors.push('cmds 必须是数组');
+		else for (const c of rules.cmds) if (!CMD_ALL.includes(c)) errors.push(`指令非法：${c}`);
+	}
+	if (rules.energy === false && tiles.some((t) => t.t === 'ENERGY')) errors.push('关闭能量时不能放充能点');
+
+	if (!errors.length) {
+		// 玩家至少要够得着每个敌人：连不上的关卡是无解的
+		const seen = new Set();
+		const start = units.findIndex((u) => (u.kind ?? UNIT.PLAYER) === UNIT.PLAYER);
+		const p = units[start];
+		const stack = [idxOf({ w, h }, p.x, p.y)];
+		seen.add(stack[0]);
+		while (stack.length) {
+			const cur = stack.pop();
+			const cx = cur % w;
+			const cy = (cur / w) | 0;
+			for (let d = 0; d < 4; d++) {
+				const nx = cx + DX[d];
+				const ny = cy + DY[d];
+				if (!inBounds({ w, h }, nx, ny)) continue;
+				const ni = idxOf({ w, h }, nx, ny);
+				if (!seen.has(ni) && !isSolid(tiles[ni])) { seen.add(ni); stack.push(ni); }
+			}
+		}
+		for (const [i, u] of units.entries()) {
+			if ((u.kind ?? UNIT.PLAYER) === UNIT.PLAYER) continue;
+			if (!seen.has(idxOf({ w, h }, u.x, u.y))) errors.push(`敌人 ${i} 从我方出发走不到，这一关无解`);
+		}
+	}
+
+	return { ok: errors.length === 0, tiles, errors, warnings };
+}
+
 /* ---------- 建局 ---------- */
 
 /**
  * 从地图定义建一个可结算的初始状态。
  * tiles 与 map 共享只读，其余字段每局新建。
+ * 传了 level（关卡元数据）或地图自带 units，就走关卡那套解析。
  */
-export function createMatch(def) {
-	const parsed = parseMap(def);
+export function createMatch(def, level = null) {
+	const isLevel = !!level || Array.isArray(def.units);
+	const parsed = isLevel ? parseLevel(def) : parseMap(def);
 	if (!parsed.ok) {
 		const err = new Error(`地图不可用：${parsed.errors.join('；')}`);
 		err.errors = parsed.errors;
@@ -230,23 +413,36 @@ export function createMatch(def) {
 	const rules = {
 		hp: def.rules?.hp ?? BALANCE.hp,
 		first: def.rules?.first ?? 0,
-		turnLimit: def.rules?.turnLimit ?? BALANCE.turnLimit,
+		turnLimit: def.rules?.turnLimit ?? (isLevel ? 12 : BALANCE.turnLimit),
 		banned: Array.isArray(def.rules?.banned) ? def.rules.banned.slice() : [],
 		energy: def.rules?.energy !== false,
+		cmds: Array.isArray(def.rules?.cmds)
+			? def.rules.cmds.slice()
+			: (isLevel ? [...CMD_ALL] : CMD_LIST.slice()),
 	};
 	const map = {
 		...def,
-		spawns: def.spawns.map((sp, i) => ({ ...sp, dir: sp.dir ?? (i === 0 ? 1 : 3) })),
+		spawns: (def.spawns || []).map((sp, i) => ({ ...sp, dir: sp.dir ?? (i === 0 ? 1 : 3) })),
+		units: isLevel ? def.units.map((u) => ({ ...u })) : [],
 		crates: (def.crates || []).map((crate) => ({ ...crate })),
 		rules,
 	};
-	return {
-		rulesVersion: RULES_VERSION,
-		map,
-		w,
-		h,
-		tiles: parsed.tiles,
-		tanks: def.spawns.map((sp, i) => ({
+	const tanks = isLevel
+		? def.units.map((u, i) => ({
+			id: i,
+			x: u.x,
+			y: u.y,
+			dir: u.dir ?? 1,
+			hp: u.hp ?? rules.hp,
+			shield: false,
+			energy: 0,
+			side: u.side ?? 0,
+			kind: u.kind ?? UNIT.PLAYER,
+			brain: brainOf(u),
+			brace: false,
+			label: u.label ?? '',
+		}))
+		: def.spawns.map((sp, i) => ({
 			id: i,
 			x: sp.x,
 			y: sp.y,
@@ -254,13 +450,46 @@ export function createMatch(def) {
 			hp: rules.hp,
 			shield: false,
 			energy: 0,
-		})),
+			side: i,
+			kind: UNIT.PLAYER,
+			brain: null,
+			brace: false,
+			label: '',
+		}));
+	return {
+		rulesVersion: RULES_VERSION,
+		map,
+		level: level ? normalizeLevel(level) : null,
+		w,
+		h,
+		tiles: parsed.tiles,
+		tanks,
 		crates: (def.crates || []).map((c, i) => ({ id: i, x: c.x, y: c.y })),
 		minesUsed: new Set(),
-		energyReady: [0, 0],
+		planted: [], // 玩家自己埋的雷，[idx]，按埋的顺序，超上限丢最老的
+		energyReady: tanks.map(() => 0),
 		turn: 1,
 		first: rules.first,
 		outcome: null,
+	};
+}
+
+/** 敌人行为参数深拷贝，cloneState 每回合都要用 */
+function brainOf(u) {
+	const kind = u.kind ?? UNIT.PLAYER;
+	if (kind === UNIT.TURRET) return { kind, sweep: !!u.sweep };
+	if (kind === UNIT.PATROL) return { kind, axis: u.axis, from: u.from, to: u.to, at: u.from, step: u.from < u.to ? 1 : -1 };
+	if (kind === UNIT.HUNTER) return { kind };
+	return null;
+}
+
+/** 关卡元数据只留结算要用的部分，避免把整份关卡塞进每一帧快照 */
+function normalizeLevel(level) {
+	return {
+		id: level.id ?? 0,
+		name: level.name ?? '',
+		brief: level.brief ?? '',
+		goal: level.goal ?? { type: 'eliminate' },
 	};
 }
 
@@ -268,12 +497,14 @@ export function cloneState(s) {
 	return {
 		rulesVersion: s.rulesVersion,
 		map: s.map,
+		level: s.level,
 		w: s.w,
 		h: s.h,
 		tiles: s.tiles,
-		tanks: s.tanks.map((t) => ({ ...t })),
+		tanks: s.tanks.map((t) => ({ ...t, brain: t.brain ? { ...t.brain } : null })),
 		crates: s.crates.map((c) => ({ ...c })),
 		minesUsed: new Set(s.minesUsed),
+		planted: s.planted.slice(),
 		energyReady: s.energyReady.slice(),
 		turn: s.turn,
 		first: s.first,
@@ -285,9 +516,10 @@ export function snapshotOf(s) {
 	return {
 		turn: s.turn,
 		first: s.first,
-		tanks: s.tanks.map((t) => ({ ...t })),
+		tanks: s.tanks.map((t) => ({ ...t, brain: t.brain ? { ...t.brain } : null })),
 		crates: s.crates.map((c) => ({ ...c })),
 		minesUsed: [...s.minesUsed],
+		planted: s.planted.slice(),
 		energyReady: s.energyReady.slice(),
 		outcome: s.outcome ? { ...s.outcome } : null,
 	};
@@ -309,6 +541,7 @@ export function normalizePlan(state, seat, raw) {
 	if (!tank) return { ok: false, error: '没有这个席位' };
 	const rules = state.map.rules || {};
 	const banned = state.map.rules?.banned || [];
+	const pool = Array.isArray(rules.cmds) && rules.cmds.length ? rules.cmds : CMD_LIST;
 	const buyShield = !!raw?.buyShield;
 	const buyExtra = !!raw?.buyExtra;
 	const slots = 3 + (buyExtra ? 1 : 0);
@@ -320,7 +553,8 @@ export function normalizePlan(state, seat, raw) {
 	while (cmds.length < slots) cmds.push('WAIT');
 
 	for (const c of cmds) {
-		if (!CMD_LIST.includes(c)) return { ok: false, error: `未知指令「${c}」` };
+		if (!CMD_ALL.includes(c)) return { ok: false, error: `未知指令「${c}」` };
+		if (pool && !pool.includes(c)) return { ok: false, error: `本关还没解锁「${CMD_LABEL[c]}」` };
 		if (c !== 'WAIT' && banned.includes(c)) return { ok: false, error: `本图禁用「${CMD_LABEL[c]}」` };
 	}
 
@@ -353,33 +587,72 @@ function orderTanks(s, list) {
 		.sort((a, b) => {
 			const d = initiative(s, b.tk) - initiative(s, a.tk);
 			if (d) return d;
-			const fa = a.tk.id === s.first ? 0 : 1;
-			const fb = b.tk.id === s.first ? 0 : 1;
+			const fa = a.tk.side === s.first ? 0 : 1;
+			const fb = b.tk.side === s.first ? 0 : 1;
 			if (fa !== fb) return fa - fb;
 			return a.i - b.i;
 		})
 		.map((o) => o.tk);
 }
 
-function damage(s, tank, source, ev) {
+function damage(s, tank, source, ev, extra = 0) {
 	if (tank.hp <= 0) return;
 	if (tank.shield) {
 		tank.shield = false;
 		ev.push({ t: 'SHIELD_BREAK', seat: tank.id });
 		return;
 	}
-	tank.hp -= 1;
-	ev.push({ t: 'HIT', seat: tank.id, amount: 1, source, hp: tank.hp });
+	// 架炮：这一步挨打减伤，本步结束统一清零
+	let amount = 1 + extra;
+	if (tank.brace) {
+		amount = Math.max(0, amount - BALANCE.braceArmor);
+		ev.push({ t: 'BRACE_SAVE', seat: tank.id });
+		if (amount === 0) return;
+	}
+	tank.hp -= amount;
+	ev.push({ t: 'HIT', seat: tank.id, amount, source, hp: tank.hp });
 	if (tank.hp <= 0) {
 		tank.hp = 0;
 		ev.push({ t: 'DEATH', seat: tank.id });
 	}
 }
 
+/** 这一步这个席位要执行什么；席位没有计划就当等待（出局、或敌人没生成） */
+function cmdAt(cmds, id, step) {
+	return cmds[id]?.[step] ?? 'WAIT';
+}
+
+/** 这一格有没有一颗活雷：地图上画的，或者玩家自己埋的 */
+function hasMine(s, x, y) {
+	const idx = idxOf(s, x, y);
+	if (s.minesUsed.has(idx)) return false;
+	if (s.tiles[idx].t === 'MINE') return true;
+	return s.planted.includes(idx);
+}
+
 /** 落点登记：站上去的地雷稍后统一引爆，哪怕随后又被推走 */
 function noteTile(s, x, y, pending) {
 	const idx = idxOf(s, x, y);
-	if (s.tiles[idx].t === 'MINE' && !s.minesUsed.has(idx)) pending.add(idx);
+	if (hasMine(s, x, y)) pending.add(idx);
+}
+
+/** 在自己脚下埋一颗雷。埋的瞬间不炸自己——踩上去才算数。 */
+function plantMine(s, tank, ev) {
+	const idx = idxOf(s, tank.x, tank.y);
+	if (s.tiles[idx].t === 'MINE') {
+		ev.push({ t: 'BUMP', seat: tank.id, x: tank.x, y: tank.y, kind: 'mine' });
+		return;
+	}
+	if (s.planted.includes(idx)) {
+		ev.push({ t: 'BUMP', seat: tank.id, x: tank.x, y: tank.y, kind: 'mine' });
+		return;
+	}
+	s.planted.push(idx);
+	ev.push({ t: 'MINE_PLANT', seat: tank.id, x: tank.x, y: tank.y });
+	while (s.planted.length > BALANCE.mineMax) {
+		const gone = s.planted.shift();
+		ev.push({ t: 'MINE_FADE', x: gone % s.w, y: (gone / s.w) | 0 });
+	}
 }
 
 function moveEntity(ent, x, y) {
@@ -454,7 +727,12 @@ function phaseTurn(s, step, cmds, ev) {
 	const alive = s.tanks.filter((t) => t.hp > 0);
 	for (const tk of orderTanks(s, alive)) {
 		if (tk.hp <= 0) continue;
-		const c = cmds[tk.id][step];
+		const c = cmdAt(cmds, tk.id, step);
+		if (c === 'BRACE') {
+			tk.brace = true;
+			ev.push({ t: 'BRACE', seat: tk.id });
+			continue;
+		}
 		if (c !== 'TURN_L' && c !== 'TURN_R') continue;
 		const from = tk.dir;
 		tk.dir = c === 'TURN_L' ? (tk.dir + 3) % 4 : (tk.dir + 1) % 4;
@@ -466,9 +744,15 @@ function phaseMove(s, step, cmds, ev, pending) {
 	const alive = s.tanks.filter((t) => t.hp > 0);
 	for (const tk of orderTanks(s, alive)) {
 		if (tk.hp <= 0) continue;
-		const c = cmds[tk.id][step];
+		const c = cmdAt(cmds, tk.id, step);
 		if (c === 'FWD') stepMove(s, tk, tk.dir, ev, pending);
 		else if (c === 'BACK') stepMove(s, tk, (tk.dir + 2) % 4, ev, pending);
+		else if (c === 'DASH') {
+			// 冲刺两格：第一格撞了墙（掉血就是撞了）就停下，不再走第二格
+			const hp0 = tk.hp;
+			stepMove(s, tk, tk.dir, ev, pending);
+			if (tk.hp > 0 && tk.hp === hp0) stepMove(s, tk, tk.dir, ev, pending);
+		} else if (c === 'MINE') plantMine(s, tk, ev);
 	}
 }
 
@@ -489,8 +773,8 @@ function phaseConveyor(s, ev, pending) {
 		if (a.kind !== b.kind) return a.kind === 'tank' ? -1 : 1;
 		if (b.prio !== a.prio) return b.prio - a.prio;
 		if (a.kind === 'tank') {
-			const fa = a.ref.id === s.first ? 0 : 1;
-			const fb = b.ref.id === s.first ? 0 : 1;
+			const fa = a.ref.side === s.first ? 0 : 1;
+			const fb = b.ref.side === s.first ? 0 : 1;
 			if (fa !== fb) return fa - fb;
 			return a.ref.id - b.ref.id;
 		}
@@ -541,7 +825,7 @@ function detonate(s, idx, ev, queue, cause = 'contact') {
 			s.crates = s.crates.filter((c) => c !== cr);
 		}
 		const ni = idxOf(s, nx, ny);
-		if (s.tiles[ni].t === 'MINE' && !s.minesUsed.has(ni)) queue.push(ni);
+		if (hasMine(s, nx, ny) && !s.minesUsed.has(ni)) queue.push(ni);
 	}
 }
 
@@ -612,7 +896,7 @@ export function traceRay(s, tank) {
 			break;
 		}
 		const mi = idxOf(s, x, y);
-		if (tl.t === 'MINE' && !s.minesUsed.has(mi)) {
+		if (hasMine(s, x, y)) {
 			hit = { kind: 'mine', idx: mi };
 			path.push({ x, y });
 			break;
@@ -631,7 +915,7 @@ export function traceRay(s, tank) {
 function phaseFire(s, step, cmds, ev, pending) {
 	for (const tk of orderTanks(s, s.tanks.filter((t) => t.hp > 0))) {
 		if (tk.hp <= 0) continue;
-		if (cmds[tk.id][step] !== 'FIRE') continue;
+		if (cmdAt(cmds, tk.id, step) !== 'FIRE') continue;
 		const { path, hit } = traceRay(s, tk);
 		ev.push({ t: 'BEAM', seat: tk.id, path });
 		if (hit) {
@@ -642,7 +926,7 @@ function phaseFire(s, step, cmds, ev, pending) {
 			} else if (hit.kind === 'mine') {
 				pending.add(hit.idx);
 			} else {
-				damage(s, hit.ref, 'LASER', ev);
+				damage(s, hit.ref, 'LASER', ev, tk.brace ? BALANCE.bracePower : 0);
 			}
 		}
 		// 光束点着的雷当束就炸，不等下一步
@@ -650,8 +934,43 @@ function phaseFire(s, step, cmds, ev, pending) {
 	}
 }
 
+/**
+ * 关卡判定：玩家倒下就败，目标达成就胜。
+ * 每步都查一次，所以撞墙把自己撞死也会立刻结束，不会拖着往下走。
+ */
+function settleLevel(s, ev) {
+	const me = s.tanks.find((t) => t.side === 0);
+	const foes = s.tanks.filter((t) => t.side === 1 && t.hp > 0);
+	const goal = s.level.goal || { type: 'eliminate' };
+	if (!me || me.hp <= 0) {
+		s.outcome = { winner: 'fail', reason: 'hp' };
+		ev.push({ t: 'GAME_OVER', winner: 'fail', reason: 'hp' });
+		return true;
+	}
+	const win = (reason) => {
+		s.outcome = { winner: 'win', reason };
+		ev.push({ t: 'GAME_OVER', winner: 'win', reason });
+		return true;
+	};
+	if (goal.type === 'reach') {
+		if (tileAt(s, me.x, me.y).t === 'EXIT') {
+			ev.push({ t: 'REACH', seat: me.id, x: me.x, y: me.y });
+			return win('reach');
+		}
+		return false;
+	}
+	if (goal.type === 'destroy') {
+		const targets = Array.isArray(goal.targets) && goal.targets.length ? goal.targets : s.tanks.filter((t) => t.side === 1).map((t) => t.id);
+		if (targets.every((id) => (s.tanks[id]?.hp ?? 0) <= 0)) return win('destroy');
+		return false;
+	}
+	if (foes.length === 0) return win('eliminate');
+	return false;
+}
+
 /** 步末：任何一方倒下就定胜负；双方都倒算平局 */
 function settle(s, ev) {
+	if (s.level) return settleLevel(s, ev);
 	const a = s.tanks[0].hp > 0;
 	const b = s.tanks[1].hp > 0;
 	if (a && b) return false;
@@ -664,6 +983,12 @@ function settle(s, ev) {
 /** 回合上限：本回合全部跑完还没分出胜负，比血量 */
 function settleByTurnLimit(s, ev) {
 	if (s.turn < s.map.rules.turnLimit) return false;
+	if (s.level) {
+		// 关卡超时就是没打完，不看血量，直接算没过
+		s.outcome = { winner: 'fail', reason: 'turnLimit' };
+		ev.push({ t: 'GAME_OVER', winner: 'fail', reason: 'turnLimit' });
+		return true;
+	}
 	const hpA = s.tanks[0].hp;
 	const hpB = s.tanks[1].hp;
 	if (hpA === hpB) s.outcome = { winner: 'draw', reason: 'turnLimit' };
@@ -673,7 +998,7 @@ function settleByTurnLimit(s, ev) {
 }
 
 function applyBuys(s, plans, ev) {
-	for (let seat = 0; seat < 2; seat++) {
+	for (let seat = 0; seat < s.tanks.length; seat++) {
 		const p = plans[seat];
 		const tk = s.tanks[seat];
 		if (!p || tk.hp <= 0) continue;
@@ -688,14 +1013,14 @@ function applyBuys(s, plans, ev) {
 /**
  * 结算一回合。
  * @param state 回合开始时的状态（不会被修改）
- * @param plans [A 的计划, B 的计划]，都需要先过 normalizePlan
+ * @param plans 每个席位一份计划（顺序 = state.tanks 顺序），都需要先过 normalizePlan
  * @returns { resolvedTurn, steps, nextState }
  */
 export function resolveTurn(state, plans) {
 	const s = cloneState(state);
 	const steps = [];
-	const stepCount = plans[0]?.buyExtra || plans[1]?.buyExtra ? 4 : 3;
-	const cmds = [plans[0].commands, plans[1].commands];
+	const cmds = plans.map((p) => (Array.isArray(p?.commands) ? p.commands : []));
+	const stepCount = Math.max(3, ...cmds.map((c) => c.length));
 
 	for (let step = 0; step < stepCount; step++) {
 		const ev = [];
@@ -708,6 +1033,8 @@ export function resolveTurn(state, plans) {
 		phaseEnergy(s, ev);
 		phaseFire(s, step, cmds, ev, pending);
 		const over = settle(s, ev);
+		// 架炮只管本步，跑完这一步就撤
+		for (const tk of s.tanks) tk.brace = false;
 		ev.unshift({ t: '__frame', step, snapshot: snapshotOf(s) });
 		steps.push({ n: step, ev });
 		if (over) break;
@@ -724,6 +1051,168 @@ export function resolveTurn(state, plans) {
 	}
 
 	return { resolvedTurn: state.turn, steps, nextState: s };
+}
+
+/* ---------- 敌人 ----------
+   敌人的计划每回合现算，只依赖回合开始时的局面：
+   同样的局面一定推出同样的三步，玩家可以自己把三步推一遍。
+   这是 2.0 的核心——把"猜对手"换成"算敌人"。 */
+
+const turnCmd = (from, to) => ((from + 1) % 4 === to ? 'TURN_R' : 'TURN_L');
+
+function walkable(s, x, y) {
+	if (!inBounds(s, x, y)) return false;
+	if (isSolid(tileAt(s, x, y))) return false;
+	if (tankAt(s, x, y) || crateAt(s, x, y)) return false;
+	return true;
+}
+
+function simApply(cmd, sim) {
+	if (cmd === 'TURN_L') sim.dir = (sim.dir + 3) % 4;
+	else if (cmd === 'TURN_R') sim.dir = (sim.dir + 1) % 4;
+	else if (cmd === 'FWD') { sim.x += DX[sim.dir]; sim.y += DY[sim.dir]; }
+}
+
+/** 朝目标格迈一步：差得多的轴优先，撞墙就改成转身 */
+function stepToward(s, sim, tx, ty) {
+	const dx = tx - sim.x;
+	const dy = ty - sim.y;
+	if (dx === 0 && dy === 0) return 'WAIT';
+	const wantX = dx > 0 ? 1 : 3;
+	const wantY = dy > 0 ? 2 : 0;
+	const first = Math.abs(dx) >= Math.abs(dy) ? (dx !== 0 ? wantX : wantY) : (dy !== 0 ? wantY : wantX);
+	if (sim.dir === first) {
+		return walkable(s, sim.x + DX[first], sim.y + DY[first]) ? 'FWD' : 'WAIT';
+	}
+	return turnCmd(sim.dir, first);
+}
+
+/** 直线之间有没有东西挡着：墙、镜面、箱子、雷 */
+function blocked(s, x, y) {
+	if (isSolid(tileAt(s, x, y))) return true;
+	if (crateAt(s, x, y) || hasMine(s, x, y)) return true;
+	return false;
+}
+
+function clearLine(s, x1, y1, x2, y2) {
+	if (x1 === x2) {
+		const lo = Math.min(y1, y2);
+		const hi = Math.max(y1, y2);
+		for (let y = lo + 1; y < hi; y++) if (blocked(s, x1, y)) return false;
+		return true;
+	}
+	if (y1 === y2) {
+		const lo = Math.min(x1, x2);
+		const hi = Math.max(x1, x2);
+		for (let x = lo + 1; x < hi; x++) if (blocked(s, x, y1)) return false;
+		return true;
+	}
+	return false;
+}
+
+/** 我方站位；关卡里只有一个 */
+export function playerUnit(state) {
+	return state.tanks.find((t) => t.side === 0 && t.hp > 0) || state.tanks.find((t) => t.side === 0) || null;
+}
+
+function planPatrol(s, tank, brain) {
+	const out = [];
+	const sim = { x: tank.x, y: tank.y, dir: tank.dir };
+	let step = brain.step || 1;
+	let fired = false;
+	const dirOf = (st) => (brain.axis === 'x' ? (st > 0 ? 1 : 3) : (st > 0 ? 2 : 0));
+	const foe = playerUnit(s);
+	for (let i = 0; i < ENEMY_STEPS; i++) {
+		// 直线够得着就先开一枪（每回合只一发），打完继续巡逻
+		if (foe && !fired && clearLine(s, sim.x, sim.y, foe.x, foe.y)) {
+			const want = sim.x === foe.x ? (foe.y > sim.y ? 2 : 0) : (foe.x > sim.x ? 1 : 3);
+			if (sim.dir === want) {
+				out.push('FIRE');
+				fired = true;
+				continue;
+			}
+			const c = turnCmd(sim.dir, want);
+			out.push(c);
+			simApply(c, sim);
+			continue;
+		}
+		const pos = brain.axis === 'x' ? sim.x : sim.y;
+		if (pos >= brain.to) step = -1;
+		if (pos <= brain.from) step = 1;
+		const want = dirOf(step);
+		if (sim.dir !== want) {
+			const c = turnCmd(sim.dir, want);
+			out.push(c);
+			simApply(c, sim);
+			continue;
+		}
+		const nx = sim.x + DX[want];
+		const ny = sim.y + DY[want];
+		const np = brain.axis === 'x' ? nx : ny;
+		if (np > brain.to || np < brain.from || !walkable(s, nx, ny)) {
+			step = -step;
+			const c = turnCmd(sim.dir, dirOf(step));
+			out.push(c);
+			simApply(c, sim);
+			continue;
+		}
+		out.push('FWD');
+		simApply('FWD', sim);
+	}
+	return out;
+}
+
+function planHunter(s, tank) {
+	const out = [];
+	const sim = { x: tank.x, y: tank.y, dir: tank.dir };
+	const foe = playerUnit(s);
+	if (!foe) return ['WAIT', 'WAIT', 'WAIT'];
+	let fired = false;
+	for (let i = 0; i < ENEMY_STEPS; i++) {
+		// 同一条线上、中间没东西挡：这一步就开火，别走位（每回合一发）
+		if (!fired && clearLine(s, sim.x, sim.y, foe.x, foe.y)) {
+			const want = sim.x === foe.x ? (foe.y > sim.y ? 2 : 0) : (foe.x > sim.x ? 1 : 3);
+			if (sim.dir === want) {
+				out.push('FIRE');
+				fired = true;
+				continue;
+			}
+			const c = turnCmd(sim.dir, want);
+			out.push(c);
+			simApply(c, sim);
+			continue;
+		}
+		const c = stepToward(s, sim, foe.x, foe.y);
+		out.push(c);
+		simApply(c, sim);
+	}
+	return out;
+}
+
+/**
+ * 某个敌人这一回合的三步。炮台不动，巡逻车来回走，猎手贴身。
+ * 计划只依赖回合起始状态，所以玩家能把这三步推出来。
+ */
+export function enemyPlan(state, seat) {
+	const tank = state.tanks[seat];
+	if (!tank || tank.hp <= 0) return { commands: ['WAIT', 'WAIT', 'WAIT'], buyShield: false, buyExtra: false };
+	const brain = tank.brain || { kind: UNIT.HUNTER };
+	let commands;
+	if (brain.kind === UNIT.TURRET) commands = brain.sweep ? ['TURN_R', 'WAIT', 'FIRE'] : ['WAIT', 'FIRE', 'WAIT'];
+	else if (brain.kind === UNIT.PATROL) commands = planPatrol(state, tank, brain);
+	else commands = planHunter(state, tank);
+	return { commands, buyShield: false, buyExtra: false };
+}
+
+/** 整局的敌人计划表，按 tanks 的顺序；我方席位给 null（由玩家填） */
+export function autoPlans(state) {
+	return state.tanks.map((t, i) => (t.side === 0 ? null : enemyPlan(state, i)));
+}
+
+/** 敌人这三步要干什么，给界面做预告用 */
+export function enemyIntent(state, seat) {
+	const plan = enemyPlan(state, seat);
+	return { seat, commands: plan.commands };
 }
 
 /* ---------- 人机：轻量贪心（M2 先用，M3 换 Worker 版） ---------- */

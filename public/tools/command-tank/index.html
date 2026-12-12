@@ -26,7 +26,7 @@
     })();
   </script>
   <link rel="stylesheet" href="../../assets/css/tool-shell.css">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <style>
     /* ---- 页面骨架：与数独、json-formatter 保持一致 ---- */
     .tool {
@@ -98,7 +98,7 @@
         <div class="ct-stage">
 
           <!-- 回合条 -->
-          <div class="ct-hud">
+          <div class="ct-hud" id="ct-hud">
             <div class="ct-pilot ct-pilot--a">
               <span class="ct-pilot__tag">A</span>
               <span class="ct-pilot__hp"><strong id="ct-hp-a">5</strong><em>HP</em></span>
@@ -121,13 +121,16 @@
             </div>
           </div>
 
+          <p class="ct-goalbar" id="ct-goalbar" hidden></p>
+
           <!-- 战场 -->
           <div class="ct-board-wrap">
             <canvas id="ct-board" role="img" aria-label="12×12 战场"></canvas>
 
             <div class="ct-start" id="ct-start-panel">
               <div class="ct-start__inner">
-                <p class="ct-start__k">选一张图</p>
+                <button class="ct-go ct-go--campaign" id="ct-campaign-open" type="button">打战役 · 二十关</button>
+                <p class="ct-start__k">或者先打一局</p>
                 <div class="ct-map-pick" id="ct-map-pick"></div>
                 <p class="ct-start__k">对手</p>
                 <div class="ct-levels" id="ct-levels" role="radiogroup" aria-label="对手难度"></div>
@@ -147,6 +150,8 @@
           </div>
 
           <p class="ct-board-summary" id="ct-board-summary"></p>
+
+          <div class="ct-intent" id="ct-intent" hidden></div>
 
           <div class="ct-stagebar">
             <p class="ct-status" id="ct-status" role="status" aria-live="polite">选择地图和难度，或先练习三招。</p>
@@ -220,6 +225,24 @@
         <button class="ct-mini" id="ct-modal-replay" type="button" hidden>回放本局</button>
         <button class="ct-mini" id="ct-modal-swap" type="button">换一张图</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 战役关卡选择 -->
+  <div class="ct-campaign" id="ct-campaign" hidden>
+    <div class="ct-campaign__inner">
+      <header class="ct-campaign__head">
+        <div>
+          <p class="ct-campaign__k">战役</p>
+          <h2>二十关</h2>
+          <p class="ct-campaign__brief">敌人按写死的脚本走。每回合它要干的三步，你都看得见——先算，再排。</p>
+        </div>
+        <div class="ct-campaign__side">
+          <p class="ct-campaign__prog"><strong id="ct-campaign-cleared">0</strong> / 20 已通关</p>
+          <button class="ct-mini" id="ct-campaign-close" type="button" data-initial-focus>关闭</button>
+        </div>
+      </header>
+      <div class="ct-campaign__grid" id="ct-campaign-list"></div>
     </div>
   </div>
 
@@ -322,7 +345,7 @@
       });
     })();
   </script>
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
   <script type="module" src="../../assets/js/site-gate.js"></script>
 </body>
 </html>

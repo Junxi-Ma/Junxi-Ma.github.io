@@ -12,7 +12,7 @@ const parse = (patch) => parseMap({ ...structuredClone(valid), ...patch });
 assert.equal(parse({}).ok, true);
 assert.equal(parse({ w: 8.5 }).ok, false);
 assert.equal(parse({ h: 100000000 }).ok, false);
-assert.ok(parse({ rows: [...valid.rows.slice(0, 3), 'W..X...W', ...valid.rows.slice(4)] }).errors.some((e) => e.includes('第 4 行第 4 列')));
+assert.ok(parse({ rows: [...valid.rows.slice(0, 3), 'W..Q...W', ...valid.rows.slice(4)] }).errors.some((e) => e.includes('第 4 行第 4 列')));
 assert.ok(parse({ rows: valid.rows.slice(0, 7) }).errors.some((e) => e.includes('行数应为 8')));
 assert.ok(parse({ spawns: [valid.spawns[0]] }).errors.some((e) => e.includes('恰好 2')));
 assert.ok(parse({ spawns: [valid.spawns[0], { x: 2.2, y: 1 }] }).errors.some((e) => e.includes('坐标非法')));
@@ -23,7 +23,11 @@ assert.ok(parse({ ...valid, rows: [] , name: 'x'.repeat(20000) }).errors.some((e
 
 const state = createMatch(valid);
 assert.notEqual(state.map, valid);
-assert.deepEqual(state.map.rules, valid.rules);
+// 2.0 起 rules 里多了一位 cmds（这一局开放的指令表），逐字段比而不是整对象比
+assert.equal(state.map.rules.hp, 3);
+assert.equal(state.map.rules.turnLimit, 24);
+assert.deepEqual(state.map.rules.banned, ['FIRE']);
+assert.deepEqual(state.map.rules.cmds, ['FWD', 'BACK', 'TURN_L', 'TURN_R', 'FIRE', 'WAIT']);
 valid.spawns[0].x = 5;
 valid.rules.hp = 1;
 assert.equal(state.map.spawns[0].x, 1);

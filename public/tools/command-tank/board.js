@@ -36,6 +36,12 @@ const PALETTES = {
 		prioBase: '#1d332c',
 		delayBase: '#2b271b',
 		energyBase: '#1c2938',
+		exitBase: '#1b3331',
+		exit: '#7de3c8',
+		plantMine: '#ffc46b',
+		enemy: '#e8827c',
+		enemyDark: '#8f3d38',
+		enemyGlow: 'rgba(232,130,124,.22)',
 		mirror: 'rgba(127,227,200,.55)',
 		dim: 'rgba(231,238,233,.42)',
 		shadow: 'rgba(0,0,0,.4)',
@@ -69,6 +75,12 @@ const PALETTES = {
 		prioBase: '#dcefe8',
 		delayBase: '#f5ecd8',
 		energyBase: '#e2e9f6',
+		exitBase: '#d6efE7',
+		exit: '#0d8f72',
+		plantMine: '#a86a10',
+		enemy: '#c4453f',
+		enemyDark: '#f0b8b5',
+		enemyGlow: 'rgba(196,69,63,.16)',
 		mirror: 'rgba(13,143,114,.6)',
 		dim: 'rgba(22,33,29,.45)',
 		shadow: 'rgba(36,54,47,.16)',
@@ -94,6 +106,11 @@ const DUR = {
 	ENERGY_GAIN: 150,
 	PURCHASE: 150,
 	CRATE_REMOVED: 150,
+	BRACE: 140,
+	BRACE_SAVE: 170,
+	MINE_PLANT: 170,
+	MINE_FADE: 120,
+	REACH: 320,
 	GAME_OVER: 420,
 };
 
@@ -133,6 +150,9 @@ export function createBoard(canvas) {
 	let lastNow = 0;
 	let drawCursor = null;
 	let previewPath = null;
+	let previewFoes = null;
+	// 预览里这一步要埋的雷：还没真的落地，但得让玩家看见它会出现在哪
+	let ghostMines = new Set();
 	let playOptions = null;
 
 	/* ---------- 尺寸 ---------- */
@@ -171,6 +191,7 @@ export function createBoard(canvas) {
 			h: state.h,
 			tiles: state.tiles,
 			minesUsed: new Set(state.minesUsed),
+			planted: new Set(state.planted || []),
 			tanks: state.tanks.map((t) => ({
 				id: t.id,
 				x: t.x,
@@ -179,6 +200,9 @@ export function createBoard(canvas) {
 				hp: t.hp,
 				shield: t.shield,
 				energy: t.energy,
+				side: t.side ?? t.id,
+				kind: t.kind || 'player',
+				brace: !!t.brace,
 				dead: t.hp <= 0,
 				hurtAt: 0,
 			})),
@@ -295,6 +319,34 @@ export function createBoard(canvas) {
 				vis.outcome = { winner: ev.winner, reason: ev.reason };
 				break;
 			}
+			case 'BRACE': {
+				const tk = tankOf(ev.seat);
+				if (tk) {
+					tk.brace = true;
+					if (!playOptions?.lessMotion) effects.push({ kind: 'ring', x: tk.x, y: tk.y, t0: now, dur: 320, color: C.energy });
+				}
+				break;
+			}
+			case 'BRACE_SAVE': {
+				const tk = tankOf(ev.seat);
+				if (tk && !playOptions?.lessMotion) {
+					effects.push({ kind: 'float', x: tk.x, y: tk.y, text: '挡', t0: now, dur: 620, color: C.energy });
+				}
+				break;
+			}
+			case 'MINE_PLANT': {
+				vis.planted.add(ev.y * vis.w + ev.x);
+				if (!playOptions?.lessMotion) effects.push({ kind: 'ring', x: ev.x, y: ev.y, t0: now, dur: 340, color: C.plantMine });
+				break;
+			}
+			case 'MINE_FADE': {
+				vis.planted.delete(ev.y * vis.w + ev.x);
+				break;
+			}
+			case 'REACH': {
+				if (!playOptions?.lessMotion) effects.push({ kind: 'ring', x: ev.x, y: ev.y, t0: now, dur: 520, color: C.exit });
+				break;
+			}
 			default:
 				break;
 		}
@@ -315,6 +367,10 @@ export function createBoard(canvas) {
 	function play(steps, opts = {}) {
 		stop();
 		if (!vis) return;
+		// 开播前把预览线收掉，否则会跟着动画一起走
+		previewPath = null;
+		previewFoes = null;
+		ghostMines = new Set();
 		queue = [];
 		let t = 0;
 		for (const step of steps) {
@@ -445,16 +501,21 @@ export function createBoard(canvas) {
 				const tl = vis.tiles[y * w + x];
 				const px = ox + x * cell;
 				const py = oy + y * cell;
-				const used = tl.t === 'MINE' && vis.minesUsed.has(y * w + x);
+				const idx = y * w + x;
+				// 地雷有两个来源：地图上画的，和玩家自己埋的
+				const planted = vis.planted.has(idx) || ghostMines.has(idx);
+				const isMine = tl.t === 'MINE' || planted;
+				const used = isMine && vis.minesUsed.has(idx);
 
 				// 底色
 				let base = C.cell;
 				if (tl.t === 'WALL') base = C.wall;
 				else if (tl.t === 'CONVEYOR') base = C.conv;
-				else if (tl.t === 'MINE') base = C.mine;
+				else if (isMine) base = C.mine;
 				else if (tl.t === 'PRIORITY') base = C.prioBase;
 				else if (tl.t === 'DELAY') base = C.delayBase;
 				else if (tl.t === 'ENERGY') base = C.energyBase;
+				else if (tl.t === 'EXIT') base = C.exitBase;
 				ctx.fillStyle = base;
 				ctx.fillRect(px, py, cell, cell);
 
@@ -492,17 +553,31 @@ export function createBoard(canvas) {
 					ctx.lineTo(cell * 0.2, -cell * 0.16);
 					ctx.stroke();
 					ctx.restore();
-				} else if (tl.t === 'MINE' && !used) {
-					ctx.strokeStyle = C.mineRing;
+				} else if (isMine && !used) {
+					// 自己埋的雷画虚线圈，和地图上原有的区分开
+					ctx.strokeStyle = planted ? C.plantMine : C.mineRing;
 					ctx.globalAlpha = 0.85;
 					ctx.lineWidth = Math.max(1.4, cell * 0.05);
+					if (planted) ctx.setLineDash([Math.max(2, cell * 0.1), Math.max(2, cell * 0.08)]);
 					ctx.beginPath();
 					ctx.arc(px + cell / 2, py + cell / 2, cell * 0.2, 0, Math.PI * 2);
 					ctx.stroke();
-					ctx.fillStyle = C.mineRing;
+					ctx.setLineDash([]);
+					ctx.fillStyle = planted ? C.plantMine : C.mineRing;
 					ctx.beginPath();
 					ctx.arc(px + cell / 2, py + cell / 2, cell * 0.065, 0, Math.PI * 2);
 					ctx.fill();
+					ctx.globalAlpha = 1;
+				} else if (tl.t === 'EXIT') {
+					// 出口：一个双线方框，走进去就算过
+					const inset = cell * 0.24;
+					ctx.strokeStyle = C.exit;
+					ctx.lineWidth = Math.max(1.6, cell * 0.06);
+					ctx.strokeRect(px + inset, py + inset, cell - inset * 2, cell - inset * 2);
+					ctx.globalAlpha = 0.45;
+					ctx.lineWidth = Math.max(1, cell * 0.03);
+					const inset2 = cell * 0.36;
+					ctx.strokeRect(px + inset2, py + inset2, cell - inset2 * 2, cell - inset2 * 2);
 					ctx.globalAlpha = 1;
 				} else if (tl.t === 'PRIORITY') {
 					ctx.fillStyle = C.prio;
@@ -588,9 +663,10 @@ export function createBoard(canvas) {
 			const p = renderPos(`tank${tk.id}`, tk);
 			const px = ox + p.x * cell;
 			const py = oy + p.y * cell;
-			const isA = tk.id === 0;
-			const main = isA ? C.a : C.b;
-			const dark = isA ? C.aDark : C.bDark;
+			const isA = tk.side === 0;
+			const isEnemy = tk.kind !== 'player';
+			const main = isEnemy ? C.enemy : isA ? C.a : C.b;
+			const dark = isEnemy ? C.enemyDark : isA ? C.aDark : C.bDark;
 
 			if (tk.dead) {
 				ctx.save();
@@ -688,17 +764,47 @@ export function createBoard(canvas) {
 				ctx.restore();
 			}
 
-			// 阵营字母：描一圈深色，压在棋盘底色上也读得清
+			// 阵营字母：敌我用不同字母，描一圈深色，压在棋盘底色上也读得清
+			const glyph = isEnemy ? (tk.kind === 'turret' ? 'T' : tk.kind === 'patrol' ? 'P' : 'H') : isA ? 'A' : 'B';
 			ctx.font = `700 ${Math.round(cell * 0.32)}px ui-monospace, Consolas, monospace`;
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.lineWidth = Math.max(2.4, cell * 0.09);
 			ctx.strokeStyle = C.letterStroke;
-			ctx.strokeText(isA ? 'A' : 'B', px + cell * 0.24, py + cell * 0.76);
+			ctx.strokeText(glyph, px + cell * 0.24, py + cell * 0.76);
 			ctx.fillStyle = main;
 			ctx.globalAlpha = 0.92;
-			ctx.fillText(isA ? 'A' : 'B', px + cell * 0.24, py + cell * 0.76);
+			ctx.fillText(glyph, px + cell * 0.24, py + cell * 0.76);
 			ctx.globalAlpha = 1;
+
+			// 炮台：底座画一圈实心环，一眼看出它不会挪窝
+			if (tk.kind === 'turret') {
+				ctx.strokeStyle = main;
+				ctx.globalAlpha = 0.5;
+				ctx.lineWidth = Math.max(1.2, cell * 0.04);
+				ctx.beginPath();
+				ctx.arc(px + cell / 2, py + cell / 2, cell * 0.44, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.globalAlpha = 1;
+			}
+
+			// 架炮：四角挂四个小直角，表示这一步它是架起来的
+			if (tk.brace) {
+				ctx.strokeStyle = C.energy;
+				ctx.globalAlpha = 0.85;
+				ctx.lineWidth = Math.max(1.6, cell * 0.055);
+				const r0 = cell * 0.3;
+				const c0x = px + cell / 2;
+				const c0y = py + cell / 2;
+				for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+					ctx.beginPath();
+					ctx.moveTo(c0x + sx * r0, c0y + sy * r0 * 0.62);
+					ctx.lineTo(c0x + sx * r0, c0y + sy * r0);
+					ctx.lineTo(c0x + sx * r0 * 0.62, c0y + sy * r0);
+					ctx.stroke();
+				}
+				ctx.globalAlpha = 1;
+			}
 		}
 	}
 
@@ -824,6 +930,28 @@ export function createBoard(canvas) {
 			ctx.stroke();
 			ctx.restore();
 		}
+		// 敌人的这一步：虚线换成红的，画完在落点上点一个圈
+		if (previewFoes?.length) {
+			ctx.save();
+			ctx.strokeStyle = 'rgba(232,130,124,.85)';
+			ctx.lineWidth = Math.max(1.6, cell * 0.055);
+			ctx.setLineDash([Math.max(2, cell * 0.1), Math.max(3, cell * 0.12)]);
+			for (const path of previewFoes) {
+				if (path.length < 2) continue;
+				ctx.beginPath();
+				path.forEach((point, i) => i ? ctx.lineTo(cx(point.x), cy(point.y)) : ctx.moveTo(cx(point.x), cy(point.y)));
+				ctx.stroke();
+			}
+			ctx.setLineDash([]);
+			for (const path of previewFoes) {
+				const last = path[path.length - 1];
+				if (!last) continue;
+				ctx.beginPath();
+				ctx.arc(cx(last.x), cy(last.y), cell * 0.34, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+			ctx.restore();
+		}
 		if (drawCursor && drawCursor.x >= 0 && drawCursor.y >= 0 && drawCursor.x < vis.w && drawCursor.y < vis.h) {
 			ctx.strokeStyle = '#fff1ad';
 			ctx.lineWidth = Math.max(2, cell * 0.07);
@@ -853,6 +981,8 @@ export function createBoard(canvas) {
 			syncFromState(state);
 			drawCursor = null;
 			previewPath = null;
+			previewFoes = null;
+			ghostMines = new Set();
 			resize();
 			draw(performance.now());
 		},
@@ -862,6 +992,18 @@ export function createBoard(canvas) {
 		},
 		setPreview(path) {
 			previewPath = path?.map((point) => ({ x: point.x ?? point[0], y: point.y ?? point[1] })) || null;
+			draw(performance.now());
+		},
+		/** 关卡里敌人的这一步走哪儿：和玩家那条黄色虚线一起画，换成红的 */
+		setFoePreview(paths) {
+			previewFoes = (paths || [])
+				.map((path) => (path || []).map((point) => ({ x: point.x ?? point[0], y: point.y ?? point[1] })))
+				.filter((path) => path.length > 1);
+			draw(performance.now());
+		},
+		/** 预览里这一步要埋的雷：先画个虚线圈占位 */
+		setGhostMines(points) {
+			ghostMines = new Set((points || []).map((p) => (p.y ?? p[1]) * vis.w + (p.x ?? p[0])));
 			draw(performance.now());
 		},
 		setSpeed,

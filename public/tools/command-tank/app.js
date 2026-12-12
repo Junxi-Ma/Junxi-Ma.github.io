@@ -1,11 +1,12 @@
 import {
-	AI_BLURB, AI_LABEL, AI_LEVELS, BALANCE, CMD_GLYPH, CMD_LABEL, CMD_LIST, DIR_NAME,
-	createMatch, normalizePlan, resolveTurn, slotCount,
-} from './core.js?v=3';
-import { MAPS, TUTORIALS } from './maps.js?v=3';
-import { createBoard } from './board.js?v=3';
-import { createMapLab } from './lab.js?v=3';
-import { recordDuel, readReplay } from './replay.js?v=3';
+	AI_BLURB, AI_LABEL, AI_LEVELS, BALANCE, CMD_ALL, CMD_GLYPH, CMD_LABEL, CMD_LIST, CMD_TIP,
+	DIR_NAME, UNIT_LABEL, createMatch, enemyPlan, normalizePlan, playerUnit, resolveTurn, slotCount,
+} from './core.js?v=4';
+import { MAPS, TUTORIALS } from './maps.js?v=4';
+import { LEVELS } from './levels.js?v=4';
+import { createBoard } from './board.js?v=4';
+import { createMapLab } from './lab.js?v=4';
+import { recordDuel, readReplay } from './replay.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const el = Object.fromEntries([
@@ -16,11 +17,13 @@ const el = Object.fromEntries([
 	'status', 'skip', 'reset', 'log', 'reveal', 'plans-a', 'plans-b', 'replay-controls',
 	'replay-next', 'replay-toggle', 'modal', 'modal-title', 'modal-body', 'modal-again',
 	'modal-replay', 'modal-swap', 'handoff', 'handoff-turn', 'handoff-title', 'handoff-go',
+	'campaign', 'campaign-open', 'campaign-list', 'campaign-close', 'campaign-cleared',
+	'intent', 'goalbar', 'hud',
 ].map((key) => [key, $(`ct-${key}`)]));
 const board = createBoard(el.board);
 const seatName = (seat) => (seat === 0 ? 'A' : 'B');
 const waitPlan = { commands: ['WAIT', 'WAIT', 'WAIT'], buyShield: false, buyExtra: false };
-const prefsKey = 'command-tank:v1';
+const prefsKey = 'command-tank:v2';
 const replayKey = 'command-tank:replay:v1';
 
 function readLocal(key) {
@@ -38,6 +41,8 @@ const prefs = {
 	fast: saved?.fast === true,
 	lessons: Number.isInteger(saved?.lessons) && saved.lessons >= 0 && saved.lessons <= TUTORIALS.length
 		? saved.lessons : 0,
+	cleared: Number.isInteger(saved?.cleared) && saved.cleared >= 0 && saved.cleared <= LEVELS.length
+		? saved.cleared : 0,
 };
 const app = {
 	state: null,
@@ -47,6 +52,7 @@ const app = {
 	mapIndex: 0,
 	custom: false,
 	lesson: 0,
+	levelIndex: 0,
 	seat: 0,
 	plan: null,
 	slot: 0,
@@ -54,6 +60,7 @@ const app = {
 	duelRecord: null,
 	lastReplay: readLocal(replayKey),
 	replay: null,
+	retry: null,
 };
 const lab = createMapLab({
 	onPlay: (map) => startMatch(map, 'match', { custom: true }),
@@ -128,7 +135,8 @@ function currentPlan() {
 }
 
 function renderHud(state = app.state) {
-	for (const tank of state.tanks) {
+	const solo = app.mode === 'level';
+	for (const tank of state.tanks.slice(0, 2)) {
 		const id = seatName(tank.id).toLowerCase();
 		$(`ct-hp-${id}`).textContent = tank.hp;
 		$(`ct-hp-${id}`).closest('.ct-pilot').classList.toggle('is-low', tank.hp <= 1);
@@ -138,13 +146,54 @@ function renderHud(state = app.state) {
 		$(`ct-cd-${id}`).hidden = !cooldown || tank.hp <= 0;
 		$(`ct-cd-${id}`).textContent = `冷却 ${cooldown}`;
 	}
+	el.hud?.classList.toggle('is-solo', solo);
 	el.turn.textContent = state.turn;
 	el['turn-max'].textContent = `/ ${state.map.rules.turnLimit}`;
-	el.first.textContent = `先手 ${seatName(state.first)}`;
+	el.first.textContent = solo
+		? (state.tanks.filter((t) => t.side === 1 && t.hp > 0).length + ' 个敌人')
+		: `先手 ${seatName(state.first)}`;
 	el.board.setAttribute('aria-label', `${app.state.map.name || '战场'}，${app.state.w} × ${app.state.h}`);
-	el['board-summary'].textContent = state.tanks.map((t) =>
-		`${seatName(t.id)} ${t.hp > 0 ? `在第 ${t.y + 1} 行、第 ${t.x + 1} 列，朝${DIR_NAME[t.dir]}，${t.hp} 点血量` : '已出局'}`
-	).join('。');
+	el['board-summary'].textContent = state.tanks.map((t) => {
+		const who = t.side === 0 ? (solo ? '你' : 'A') : (solo ? (UNIT_LABEL[t.kind] || '敌人') : 'B');
+		return `${who} ${t.hp > 0 ? `在第 ${t.y + 1} 行、第 ${t.x + 1} 列，朝${DIR_NAME[t.dir]}，${t.hp} 点血量` : '已出局'}`;
+	}).join('。');
+	renderIntent();
+}
+
+/**
+ * 敌人这一回合打算干什么。
+ * 敌人的计划只依赖回合开始的局面，所以这里列出来的就是实际会执行的，
+ * 玩家可以照着它把三步推一遍——这是 2.0 里"算"的那一半。
+ */
+function renderIntent() {
+	if (app.mode !== 'level' || !app.state || app.state.outcome) {
+		el.intent.hidden = true;
+		el.intent.replaceChildren();
+		return;
+	}
+	const foes = app.state.tanks.filter((t) => t.side === 1 && t.hp > 0);
+	el.intent.hidden = !foes.length;
+	el.intent.replaceChildren();
+	if (!foes.length) return;
+	const label = document.createElement('span');
+	label.className = 'ct-intent__k';
+	label.textContent = '它们这一步';
+	el.intent.append(label);
+	for (const foe of foes) {
+		const plan = enemyPlan(app.state, foe.id);
+		const li = document.createElement('span');
+		li.className = 'ct-intent__row';
+		const tag = document.createElement('b');
+		tag.className = 'ct-intent__t';
+		tag.textContent = `${UNIT_LABEL[foe.kind] || '敌人'} ${foe.hp}`;
+		const steps = document.createElement('span');
+		steps.className = 'ct-intent__s';
+		steps.innerHTML = plan.commands.map((cmd) =>
+			`<i>${CMD_GLYPH[cmd] || '·'}</i><em>${CMD_LABEL[cmd] || cmd}</em>`
+		).join('');
+		li.append(tag, steps);
+		el.intent.append(li);
+	}
 }
 
 function renderSlots(planning) {
@@ -196,17 +245,20 @@ function renderBuys(planning) {
 function renderStatus() {
 	el.status.classList.remove('is-warn');
 	let status = '';
-	if (app.phase === 'idle') status = '选择地图和难度，或先练习三招。';
+	if (app.phase === 'idle') status = '选一关开始，或者去打一局人机。';
 	if (app.phase === 'plan') {
-		if (app.mode === 'tutorial') status = TUTORIALS[app.lesson].hint;
+		if (app.mode === 'level') status = LEVELS[app.levelIndex]?.hint || '排三步，锁定。';
+		else if (app.mode === 'tutorial') status = TUTORIALS[app.lesson].hint;
 		else if (app.mode === 'duel') status = `第 ${app.state.turn} 回合 · 轮到 ${seatName(app.seat)} 编排`;
 		else status = '排好指令后锁定，空槽按等待结算。';
 		el['turn-context'].textContent = app.mode === 'duel'
 			? `轮到 ${seatName(app.seat)} · ${app.state.first === app.seat ? '本回合先手' : '本回合后手'}`
-			: app.mode === 'tutorial' ? `练习 ${app.lesson + 1} / ${TUTORIALS.length}` : `本回合由 ${seatName(app.state.first)} 先动`;
+			: app.mode === 'level'
+				? `第 ${app.levelIndex + 1} 关 · ${LEVELS[app.levelIndex]?.name || ''}`
+				: app.mode === 'tutorial' ? `练习 ${app.lesson + 1} / ${TUTORIALS.length}` : `本回合由 ${seatName(app.state.first)} 先动`;
 	}
 	if (app.phase === 'handoff') status = `请交给 ${seatName(app.seat)}。`;
-	if (app.phase === 'thinking') status = '对手正在编排…';
+	if (app.phase === 'thinking') status = app.mode === 'level' ? '敌人按脚本行动…' : '对手正在编排…';
 	if (app.phase === 'anim') status = app.replay ? `回放第 ${app.state.turn} 回合` : '结算中…';
 	if (app.phase === 'replay') status = `回放 · 第 ${app.state.turn} 回合待播`;
 	if (app.phase === 'over') status = app.replay ? '回放已结束' : '本局已结束';
@@ -222,21 +274,43 @@ function toast(message) {
 
 function renderPreview(planning) {
 	board.setPreview(null);
+	board.setFoePreview(null);
+	board.setGhostMines(null);
 	if (!planning || !prefs.preview || !app.plan.commands.some(Boolean)) return;
 	const plan = normalizePlan(app.state, app.seat, currentPlan());
 	if (!plan.ok) return;
-	const plans = app.seat === 0 ? [plan.plan, waitPlan] : [waitPlan, plan.plan];
+	// 关卡里把敌人也带上，预览出来的就是真正会发生的一回合
+	const plans = app.mode === 'level'
+		? app.state.tanks.map((t, i) => (i === app.seat ? plan.plan : enemyPlan(app.state, i)))
+		: app.seat === 0 ? [plan.plan, waitPlan] : [waitPlan, plan.plan];
 	const tank = activeTank();
 	const path = [{ x: tank.x, y: tank.y }];
+	const foePaths = new Map();
+	const ghosts = [];
 	for (const { ev } of resolveTurn(app.state, plans).steps) {
 		for (const event of ev) {
-			if ((event.t === 'MOVE' && event.seat === app.seat) ||
-				((event.t === 'PUSH' || event.t === 'CONVEYOR') && event.kind === 'tank' && event.ref === app.seat)) {
-				path.push({ x: event.to[0], y: event.to[1] });
+			if (event.t === 'MINE_PLANT') {
+				ghosts.push({ x: event.x, y: event.y });
+				continue;
 			}
+			const moving = event.t === 'MOVE' || ((event.t === 'PUSH' || event.t === 'CONVEYOR') && event.kind === 'tank');
+			if (!moving) continue;
+			const seat = event.t === 'MOVE' ? event.seat : event.ref;
+			const point = { x: event.to[0], y: event.to[1] };
+			if (seat === app.seat) {
+				path.push(point);
+				continue;
+			}
+			if (!foePaths.has(seat)) {
+				const from = app.state.tanks[seat];
+				foePaths.set(seat, from ? [{ x: from.x, y: from.y }] : []);
+			}
+			foePaths.get(seat).push(point);
 		}
 	}
 	if (path.length > 1) board.setPreview(path);
+	if (foePaths.size) board.setFoePreview([...foePaths.values()]);
+	if (ghosts.length) board.setGhostMines(ghosts);
 }
 
 function render() {
@@ -246,9 +320,13 @@ function render() {
 	renderSlots(planning);
 	renderBuys(planning);
 	for (const button of el.cmds.children) {
-		const banned = app.state.map.rules.banned.includes(button.dataset.cmd);
+		const cmd = button.dataset.cmd;
+		const pool = app.state.map.rules.cmds || CMD_LIST;
+		const open = pool.includes(cmd);
+		const banned = app.state.map.rules.banned.includes(cmd);
+		button.hidden = !open;
 		button.disabled = !planning || banned;
-		button.title = banned ? '本图禁用这条指令' : '';
+		button.title = banned ? '本图禁用这条指令' : (CMD_TIP[cmd] || '');
 	}
 	el['clear-slot'].disabled = !planning || !app.plan.commands[app.slot];
 	el['budget'].textContent = `剩余能量 ${activeTank().energy - (app.plan.buyShield ? BALANCE.shieldCost : 0) - (app.plan.buyExtra ? BALANCE.extraCost : 0)}`;
@@ -266,12 +344,15 @@ function render() {
 	el['replay-toggle'].disabled = app.phase === 'over';
 	el['replay-toggle'].textContent = app.replay?.auto ? '暂停连播' : '连续播放';
 	document.body.classList.toggle('ct-in-game', app.phase !== 'idle');
+	document.body.classList.toggle('ct-in-level', app.mode === 'level');
 	renderStatus();
 	renderPreview(planning);
 }
 
 function putCmd(cmd) {
 	if (app.phase !== 'plan' || app.state.map.rules.banned.includes(cmd)) return;
+	const pool = app.state.map.rules.cmds || CMD_LIST;
+	if (!pool.includes(cmd)) return;
 	app.plan.commands[app.slot] = cmd;
 	const count = slotCount(app.plan);
 	for (let i = 1; i < count; i++) {
@@ -303,16 +384,41 @@ function setReveal(plans) {
 function logTurn(result, aiFailed = false) {
 	const { nextState: state } = result;
 	const counts = {};
+	const hits = [];
 	for (const { ev } of result.steps) {
-		for (const { t } of ev) counts[t] = (counts[t] || 0) + 1;
+		for (const e of ev) {
+			counts[e.t] = (counts[e.t] || 0) + 1;
+			if (e.t === 'HIT') hits.push(e);
+		}
 	}
 	const line = document.createElement('li');
 	const round = document.createElement('span');
 	round.className = 'ct-log__turn';
 	round.textContent = `R${result.resolvedTurn}`;
-	const notes = [['HIT', '受击'], ['MINE_BOOM', '地雷'], ['SHIELD_BREAK', '破盾'], ['ENERGY_GAIN', '充能']]
-		.filter(([type]) => counts[type]).map(([type, text]) => `${text} ${counts[type]} 次`);
+	const notes = [];
+	if (app.mode === 'level') {
+		// 关卡里"挨打"和"命中"是两件事，混在一起看不出刚才到底谁掉了血
+		const mine = hits.filter((h) => h.seat === 0).length;
+		const theirs = hits.length - mine;
+		if (theirs) notes.push(`命中 ${theirs}`);
+		if (mine) notes.push(`挨打 ${mine}`);
+		if (counts.MINE_BOOM) notes.push(`地雷 ${counts.MINE_BOOM}`);
+		if (counts.BRACE_SAVE) notes.push(`挡下 ${counts.BRACE_SAVE}`);
+	} else {
+		if (counts.HIT) notes.push(`受击 ${counts.HIT} 次`);
+		if (counts.MINE_BOOM) notes.push(`地雷 ${counts.MINE_BOOM} 次`);
+		if (counts.SHIELD_BREAK) notes.push(`破盾 ${counts.SHIELD_BREAK} 次`);
+		if (counts.ENERGY_GAIN) notes.push(`充能 ${counts.ENERGY_GAIN} 次`);
+	}
 	if (aiFailed) notes.push('对手计算失败，按等待结算');
+	if (app.mode === 'level') {
+		const foes = state.tanks.filter((t) => t.side === 1);
+		const alive = foes.filter((t) => t.hp > 0).length;
+		if (state.outcome) notes.push(state.outcome.winner === 'win' ? '过关' : '没过');
+		line.append(round, `你 ${state.tanks[0].hp} · 敌人剩 ${alive}/${foes.length}${notes.length ? ` · ${notes.join('，')}` : ''}`);
+		el.log.prepend(line);
+		return;
+	}
 	if (state.outcome) notes.push(state.outcome.winner === 'draw' ? '平局' : `${seatName(state.outcome.winner)} 获胜`);
 	line.append(round, `A ${state.tanks[0].hp} / B ${state.tanks[1].hp}${notes.length ? ` · ${notes.join('，')}` : ''}`);
 	el.log.prepend(line);
@@ -324,6 +430,13 @@ const narrowScreen = () => window.matchMedia('(max-width: 520px)').matches;
 function revealPlanner() {
 	el.planner.focus({ preventScroll: true });
 	if (!narrowScreen()) return;
+	// 关卡开局先看局面：滚到棋盘，回合条和目标条都还在视口里
+	if (app.mode === 'level') {
+		el.board.scrollIntoView({ block: 'start', behavior: 'instant' });
+		// 上移一点点没意义，下移 16px 让目标条避开悬浮的「全部工具」按钮
+		window.scrollBy(0, -16);
+		return;
+	}
 	// 即时滚动：站点的 scroll-behavior: smooth 在这里会拖两秒，开局时不该等
 	el.lock.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
@@ -337,10 +450,12 @@ function startMatch(map, mode = 'match', { lesson = 0, custom = false, focus = t
 	setReveal(null);
 	el.log.replaceChildren();
 	el['start-panel'].hidden = true;
+	el.goalbar.hidden = true;
 	setOverlay();
 	board.setState(app.state);
 	render();
-	prepareAi();
+	// 关卡的敌人是脚本，不需要 Worker 那份推演
+	if (mode !== 'level') prepareAi();
 	if (focus) revealPlanner();
 }
 
@@ -348,12 +463,111 @@ function startTutorial(index) {
 	startMatch(TUTORIALS[index].map, 'tutorial', { lesson: index });
 }
 
+/* ---------------- 战役 ---------------- */
+
+function goalText(level) {
+	const goal = level.goal || {};
+	if (goal.type === 'reach') return '走到出口';
+	if (goal.type === 'destroy') return '打掉指定目标';
+	if (goal.type === 'survive') return '撑到指定回合';
+	return '清掉所有敌人';
+}
+
+function startLevel(index) {
+	const at = Math.max(0, Math.min(index, LEVELS.length - 1));
+	const level = LEVELS[at];
+	interruptMatch();
+	Object.assign(app, {
+		mode: 'level',
+		levelIndex: at,
+		custom: false,
+		lesson: 0,
+		phase: 'plan',
+		state: createMatch(level.map, level),
+		replay: null,
+		locked: [null, null],
+		seat: 0,
+	});
+	resetPlan();
+	setReveal(null);
+	el.log.replaceChildren();
+	el['start-panel'].hidden = true;
+	el.campaign.hidden = true;
+	el.goalbar.hidden = false;
+	el.goalbar.textContent = `第 ${level.id} 关 · ${level.name} — 目标：${goalText(level)}，最多 ${level.map.rules.turnLimit} 回合`;
+	setOverlay();
+	board.setState(app.state);
+	render();
+	revealPlanner();
+}
+
+function renderCampaign() {
+	el['campaign-list'].replaceChildren();
+	el['campaign-cleared'].textContent = prefs.cleared;
+	for (const [i, level] of LEVELS.entries()) {
+		// 不设门槛：二十关随时可以挑，已通关的标一下
+		const locked = false;
+		const done = i < prefs.cleared;
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'ct-lv';
+		button.dataset.index = i;
+		button.disabled = locked;
+		button.classList.toggle('is-done', done);
+		button.classList.toggle('is-locked', locked);
+		const n = document.createElement('span');
+		n.className = 'ct-lv__n';
+		n.textContent = level.id;
+		const t = document.createElement('span');
+		t.className = 'ct-lv__t';
+		t.textContent = level.name;
+		const s = document.createElement('span');
+		s.className = 'ct-lv__s';
+		s.textContent = locked ? '未解锁' : done ? '已通关' : goalText(level);
+		button.append(n, t, s);
+		el['campaign-list'].append(button);
+	}
+}
+
+function openCampaign() {
+	interruptMatch();
+	app.phase = 'idle';
+	app.mode = 'campaign';
+	renderCampaign();
+	el['start-panel'].hidden = true;
+	el.campaign.hidden = false;
+	el.goalbar.hidden = true;
+	setOverlay(el.campaign);
+	document.body.classList.remove('ct-in-game');
+}
+
 function showModal(title, body, again, swap, replay = false) {
 	el['modal-title'].textContent = title;
 	el['modal-body'].textContent = body;
 	el['modal-again'].textContent = again;
+	el['modal-again'].hidden = false;
 	el['modal-swap'].textContent = swap;
 	el['modal-replay'].hidden = !replay;
+	setOverlay(el.modal);
+}
+
+/** 关卡的结算面板：赢了给"下一关"，输了给"再来一次" */
+function showLevelModal(title, body, kind) {
+	const hasNext = app.levelIndex + 1 < LEVELS.length;
+	el['modal-title'].textContent = title;
+	el['modal-body'].textContent = body;
+	el['modal-replay'].hidden = true;
+	el['modal-again'].hidden = false;
+	if (kind === 'win') {
+		el['modal-again'].textContent = hasNext ? '下一关' : '从头再打';
+		el['modal-swap'].textContent = '返回关卡表';
+	} else if (kind === 'all') {
+		el['modal-again'].textContent = '再打一遍';
+		el['modal-swap'].textContent = '返回关卡表';
+	} else {
+		el['modal-again'].textContent = '再来一次';
+		el['modal-swap'].textContent = '返回关卡表';
+	}
 	setOverlay(el.modal);
 }
 
@@ -372,6 +586,34 @@ function finishTurn(result, aiFailed) {
 	app.state = result.nextState;
 	resetPlan();
 	logTurn(result, aiFailed);
+
+	if (app.mode === 'level') {
+		const level = LEVELS[app.levelIndex];
+		const outcome = app.state.outcome;
+		if (outcome) {
+			app.phase = 'over';
+			render();
+			if (outcome.winner === 'win') {
+				if (app.levelIndex + 1 > prefs.cleared) {
+					prefs.cleared = Math.min(app.levelIndex + 1, LEVELS.length);
+					saveLocal(prefsKey, prefs);
+				}
+				const last = app.levelIndex + 1 >= LEVELS.length;
+				const me = playerUnit(app.state);
+				const body = `用了 ${result.resolvedTurn} 回合，剩 ${me ? me.hp : 0} 点血。`
+					+ (last ? '二十关打完了。' : `下一关：${LEVELS[app.levelIndex + 1].name}。`);
+				showLevelModal(last ? '全部通关' : `第 ${level.id} 关 · 过了`, body, last ? 'all' : 'win');
+			} else {
+				const why = outcome.reason === 'turnLimit' ? '回合用完了，目标没达成。' : '你的坦克出局了。';
+				showLevelModal(`第 ${level.id} 关 · 没过`, `${why}目标：${level.brief}`, 'lose');
+			}
+			return;
+		}
+		app.phase = 'plan';
+		render();
+		return;
+	}
+
 	if (app.mode === 'tutorial') {
 		const tutorial = TUTORIALS[app.lesson];
 		const events = result.steps.flatMap(({ ev }) => ev);
@@ -469,6 +711,14 @@ async function lockIn(event) {
 
 	app.phase = 'thinking';
 	render();
+	// 关卡：玩家出这一份，敌人走它们自己的脚本，同一套引擎一起结算
+	if (app.mode === 'level') {
+		const plans = state.tanks.map((t, i) => (i === seat ? choice.plan : enemyPlan(state, i)));
+		const result = resolveTurn(state, plans);
+		setReveal(null);
+		playResult(result, () => finishTurn(result, false));
+		return;
+	}
 	const raw = app.mode === 'tutorial' ? waitPlan : await aiReply;
 	if (app.matchId !== matchId || app.state !== state || app.phase !== 'thinking') return;
 	const ai = raw ? normalizePlan(state, 1, raw) : null;
@@ -541,6 +791,8 @@ function openStartPanel(focus = true) {
 	resetPlan();
 	setReveal(null);
 	el.log.replaceChildren();
+	el.campaign.hidden = true;
+	el.goalbar.hidden = true;
 	setOverlay();
 	el['start-panel'].hidden = false;
 	updatePickers();
@@ -565,14 +817,16 @@ function openLab(fromLink = false) {
 
 function exitMatch() {
 	if (app.custom) openLab();
+	else if (app.mode === 'level') openCampaign();
 	else openStartPanel();
 }
 
-for (const cmd of CMD_LIST) {
+for (const cmd of CMD_ALL) {
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.className = `ct-cmd ct-cmd--${cmd.toLowerCase()}`;
 	button.dataset.cmd = cmd;
+	button.title = CMD_TIP[cmd] || '';
 	button.innerHTML = `<span class="ct-cmd__g" aria-hidden="true">${CMD_GLYPH[cmd]}</span><span class="ct-cmd__t">${CMD_LABEL[cmd]}</span>`;
 	el.cmds.append(button);
 }
@@ -626,9 +880,12 @@ el['buy-extra'].addEventListener('click', () => {
 el.planner.addEventListener('keydown', (event) => {
 	if (app.phase !== 'plan' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
 	if (event.target.closest('button, input, select, textarea, [contenteditable]')) return;
-	if (/^[1-6]$/.test(event.key)) {
+	if (/^[1-9]$/.test(event.key)) {
+		const pool = app.state.map.rules.cmds || CMD_LIST;
+		const cmd = pool[Number(event.key) - 1];
+		if (!cmd) return;
 		event.preventDefault();
-		putCmd(CMD_LIST[Number(event.key) - 1]);
+		putCmd(cmd);
 	} else if (event.key === 'Backspace' || event.key === 'Delete') {
 		event.preventDefault();
 		clearSlot();
@@ -675,6 +932,13 @@ el.levels.addEventListener('change', (event) => {
 el['start-go'].addEventListener('click', () => startMatch(MAPS[app.mapIndex]));
 el.duel.addEventListener('click', () => startMatch(MAPS[app.mapIndex], 'duel'));
 el.tutorial.addEventListener('click', () => startTutorial(prefs.lessons % TUTORIALS.length));
+el['campaign-open'].addEventListener('click', openCampaign);
+el['campaign-close'].addEventListener('click', () => openStartPanel());
+el['campaign-list'].addEventListener('click', (event) => {
+	const button = event.target.closest('[data-index]');
+	if (!button || button.disabled) return;
+	startLevel(Number(button.dataset.index));
+});
 el['lab-open'].addEventListener('click', () => openLab());
 el['last-replay'].addEventListener('click', () => startReplay(app.lastReplay));
 el['handoff-go'].addEventListener('click', () => {
@@ -686,6 +950,12 @@ el['handoff-go'].addEventListener('click', () => {
 });
 el['modal-again'].addEventListener('click', () => {
 	if (app.replay) return startReplay(app.replay.record);
+	if (app.mode === 'level') {
+		const won = app.state?.outcome?.winner === 'win';
+		const next = won ? app.levelIndex + 1 : app.levelIndex;
+		startLevel(next >= LEVELS.length ? 0 : next);
+		return;
+	}
 	if (app.mode === 'tutorial') {
 		const next = app.lesson + 1;
 		if (next < TUTORIALS.length) startTutorial(next);
@@ -696,7 +966,8 @@ el['modal-again'].addEventListener('click', () => {
 });
 el['modal-swap'].addEventListener('click', () => {
 	setOverlay();
-	if (app.mode === 'tutorial' && app.lesson + 1 === TUTORIALS.length) startTutorial(0);
+	if (app.mode === 'level') openCampaign();
+	else if (app.mode === 'tutorial' && app.lesson + 1 === TUTORIALS.length) startTutorial(0);
 	else exitMatch();
 });
 el['modal-replay'].addEventListener('click', () => startReplay(app.lastReplay));
