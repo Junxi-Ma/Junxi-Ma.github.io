@@ -213,12 +213,22 @@ body.ct-page [hidden] { display: none !important; }
   color: var(--ct-text-3);
 }
 
+/* 进入对局后页头只留标题：那段描述是对战规则，关卡里还会误导，
+   而且一省就是一百多像素，棋盘和敌人意图条才挤得进首屏 */
+body.ct-in-game .tool__head > h1 {
+  margin-bottom: 0;
+}
+
+body.ct-in-game .tool__head > p:last-child {
+  display: none;
+}
+
 /* ---------- 棋盘 ---------- */
 
 .ct-board-wrap {
   position: relative;
   /* 棋盘是正方形，宽度跟着视口高度收一下，免得 12×12 撑出首屏 */
-  width: min(100%, max(280px, calc(100dvh - 470px)));
+  width: min(100%, max(280px, calc(100dvh - 570px)));
   margin-inline: auto;
   aspect-ratio: 1 / 1;
   border-radius: 16px;
@@ -1271,23 +1281,10 @@ body.ct-page [hidden] { display: none !important; }
 }
 
 .ct-intent__s {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.ct-intent__s i {
-  font-style: normal;
-  font-size: 13px;
-  color: var(--ct-text);
-  line-height: 1;
-}
-
-.ct-intent__s em {
-  font-style: normal;
-  font-size: 10.5px;
-  color: var(--ct-text-3);
-  margin-right: 3px;
+  color: var(--ct-text-2);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 /* ---------- 单人 HUD：隐藏 B 侧 ---------- */
@@ -1474,14 +1471,8 @@ body.ct-page [hidden] { display: none !important; }
     margin-bottom: 8px;
   }
 
-  /* 手机上三步指令只压字号，不删文字——图标的 '·' 和等待撞在一起会读错 */
-  .ct-intent__s em {
-    font-size: 9px;
-    margin-right: 2px;
-  }
-
-  .ct-intent__s i {
-    font-size: 11px;
+  .ct-intent__s {
+    font-size: 10.5px;
   }
 
   .ct-intent__row {

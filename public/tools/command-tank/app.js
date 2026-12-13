@@ -188,9 +188,8 @@ function renderIntent() {
 		tag.textContent = `${UNIT_LABEL[foe.kind] || '敌人'} ${foe.hp}`;
 		const steps = document.createElement('span');
 		steps.className = 'ct-intent__s';
-		steps.innerHTML = plan.commands.map((cmd) =>
-			`<i>${CMD_GLYPH[cmd] || '·'}</i><em>${CMD_LABEL[cmd] || cmd}</em>`
-		).join('');
+		// 只写指令名不带箭头：箭头是"前进"的通用图标，摆在朝东的车身上会被读成"往上走"
+		steps.textContent = plan.commands.map((cmd) => CMD_LABEL[cmd] || cmd).join(' › ');
 		li.append(tag, steps);
 		el.intent.append(li);
 	}
@@ -338,7 +337,9 @@ function render() {
 		? (firstToLock ? `锁定 · 交给 ${seatName(1 - app.seat)}` : '锁定 · 执行')
 		: ({ thinking: '对手在排…', anim: '播放中…', handoff: '等待交接', over: '本局结束', replay: '回放中' })[app.phase] || '锁定 · 执行';
 	el.skip.disabled = app.phase !== 'anim';
-	el.reset.textContent = app.custom ? '回地图工作台' : app.replay ? '退出回放' : '换一张图';
+	el.reset.textContent = app.custom ? '回地图工作台'
+		: app.replay ? '退出回放'
+			: app.mode === 'level' ? '返回关卡表' : '换一张图';
 	el['replay-controls'].hidden = !app.replay;
 	el['replay-next'].disabled = app.phase !== 'replay' || !!app.replay?.auto;
 	el['replay-toggle'].disabled = app.phase === 'over';
@@ -362,6 +363,10 @@ function putCmd(cmd) {
 		break;
 	}
 	render();
+	// 手机上点了第一条指令就把指令台带进来，省得玩家自己找锁定按钮
+	if (narrowScreen() && app.mode === 'level') {
+		el.lock.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	}
 }
 
 function clearSlot() {
