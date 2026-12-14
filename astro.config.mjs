@@ -65,6 +65,21 @@ const adapter = process.env.CF_WORKERS
 		})
 	: undefined;
 
+function opencodeGoProxy() {
+	return {
+		"/api/opencode-go/systemone": {
+			target: "https://opencode.ai",
+			changeOrigin: true,
+			rewrite: () => "/inference/go/systemone/v1/systemone",
+		},
+		"/api/opencode-go/models": {
+			target: "https://opencode.ai",
+			changeOrigin: true,
+			rewrite: () => "/zen/go/v1/models",
+		},
+	};
+}
+
 // https://astro.build/config
 export default defineConfig({
 	site: siteConfig.site_url,
@@ -354,9 +369,13 @@ export default defineConfig({
 	vite: {
 		plugins: [tailwindcss()],
 		server: {
+			proxy: opencodeGoProxy(),
 			watch: {
 				ignored: ["**/package/**", "**/Firefly-docs/**"],
 			},
+		},
+		preview: {
+			proxy: opencodeGoProxy(),
 		},
 		resolve: {
 			alias: {

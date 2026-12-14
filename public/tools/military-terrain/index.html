@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>军事地形学题库 — Michael</title>
+  <meta name="description" content="军事地形学期末复习工具：章节专项、随机组卷、全库检索、错题本、收藏与学习统计，565 道题合并去重后在本地统一管理。">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
+  <script>
+    (function () {
+      var DARK = 'dark', LIGHT = 'light', SYS = 'system';
+      var t = null, hue = null;
+      try {
+        t = localStorage.getItem('theme');
+        hue = localStorage.getItem('hue');
+      } catch (e) {}
+      if (t !== DARK && t !== LIGHT) t = SYS;
+      var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = t === DARK || (t === SYS && sysDark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? DARK : LIGHT;
+      document.documentElement.classList.add('js');
+      if (hue) document.documentElement.style.setProperty('--hue', hue);
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+    })();
+  </script>
+  <link rel="stylesheet" href="../../assets/css/tool-shell.css">
+  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="../../assets/css/site-gate.css">
+  <script>document.documentElement.dataset.gateCheck = "1";</script>
+</head>
+<body>
+
+  <a class="tool-back" href="/tools/">
+    <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
+    <span>全部工具</span>
+  </a>
+  <button class="tool-theme" id="tool-theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+    <svg class="tool-theme__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="tool-theme__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <svg class="mt-sprite" aria-hidden="true">
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21V4.8Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.2 4.2L19 6.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h2.2c4.8 0 6.8 10 11.6 10H20M4 17h2.2c1.5 0 2.8-1 3.8-2.3M14 9.3C15 8.2 16.2 7 17.8 7H20M17 4l3 3-3 3M17 14l3 3-3 3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8.2A7.5 7.5 0 0 1 19.2 12M17.9 15.8A7.5 7.5 0 0 1 4.8 12"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6.5 7l.7 13h9.6l.7-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 9 5 5 5-5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2 4 2 4H6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.8 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.8a2 2 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m8.5 19-5-5a2 2 0 0 1 0-2.8l7.7-7.7a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8L12 19H8.5Z"/><path d="m7 10 8 8M9 19h11"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3.5 6 5.5-2.5L15 6l5.5-2.5V18L15 20.5 9 18l-5.5 2.5V6Z"/><path d="M9 3.5V18M15 6v14.5"/></symbol>
+  </svg>
+
+  <main id="main">
+    <div class="container tool mt-shell">
+      <header class="mt-head">
+        <div class="mt-head__row">
+          <p class="mono-label">Tool <span>/</span> 16</p>
+          <span class="mt-local-state"><i aria-hidden="true"></i>学习记录仅保存在本机</span>
+        </div>
+        <h1>军事地形学</h1>
+        <p class="mt-lead">把期末冲刺、章节题库和错题复习合成一个体系。两套资料整理为 565 道题，作答、筛选、收藏与复习记录彼此联动。</p>
+        <div class="mt-live-strip" id="live-strip" aria-label="学习概况"></div>
+      </header>
+
+      <nav class="mt-tabs" id="main-tabs" role="tablist" aria-label="工具视图">
+        <button class="mt-tab is-active" type="button" role="tab" aria-selected="true" data-view="start" id="tab-start">
+          <span>开始练习</span>
+        </button>
+        <button class="mt-tab" type="button" role="tab" aria-selected="false" data-view="library" id="tab-library">
+          <span>题库浏览</span>
+        </button>
+        <button class="mt-tab" type="button" role="tab" aria-selected="false" data-view="progress" id="tab-progress">
+          <span>错题与统计</span>
+          <b class="mt-tab-count" id="tab-wrong-count" hidden>0</b>
+        </button>
+      </nav>
+
+      <section class="mt-view" id="view-start" role="tabpanel" aria-labelledby="tab-start">
+        <div id="planner-wrap"></div>
+        <div id="quiz-wrap" hidden></div>
+      </section>
+
+      <section class="mt-view" id="view-library" role="tabpanel" aria-labelledby="tab-library" hidden>
+        <div class="mt-lib-toolbar">
+          <label class="mt-search">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            <input id="lib-search" type="search" placeholder="搜索题干、选项、解析或题号…" autocomplete="off" aria-label="搜索题干、选项、解析或题号">
+            <kbd>/</kbd>
+          </label>
+          <div class="mt-filter-row">
+            <label>章节
+              <select id="lib-chapter"></select>
+            </label>
+            <label>题型
+              <select id="lib-type">
+                <option value="all">全部题型</option>
+                <option value="single">单选题</option>
+                <option value="multiple">多选题</option>
+                <option value="judge">判断题</option>
+              </select>
+            </label>
+            <label>来源
+              <select id="lib-source"></select>
+            </label>
+            <label>排序
+              <select id="lib-sort">
+                <option value="chapter">按章节顺序</option>
+                <option value="recent">最近练过优先</option>
+                <option value="wrong">错题次数优先</option>
+              </select>
+            </label>
+            <button class="mt-filter-toggle" type="button" id="lib-only-favorite">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-star"></use></svg>只看收藏
+            </button>
+            <button class="mt-filter-toggle" type="button" id="lib-only-wrong">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-rotate"></use></svg>只看错题
+            </button>
+            <button class="mt-text-btn" type="button" id="lib-reset">重置筛选</button>
+          </div>
+        </div>
+
+        <div class="mt-lib-status">
+          <p id="lib-summary">正在整理题库…</p>
+          <span id="lib-active-filter"></span>
+        </div>
+        <div class="mt-lib-list" id="lib-list"></div>
+        <div class="mt-more-wrap" id="lib-more-wrap" hidden>
+          <button class="btn btn--ghost" id="lib-more" type="button">继续加载</button>
+        </div>
+      </section>
+
+      <section class="mt-view" id="view-progress" role="tabpanel" aria-labelledby="tab-progress" hidden>
+        <div id="progress-body"></div>
+        <section class="mt-data-tools" aria-labelledby="data-tools-title">
+          <div>
+            <p class="mono-label">Backup</p>
+            <h2 id="data-tools-title">学习记录</h2>
+            <p>进度、错题本、收藏和最近练习都保存在当前浏览器，可导出 JSON 备份到其他设备继续。</p>
+          </div>
+          <div class="mt-data-actions">
+            <button class="btn btn--ghost btn--sm" id="export-data" type="button">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-download"></use></svg>导出备份
+            </button>
+            <button class="btn btn--ghost btn--sm" id="import-data" type="button">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-upload"></use></svg>导入备份
+            </button>
+            <button class="btn btn--ghost btn--sm mt-danger-btn" id="reset-data" type="button">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-eraser"></use></svg>清空记录
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <footer class="mt-foot">
+        <p>题目由两份参考题库整理、合并与去重。原题未附解析时，页面会直接列出正确选项与对应章节；题库中的个别口径差异以教材与任课教师要求为准。</p>
+      </footer>
+    </div>
+  </main>
+
+  <div class="mt-pause-veil" id="pause-veil" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="mt-pause-card">
+      <div class="mt-pause-icon" aria-hidden="true">
+        <svg class="mt-icon"><use href="#i-pause"></use></svg>
+      </div>
+      <p class="mono-label">Paused</p>
+      <h2 id="pause-title">练习已暂停</h2>
+      <p>题目与选项已遮住，计时同步停止。</p>
+      <strong id="pause-time">00:00</strong>
+      <button class="btn btn--primary" id="resume-session" type="button">继续作答</button>
+      <span>按 Esc 也可恢复</span>
+    </div>
+  </div>
+
+  <dialog class="mt-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" class="mt-dialog-card">
+      <p class="mono-label">Confirm</p>
+      <h2 id="confirm-title">确认操作</h2>
+      <p id="confirm-message"></p>
+      <div class="mt-dialog-actions">
+        <button class="btn btn--ghost btn--sm" value="cancel" type="submit">取消</button>
+        <button class="btn btn--primary btn--sm" id="confirm-ok" value="ok" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input id="import-file" type="file" accept=".json,application/json" hidden>
+  <div class="mt-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+  <script type="module" src="../../assets/js/site-gate.js"></script>
+  <script>
+    (function () {
+      var btn = document.getElementById('tool-theme');
+      if (!btn) return;
+      function apply(dark) {
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+      btn.addEventListener('click', function () {
+        apply(!document.documentElement.classList.contains('dark'));
+      });
+    })();
+  </script>
+</body>
+</html>
