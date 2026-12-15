@@ -4,15 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>魔方还原助手 — Michael</title>
-  <meta name="description" content="在展开图上输入当前魔方状态，自动校验合法性并给出还原步骤，支持高品质三维动画逐步演示。">
+  <meta name="description" content="预填六面中心色，用箭头分两次翻转两组三面并直接点击魔方贴纸填色；求解后固定在正面视角，按步骤逐步还原。">
   <meta name="theme-color" content="#0a0a0b">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
   <script>
-    /* 首帧前定下主题，避免闪烁。
-       与主站共用 localStorage 的 theme / hue 两个键：
-       theme ∈ {light, dark, system}；hue 是 0-360 的主题色相。
-       同时写 data-theme（部分工具的自有 CSS 仍在用）和 .dark（tool-shell 用）。 */
+    /* 首帧前定下主题，避免闪烁；与主站共用 theme / hue。 */
     (function () {
       var DARK = 'dark', LIGHT = 'light', SYS = 'system';
       var t = null, hue = null;
@@ -32,19 +29,11 @@
     })();
   </script>
   <link rel="stylesheet" href="../../assets/css/tool-shell.css">
-  <link rel="stylesheet" href="style.css?v=8">
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-    }
-  }
-  </script>
+  <link rel="stylesheet" href="style.css?v=11">
   <link rel="stylesheet" href="../../assets/css/site-gate.css">
   <script>document.documentElement.dataset.gateCheck = "1";</script>
 </head>
 <body>
-
   <a class="tool-back" href="/tools/">
     <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
     <span>全部工具</span>
@@ -60,162 +49,216 @@
   </button>
 
   <main id="main">
-    <div class="container tool">
-      <div class="tool__head">
+    <div class="container tool cs-tool">
+      <header class="tool__head cs-head">
         <p class="mono-label">Tool <span>/</span> 05</p>
         <h1>魔方还原助手</h1>
-        <p>在展开图上点选并涂色录入魔方当前状态，实时显示各颜色用量，自动校验合法性并秒级计算还原公式，支持 3D 拟真模型分步与连续动画演示。</p>
-      </div>
+        <p>六个中心块已预填标准色，可按手中魔方修改。用左右箭头分两次翻转两组三面，直接点击贴纸填色；开始还原后固定在正面视角，按步骤逐一转动。</p>
+      </header>
 
-      <!-- 顶栏操作区 -->
-      <div class="cs-toolbar">
-        <div class="cs-toolbar-left">
-          <button type="button" class="btn btn-primary" id="btn-solve">
-            <svg class="cs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-            计算还原步骤
-          </button>
-          <button type="button" class="btn" id="btn-scramble">
-            <svg class="cs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-            随机打乱
-          </button>
-          <button type="button" class="btn" id="btn-reset">
-            <svg class="cs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            复原初始
-          </button>
-        </div>
-        <div class="cs-toolbar-right">
-          <div class="cs-face-legend" id="face-legend"></div>
-        </div>
-      </div>
+      <div class="cs-workspace" id="workspace">
+        <section class="cs-stage-pane" aria-label="魔方操作区">
+          <div class="cs-stage" id="stage">
+            <div class="cs-stage-head">
+              <div class="cs-view-badge">
+                <span id="view-kicker">第 1 / 2 组</span>
+                <strong id="view-title">上 · 前 · 右</strong>
+              </div>
+              <div class="cs-stage-count" id="stage-count">
+                <strong id="stage-filled">3</strong>
+                <span>/ 27 已填</span>
+              </div>
+            </div>
 
-      <div class="cs-main">
-        <!-- 左侧：3D 拟真视图 -->
-        <section class="cs-pane cs-3d-pane">
-          <div class="cs-3d-stage" id="stage">
-            <div class="cs-3d-hint">
-              <span class="cs-hint-dot"></span> 拖拽可旋转视角 · 滚轮缩放
+            <div class="cs-stage-shadow" aria-hidden="true"></div>
+            <div class="cs-cube-mount" id="cube-mount"></div>
+            <div class="cs-face-tags" id="face-tags" aria-hidden="true"></div>
+
+            <button class="cs-arrow cs-arrow--prev" id="btn-view-prev" type="button" aria-label="切换到另一组三面">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6"/>
+              </svg>
+            </button>
+            <button class="cs-arrow cs-arrow--next" id="btn-view-next" type="button" aria-label="切换到另一组三面">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 18l6-6-6-6"/>
+              </svg>
+            </button>
+
+            <div class="cs-hover-tip" id="hover-tip" hidden></div>
+
+            <div class="cs-stage-foot">
+              <span class="cs-mode-tag" id="stage-mode">
+                <i aria-hidden="true"></i>
+                <span>填色模式</span>
+              </span>
+              <span class="cs-stage-hint" id="stage-hint">点击贴纸填色</span>
             </div>
-            <!-- 3D 悬浮视角快捷工具条 -->
-            <div class="cs-view-controls" aria-label="视角切换">
-              <button type="button" class="cs-view-btn" id="btn-cam-iso" title="等轴测视角">等轴</button>
-              <button type="button" class="cs-view-btn" id="btn-cam-front" title="前视图 F">正视</button>
-              <button type="button" class="cs-view-btn" id="btn-cam-top" title="顶视图 U">俯视</button>
-              <button type="button" class="cs-view-btn" id="btn-cam-right" title="右视图 R">侧视</button>
-              <button type="button" class="cs-view-btn" id="btn-cam-reset" title="复位视角">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              </button>
-            </div>
-            <!-- 场景光影装饰底托 -->
-            <div class="cs-stage-shadow"></div>
           </div>
-          <div class="cs-status-bar">
-            <div class="cs-status-pill" id="status">
-              <span class="cs-status-dot"></span>
-              <span class="cs-status-text">在展开图涂色录入魔方当前状态</span>
-            </div>
+
+          <div class="cs-status" id="status" role="status" aria-live="polite">
+            <span class="cs-status-dot" aria-hidden="true"></span>
+            <span id="status-text">中心块已预填标准色，选择颜色后点击其余贴纸</span>
           </div>
         </section>
 
-        <!-- 右侧：录入与控制 -->
-        <section class="cs-pane cs-input-pane">
-          <!-- 调色板与用量统计 -->
-          <div class="cs-card-section">
-            <div class="cs-section-header">
-              <div class="cs-section-title">
-                <h2>当前画笔与颜色用量</h2>
-                <span class="cs-section-badge">各 9 块</span>
+        <section class="cs-panel" aria-label="操作面板">
+          <div class="cs-panel-view" id="input-panel">
+            <div class="cs-panel-head">
+              <div>
+                <p class="cs-overline">填色</p>
+                <h2>选择颜色，点击魔方</h2>
               </div>
-              <span class="cs-tip-inline">点击选中画笔，也可右键展开图快速循环换色</span>
+              <button class="cs-eraser" id="btn-eraser" type="button" aria-pressed="false" title="清除贴纸颜色">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 20h10"/>
+                  <path d="M9.5 14.5l5-5 4 4-6 6H8l-3-3 2.5-2.5 2 2"/>
+                  <path d="M14.5 9.5l3-3a1.4 1.4 0 0 1 2 0l2 2a1.4 1.4 0 0 1 0 2l-3 3"/>
+                </svg>
+                <span>橡皮</span>
+              </button>
             </div>
-            <div class="cs-palette-grid" id="palette"></div>
+
+            <div class="cs-palette" id="palette" role="group" aria-label="选择贴纸颜色"></div>
+
+            <div class="cs-rule"></div>
+
+            <div class="cs-section-head">
+              <h3>两组三面</h3>
+              <span class="cs-total-count" id="input-total">6 / 54</span>
+            </div>
+
+            <div class="cs-group-list" id="view-groups">
+              <button class="cs-group-row is-active" type="button" data-view="0" aria-pressed="true">
+                <span class="cs-group-index">01</span>
+                <span class="cs-group-copy">
+                  <strong>上 · 前 · 右</strong>
+                  <small>U / F / R</small>
+                </span>
+                <span class="cs-group-count" id="group-count-0">3 / 27</span>
+              </button>
+              <button class="cs-group-row" type="button" data-view="1" aria-pressed="false">
+                <span class="cs-group-index">02</span>
+                <span class="cs-group-copy">
+                  <strong>左 · 后 · 下</strong>
+                  <small>L / B / D</small>
+                </span>
+                <span class="cs-group-count" id="group-count-1">3 / 27</span>
+              </button>
+            </div>
+
+            <div class="cs-validation" id="validation" role="status" aria-live="polite">
+              <span class="cs-validation-icon" aria-hidden="true"></span>
+              <span id="validation-text">还差 48 块，中心色已预填，也可按实际魔方修改</span>
+            </div>
+
+            <div class="cs-input-actions">
+              <button class="btn btn--primary cs-primary-btn" id="btn-solve" type="button" disabled>
+                <span class="cs-spinner" aria-hidden="true"></span>
+                <span id="btn-solve-label">开始还原</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6"/>
+                </svg>
+              </button>
+              <div class="cs-secondary-actions">
+                <button class="btn btn--ghost" id="btn-example" type="button">随机示例</button>
+                <button class="btn btn--ghost" id="btn-clear" type="button" disabled>清空重填</button>
+              </div>
+            </div>
           </div>
 
-          <!-- 展开图涂色区 -->
-          <div class="cs-card-section">
-            <div class="cs-section-header">
-              <div class="cs-section-title">
-                <h2>二维展开图录入</h2>
+          <div class="cs-panel-view" id="solve-panel" hidden>
+            <div class="cs-panel-head">
+              <div>
+                <p class="cs-overline">还原向导</p>
+                <h2>按步骤转动</h2>
               </div>
-              <div class="cs-quick-actions">
-                <button type="button" class="cs-text-btn" id="btn-fill-face" title="将当前选中画笔颜色填满指定面">
-                  一键填面
+              <span class="cs-solution-meta" id="solution-meta"></span>
+            </div>
+
+            <div class="cs-progress-summary">
+              <div class="cs-progress-copy">
+                <span id="step-counter">已完成 0 / 0 步</span>
+                <strong id="step-percent">0%</strong>
+              </div>
+              <div class="cs-progress-track" id="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                <div class="cs-progress-fill" id="progress-fill"></div>
+              </div>
+            </div>
+
+            <div class="cs-step-card" id="step-card">
+              <div class="cs-step-card-top">
+                <span id="step-status">下一步</span>
+                <span id="step-fraction">第 1 / 1 步</span>
+              </div>
+              <div class="cs-step-card-main">
+                <div class="cs-move-badge" id="current-move">—</div>
+                <div class="cs-step-copy">
+                  <strong id="current-desc">等待开始</strong>
+                  <span id="current-hint">点击「执行下一步」开始还原</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cs-solve-actions">
+              <button class="btn btn--primary cs-next-btn" id="btn-next" type="button">
+                <span id="btn-next-label">执行下一步</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6"/>
+                </svg>
+              </button>
+              <div class="cs-solve-actions-row">
+                <button class="btn" id="btn-prev" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M15 18l-6-6 6-6"/>
+                  </svg>
+                  <span>上一步</span>
+                </button>
+                <button class="btn" id="btn-auto" type="button">
+                  <svg class="cs-auto-play" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5l11 7-11 7V5z"/>
+                  </svg>
+                  <svg class="cs-auto-pause" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5v14M16 5v14"/>
+                  </svg>
+                  <span id="btn-auto-label">自动播放</span>
+                </button>
+                <button class="btn" id="btn-restart" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                    <path d="M3 3v5h5"/>
+                  </svg>
+                  <span>重来</span>
                 </button>
               </div>
             </div>
-            <div class="cs-net-wrapper">
-              <div class="cs-net" id="net"></div>
+
+            <div class="cs-section-head cs-step-list-head">
+              <h3>步骤列表</h3>
+              <span>点击可跳到该步</span>
             </div>
-            <p class="cs-net-hint">中心贴纸（带边框）为各面基准色，六面中心颜色不可重复。</p>
+            <div class="cs-step-list" id="move-list"></div>
+
+            <div class="cs-solve-foot">
+              <span class="cs-lock-note">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="5" y="10" width="14" height="10" rx="2"/>
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+                </svg>
+                正面视角已锁定
+              </span>
+              <button class="cs-link-btn" id="btn-edit" type="button">返回修改</button>
+            </div>
           </div>
         </section>
       </div>
-
-      <!-- 求解步骤演播室 -->
-      <section class="cs-solution" id="solution" hidden>
-        <div class="cs-solution-card">
-          <div class="cs-solution-head">
-            <div class="cs-solution-heading">
-              <span class="cs-solution-tag">还原方案</span>
-              <h2>还原演示演播室</h2>
-              <span class="cs-solution-meta" id="solution-meta"></span>
-            </div>
-            <div class="cs-player-controls">
-              <button type="button" class="btn btn-sm" id="btn-jump-start" title="回到起点">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-prev" title="上一步 (逆推)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
-                上一步
-              </button>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-play">
-                <svg class="ico-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                <svg class="ico-pause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                <span>自动演示</span>
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-next" title="下一步">
-                下一步
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-jump-end" title="跳到完成">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
-              </button>
-              <div class="cs-speed-ctrl">
-                <span>速度</span>
-                <input type="range" id="speed" min="100" max="800" value="340" step="20" title="调整旋转动画速度">
-              </div>
-            </div>
-          </div>
-
-          <!-- 步数进度条 -->
-          <div class="cs-timeline-bar">
-            <div class="cs-timeline-track" id="timeline-track">
-              <div class="cs-timeline-fill" id="timeline-fill" style="width: 0%"></div>
-            </div>
-            <div class="cs-timeline-numbers">
-              <span id="step-counter">0 / 0 步</span>
-              <span id="step-percent">0%</span>
-            </div>
-          </div>
-
-          <!-- 步骤动作看板与全部步骤列表 -->
-          <div class="cs-solution-body">
-            <div class="cs-step-hero">
-              <div class="cs-step-hero-label">当前步骤</div>
-              <div class="cs-current-move" id="current-move">—</div>
-              <div class="cs-current-desc" id="current-desc">等待开始演示</div>
-            </div>
-            <div class="cs-move-scroll">
-              <div class="cs-move-list" id="move-list"></div>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   </main>
-  <script type="module" src="app.js?v=8"></script>
+
+  <script type="module" src="app.js?v=11"></script>
   <script type="module" src="../../assets/js/site-gate.js"></script>
   <script>
-    /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致 */
+    /* 主题切换：写回主站同一套 localStorage 键，回到主站后主题保持一致。 */
     (function () {
       var btn = document.getElementById('tool-theme');
       if (!btn) return;

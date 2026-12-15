@@ -1,766 +1,1453 @@
-/* ============================================================
-   app.js — 魔方还原助手界面 (Redesigned)
-   · Three.js 三维高质感魔方（带倒角拟真、多光源与快捷视角预设）
-   · 二维展开图录入：智能画笔用量统计、一键填面、高亮中心
-   · 求解演播室：时间轴进度滑块、分步动作大看板、自动连续演示
-   ============================================================ */
-import * as THREE from 'three';
+// 复用站内 Three.js r160 本地副本，避免 CDN 依赖。
+import * as THREE from '../chess/c4/vendor/three.module.js';
 import {
-  solvedFacelets, applyMove, solve, randomScramble,
-  describeMove, FACES,
+  FACES,
+  applyMove,
+  applyMoves,
+  describeMove,
+  invertMove,
+  isSolved,
+  randomScramble,
+  solve,
+  solvedFacelets,
 } from './solver.js';
+import {
+  COLOR_INFO,
+  COLOR_ORDER,
+  FACE_BASE,
+  FACE_LABELS,
+  INPUT_GROUPS,
+  canonicalToColorFacelets,
+  getGroupFilled,
+  initialFacelets,
+  inspectInput,
+  isUniformCube,
+  toSolverFacelets,
+} from './cube-input.js';
 
-/* ================= 配色（唯一来源） ================= */
-const FACE_COLORS = {
-  U: '#f5f5f7', // 纯白偏微暖银白
-  D: '#ffd000', // 经典暖亮黄
-  R: '#d91e36', // 经典正红
-  L: '#ff6200', // 亮橙
-  F: '#00a854', // 鲜活翡翠绿
-  B: '#0052cc', // 经典宝石蓝
+/* ================= 常量 ================= */
+const FACE_NORMAL = {
+  U: new THREE.Vector3(0, 1, 0),
+  R: new THREE.Vector3(1, 0, 0),
+  F: new THREE.Vector3(0, 0, 1),
+  D: new THREE.Vector3(0, -1, 0),
+  L: new THREE.Vector3(-1, 0, 0),
+  B: new THREE.Vector3(0, 0, -1),
 };
-const FACE_LABELS = { U: '上', D: '下', R: '右', L: '左', F: '前', B: '后' };
-const COLOR_NAMES = { U: '白', D: '黄', R: '红', L: '橙', F: '绿', B: '蓝' };
-const FACE_BASE = { U: 0, R: 9, F: 18, D: 27, L: 36, B: 45 };
 
-// 每步在三维中的旋转轴与基准角（顺时针对应 solver 的无前缀方向）
-const MOVE_ANIM = {
-  U: { axis: 'y', base: -Math.PI / 2 },
-  D: { axis: 'y', base:  Math.PI / 2 },
-  R: { axis: 'x', base: -Math.PI / 2 },
-  L: { axis: 'x', base:  Math.PI / 2 },
-  F: { axis: 'z', base: -Math.PI / 2 },
-  B: { axis: 'z', base:  Math.PI / 2 },
+const NORMAL_TO_FACE = new Map(
+  Object.entries(FACE_NORMAL).map(([face, normal]) => [
+    `${normal.x},${normal.y},${normal.z}`,
+    face,
+  ]),
+);
+
+const AXIS_VECTORS = [
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  new THREE.Vector3(0, 0, 1),
+];
+
+const MOVE_DEF = {
+  U: { axis: 1, layer: 1, base: -Math.PI / 2 },
+  D: { axis: 1, layer: -1, base: Math.PI / 2 },
+  R: { axis: 0, layer: 1, base: -Math.PI / 2 },
+  L: { axis: 0, layer: -1, base: Math.PI / 2 },
+  F: { axis: 2, layer: 1, base: -Math.PI / 2 },
+  B: { axis: 2, layer: -1, base: Math.PI / 2 },
 };
 
-const INNER_COLOR = '#121316';
+const CAMERA_INPUT = new THREE.Vector3(5.55, 4.82, 6.75);
+const CAMERA_SOLVE = new THREE.Vector3(1.85, 3.72, 8.48);
+const FLIP_AXIS = new THREE.Vector3(1, -1, 0).normalize();
+const VIEW_QUATERNIONS = [
+  new THREE.Quaternion(),
+  new THREE.Quaternion().setFromAxisAngle(FLIP_AXIS, Math.PI / 2),
+  new THREE.Quaternion().setFromAxisAngle(FLIP_AXIS, Math.PI),
+];
+const VIEW_FACES = [
+  ['U', 'F', 'R'],
+  ['U', 'R', 'B'],
+  ['L', 'B', 'D'],
+];
+
+const BLANK_LIGHT = '#c8d1ce';
+const BLANK_DARK = '#46514e';
+const BODY_COLOR = 0x11191b;
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DEBUG = new URLSearchParams(window.location.search).has('debug');
+
+/* ================= DOM ================= */
+const stageEl = document.getElementById('stage');
+const mountEl = document.getElementById('cube-mount');
+const workspaceEl = document.getElementById('workspace');
+const inputPanelEl = document.getElementById('input-panel');
+const solvePanelEl = document.getElementById('solve-panel');
+const paletteEl = document.getElementById('palette');
+const validationEl = document.getElementById('validation');
+const validationTextEl = document.getElementById('validation-text');
+const faceTagsEl = document.getElementById('face-tags');
+const hoverTipEl = document.getElementById('hover-tip');
+const statusEl = document.getElementById('status');
+const statusTextEl = document.getElementById('status-text');
+const viewKickerEl = document.getElementById('view-kicker');
+const viewTitleEl = document.getElementById('view-title');
+const stageCountEl = document.getElementById('stage-count');
+const stageFilledEl = document.getElementById('stage-filled');
+const stageCountSuffixEl = stageCountEl.querySelector('span');
+const stageModeTextEl = document.querySelector('#stage-mode span');
+const stageHintEl = document.getElementById('stage-hint');
+const inputTotalEl = document.getElementById('input-total');
+const groupCountEls = [
+  document.getElementById('group-count-0'),
+  document.getElementById('group-count-1'),
+];
+const groupRows = [...document.querySelectorAll('.cs-group-row')];
+const btnViewPrev = document.getElementById('btn-view-prev');
+const btnViewNext = document.getElementById('btn-view-next');
+const btnEraser = document.getElementById('btn-eraser');
+const btnSolve = document.getElementById('btn-solve');
+const btnSolveLabel = document.getElementById('btn-solve-label');
+const btnExample = document.getElementById('btn-example');
+const btnClear = document.getElementById('btn-clear');
+const solutionMetaEl = document.getElementById('solution-meta');
+const stepCounterEl = document.getElementById('step-counter');
+const stepPercentEl = document.getElementById('step-percent');
+const progressTrackEl = document.getElementById('progress-track');
+const progressFillEl = document.getElementById('progress-fill');
+const stepCardEl = document.getElementById('step-card');
+const stepStatusEl = document.getElementById('step-status');
+const stepFractionEl = document.getElementById('step-fraction');
+const currentMoveEl = document.getElementById('current-move');
+const currentDescEl = document.getElementById('current-desc');
+const currentHintEl = document.getElementById('current-hint');
+const moveListEl = document.getElementById('move-list');
+const btnNext = document.getElementById('btn-next');
+const btnNextLabel = document.getElementById('btn-next-label');
+const btnStepPrev = document.getElementById('btn-prev');
+const btnAuto = document.getElementById('btn-auto');
+const btnAutoLabel = document.getElementById('btn-auto-label');
+const btnRestart = document.getElementById('btn-restart');
+const btnEdit = document.getElementById('btn-edit');
 
 /* ================= 状态 ================= */
-let facelets = solvedFacelets();
-let selectedColor = 'U';
-let solution = null;       // { moves: [...], ms }
-let stepIndex = 0;         // 当前已执行到第几步
+let mode = 'input';
+let inputFacelets = initialFacelets();
+let selectedColor = 'W';
+let currentView = 0;
+let viewPhase = 0;
+let flipTargetGroup = 1;
+let inputError = '';
+let solverBusy = false;
+let solution = null;
+let solutionStart = null;
+let playFacelets = null;
+let stepIndex = 0;
 let animating = false;
+let movingView = false;
+let viewTweenId = 0;
 let playing = false;
 
-/* 轨道旋转角度状态 */
-let rotX = 0.52, rotY = -0.65;
+/* ================= Three.js 状态 ================= */
+let scene;
+let camera;
+let renderer;
+let cubeGroup;
+let pivot;
+let coreMesh;
+const cubies = [];
+const stickers = [];
+const stickerByIndex = new Array(54).fill(null);
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let hoverSticker = null;
+let pointerDown = null;
+let threeReady = false;
 
-/* ================= 辅助计算 ================= */
-
-/** 六个中心贴纸当前的颜色（字母）—— 中心不动，定义各面的颜色归属 */
-function centerOfFaces() {
-  const out = {};
-  for (const f of FACES) out[f] = facelets[FACE_BASE[f] + 4];
-  return out;
+/* ================= 通用辅助 ================= */
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
 }
 
-/** 统计各个颜色的当前贴纸用量 (每种颜色应恰好 9 块) */
-function getColorCounts() {
-  const counts = { U: 0, D: 0, R: 0, L: 0, F: 0, B: 0 };
-  for (let i = 0; i < 54; i++) {
-    const c = facelets[i];
-    if (counts[c] !== undefined) counts[c]++;
-  }
-  return counts;
+function delay(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-/** 每面同色即算复原（不要求颜色对号，支持任意持握方向 / 异配色魔方） */
-function isCubeSolved() {
-  return FACES.every((f) => {
-    const c = facelets[FACE_BASE[f] + 4];
-    for (let i = 0; i < 9; i++) if (facelets[FACE_BASE[f] + i] !== c) return false;
-    return true;
-  });
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-/** 把「涂色字母」按中心色翻译成「面字母」再交给求解器 */
-function faceletsForSolve() {
-  const centers = centerOfFaces();
-  const toFace = {};
-  for (const f of FACES) {
-    if (toFace[centers[f]]) throw new Error('六个中心颜色必须各不相同');
-    toFace[centers[f]] = f;
-  }
-  return facelets.map((l) => toFace[l]);
+function roundComponent(value) {
+  return Math.round(value) || 0;
 }
 
-/* ================= 三维场景 ================= */
-const stage = document.getElementById('stage');
-let scene, camera, renderer, cubeGroup, pivot;
-const cubelets = [];
-
-/** 给定 cubelet 坐标 (x,y,z) ∈ {-1,0,1} 与面，返回贴纸下标 */
 function faceletIndex(x, y, z, face) {
-  const b = FACE_BASE[face];
+  const base = FACE_BASE[face];
   switch (face) {
-    case 'U': return b + (z + 1) * 3 + (x + 1);
-    case 'D': return b + (1 - z) * 3 + (x + 1);
-    case 'R': return b + (1 - y) * 3 + (1 - z);
-    case 'L': return b + (1 - y) * 3 + (z + 1);
-    case 'F': return b + (1 - y) * 3 + (x + 1);
-    case 'B': return b + (1 - y) * 3 + (1 - x);
+    case 'U': return base + (z + 1) * 3 + (x + 1);
+    case 'D': return base + (1 - z) * 3 + (x + 1);
+    case 'R': return base + (1 - y) * 3 + (1 - z);
+    case 'L': return base + (1 - y) * 3 + (z + 1);
+    case 'F': return base + (1 - y) * 3 + (x + 1);
+    case 'B': return base + (1 - y) * 3 + (1 - x);
+    default: return 0;
   }
 }
 
-function faceColor(letter) {
-  return FACE_COLORS[letter] || INNER_COLOR;
+function faceFromNormal(normal) {
+  return NORMAL_TO_FACE.get(
+    `${roundComponent(normal.x)},${roundComponent(normal.y)},${roundComponent(normal.z)}`,
+  );
 }
 
-function makeMaterial(color, isSurface = false) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness: isSurface ? 0.32 : 0.85,
-    metalness: isSurface ? 0.08 : 0.1,
+function isDarkTheme() {
+  return document.documentElement.classList.contains('dark');
+}
+
+function setStatus(message, kind = '') {
+  statusTextEl.textContent = message;
+  statusEl.className = 'cs-status' + (kind ? ` is-${kind}` : '');
+}
+
+function clearHover() {
+  if (!hoverSticker) {
+    hoverTipEl.hidden = true;
+    renderer?.domElement.classList.remove('is-pickable');
+    return;
+  }
+  hoverSticker.scale.setScalar(1);
+  hoverSticker.material.emissive.set(0x000000);
+  hoverSticker.material.emissiveIntensity = 1;
+  hoverSticker = null;
+  hoverTipEl.hidden = true;
+  renderer?.domElement.classList.remove('is-pickable');
+}
+
+function cameraPositionFor(basePosition) {
+  const narrowScale = camera && camera.aspect < 0.95 ? 1.16 : 1;
+  return basePosition.clone().multiplyScalar(narrowScale);
+}
+
+/* ================= 调色板与界面渲染 ================= */
+function initPalette() {
+  paletteEl.innerHTML = COLOR_ORDER.map((color) => {
+    const info = COLOR_INFO[color];
+    return `
+      <button class="cs-swatch" type="button" data-color="${color}" aria-pressed="false">
+        <span class="cs-swatch-color" style="background:${info.hex}"></span>
+        <span class="cs-swatch-copy">
+          <span class="cs-swatch-name">${info.name}</span>
+          <span class="cs-swatch-count" data-count="${color}">0/9</span>
+        </span>
+      </button>
+    `;
+  }).join('');
+}
+
+function initFaceTags() {
+  faceTagsEl.innerHTML = FACES.map((face) => `
+    <span class="cs-face-tag is-hidden" data-face="${face}">
+      <i></i><span>${FACE_LABELS[face]} ${face}</span>
+    </span>
+  `).join('');
+}
+
+function validationMessage(info) {
+  if (solverBusy) return { text: '正在计算还原步骤，请稍候', kind: '' };
+  if (inputError) return { text: `无法还原：${inputError}`, kind: 'error' };
+  if (!info.complete) {
+    return {
+      text: `还差 ${54 - info.filled} 块，中心色已预填，也可按实际魔方修改`,
+      kind: '',
+    };
+  }
+  if (!info.centersDistinct) {
+    return { text: '六个中心块的颜色必须各不相同', kind: 'error' };
+  }
+  if (info.countMismatches.length > 0) {
+    const detail = info.countMismatches
+      .map((color) => `${COLOR_INFO[color].name}${info.counts[color]}/9`)
+      .join('、');
+    return { text: `每种颜色需要 9 块：${detail}`, kind: 'error' };
+  }
+  return { text: '六个面已填完，可以开始还原', kind: 'ok' };
+}
+
+function isDefaultInputState(facelets) {
+  const initial = initialFacelets();
+  return facelets.every((color, index) => color === initial[index]);
+}
+
+function updateTagDots() {
+  faceTagsEl.querySelectorAll('.cs-face-tag').forEach((tag) => {
+    const face = tag.dataset.face;
+    const color = inputFacelets[FACE_BASE[face] + 4];
+    const dot = tag.querySelector('i');
+    dot.style.background = color ? COLOR_INFO[color].hex : '';
+    tag.classList.toggle('is-primary', mode === 'solve' && face === 'F');
   });
 }
 
-function createCubelets() {
-  // 方块略小一点（0.95），留下均匀的微黑色间隙缝隙
-  const geo = new THREE.BoxGeometry(0.942, 0.942, 0.942);
-  const FACE_BY_MAT = ['R', 'L', 'U', 'D', 'F', 'B'];
+function renderInputUI() {
+  if (mode !== 'input') return;
 
-  for (let x = -1; x <= 1; x++) {
-    for (let y = -1; y <= 1; y++) {
-      for (let z = -1; z <= 1; z++) {
-        const mats = FACE_BY_MAT.map((face) => {
-          const onSurface = { R: x === 1, L: x === -1, U: y === 1, D: y === -1, F: z === 1, B: z === -1 }[face];
-          if (!onSurface) return makeMaterial(INNER_COLOR, false);
-          const idx = faceletIndex(x, y, z, face);
-          return makeMaterial(faceColor(facelets[idx]), true);
-        });
-        const mesh = new THREE.Mesh(geo, mats);
-        mesh.position.set(x, y, z);
-        cubeGroup.add(mesh);
-        cubelets.push({ mesh, x, y, z });
-      }
+  const info = inspectInput(inputFacelets);
+  const atMidFlip = viewPhase === 1;
+  const paletteLocked = solverBusy || movingView || atMidFlip;
+  const controlsLocked = solverBusy || movingView;
+
+  paletteEl.querySelectorAll('.cs-swatch').forEach((button) => {
+    const color = button.dataset.color;
+    const count = info.counts[color];
+    const isActive = selectedColor === color;
+    button.classList.toggle('is-active', isActive);
+    button.classList.toggle('is-exact', count === 9);
+    button.classList.toggle('is-over', count > 9);
+    button.setAttribute('aria-pressed', String(isActive));
+    button.disabled = paletteLocked;
+    const countEl = button.querySelector('[data-count]');
+    countEl.textContent = `${count}/9`;
+    button.title = `${COLOR_INFO[color].name}色：${count} / 9`;
+  });
+
+  btnEraser.classList.toggle('is-active', selectedColor === null);
+  btnEraser.setAttribute('aria-pressed', String(selectedColor === null));
+  btnEraser.disabled = paletteLocked;
+
+  groupRows.forEach((row, index) => {
+    const filled = getGroupFilled(inputFacelets, index);
+    const isCurrent = !atMidFlip && currentView === index;
+    const isPending = atMidFlip && flipTargetGroup === index;
+    row.classList.toggle('is-active', isCurrent);
+    row.classList.toggle('is-pending', isPending);
+    row.classList.toggle('is-complete', filled === 27);
+    row.setAttribute('aria-pressed', String(isCurrent));
+    row.disabled = controlsLocked;
+    groupCountEls[index].textContent = `${filled} / 27`;
+  });
+
+  const currentFilled = getGroupFilled(inputFacelets, currentView);
+  const otherIndex = currentView === 0 ? 1 : 0;
+  const otherFilled = getGroupFilled(inputFacelets, otherIndex);
+  const nudge =
+    !controlsLocked &&
+    (atMidFlip || (currentFilled === 27 && otherFilled < 27));
+
+  if (atMidFlip) {
+    viewKickerEl.textContent = '翻面中 · 1 / 2';
+    viewTitleEl.textContent = '再按一次箭头';
+    stageFilledEl.textContent = '1 / 2';
+    stageCountSuffixEl.textContent = '已转一次';
+    stageCountEl.classList.remove('is-complete');
+    stageModeTextEl.textContent = '翻面过渡';
+    stageHintEl.textContent = movingView
+      ? '正在翻转魔方'
+      : '再按一次箭头完成翻面';
+  } else {
+    viewKickerEl.textContent = `第 ${currentView + 1} / 2 组`;
+    viewTitleEl.textContent = INPUT_GROUPS[currentView].title;
+    stageFilledEl.textContent = String(currentFilled);
+    stageCountSuffixEl.textContent = '/ 27 已填';
+    stageCountEl.classList.toggle('is-complete', currentFilled === 27);
+    stageModeTextEl.textContent = '填色模式';
+    stageHintEl.textContent = solverBusy
+      ? '正在计算还原步骤'
+      : movingView
+        ? '正在翻转魔方'
+        : currentFilled === 27
+          ? otherFilled === 27
+            ? '六个面已填完'
+            : '点击箭头，分两次翻到另外三个面'
+          : '点击贴纸填色';
+  }
+
+  inputTotalEl.textContent = `${info.filled} / 54`;
+  btnViewPrev.hidden = false;
+  btnViewNext.hidden = false;
+  btnViewPrev.disabled = controlsLocked;
+  btnViewNext.disabled = controlsLocked;
+  btnViewPrev.classList.toggle('is-nudging', nudge);
+  btnViewNext.classList.toggle('is-nudging', nudge);
+
+  const targetGroup = atMidFlip ? flipTargetGroup : otherIndex;
+  const targetTitle = INPUT_GROUPS[targetGroup].title;
+  const arrowLabel = atMidFlip
+    ? `继续翻到第 ${targetGroup + 1} 组：${targetTitle}`
+    : `开始翻到第 ${targetGroup + 1} 组：${targetTitle}`;
+  btnViewPrev.setAttribute('aria-label', arrowLabel);
+  btnViewNext.setAttribute('aria-label', arrowLabel);
+  btnViewPrev.title = arrowLabel;
+  btnViewNext.title = arrowLabel;
+
+  const message =
+    atMidFlip && !solverBusy && !inputError
+      ? { text: '已转过 90°，再按一次箭头完成翻面', kind: '' }
+      : validationMessage(info);
+  validationTextEl.textContent = message.text;
+  validationEl.className = 'cs-validation' + (message.kind ? ` is-${message.kind}` : '');
+
+  btnSolve.disabled =
+    !info.ready ||
+    solverBusy ||
+    movingView ||
+    atMidFlip ||
+    Boolean(inputError);
+  btnSolve.classList.toggle('is-loading', solverBusy);
+  btnSolveLabel.textContent = solverBusy ? '正在计算' : '开始还原';
+  btnExample.disabled = paletteLocked;
+  btnClear.disabled = paletteLocked || isDefaultInputState(inputFacelets);
+
+  updateTagDots();
+  updateFaceTags();
+}
+
+function formatSolveTime(ms) {
+  if (ms < 1000) return `${ms} ms`;
+  return `${(ms / 1000).toFixed(1)} 秒`;
+}
+
+function renderMoveList() {
+  moveListEl.innerHTML = '';
+  if (!solution) return;
+  solution.moves.forEach((move, index) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'cs-step-chip';
+    chip.dataset.index = String(index);
+    chip.textContent = move;
+    chip.title = `跳到第 ${index + 1} 步：${describeMove(move)}（${move}）`;
+    chip.addEventListener('click', () => jumpToStep(index + 1));
+    moveListEl.appendChild(chip);
+  });
+}
+
+function scrollCurrentChipIntoView(chip) {
+  if (!chip) return;
+  const top = chip.offsetTop;
+  const bottom = top + chip.offsetHeight;
+  if (top < moveListEl.scrollTop + 4) {
+    moveListEl.scrollTop = Math.max(0, top - 6);
+  } else if (bottom > moveListEl.scrollTop + moveListEl.clientHeight - 4) {
+    moveListEl.scrollTop = bottom - moveListEl.clientHeight + 6;
+  }
+}
+
+function renderSolveUI() {
+  if (mode !== 'solve' || !solution) return;
+
+  const total = solution.moves.length;
+  const isComplete = stepIndex >= total;
+  const nextMove = isComplete ? null : solution.moves[stepIndex];
+  const pct = total === 0 ? 0 : Math.round((stepIndex / total) * 100);
+
+  viewKickerEl.textContent = movingView ? '正在切换' : '还原视角';
+  viewTitleEl.textContent = '上 · 前 · 右';
+  stageFilledEl.textContent = String(stepIndex);
+  stageCountSuffixEl.textContent = `/ ${total} 步`;
+  stageCountEl.classList.toggle('is-complete', isComplete);
+  stageModeTextEl.textContent = '还原模式';
+  stageHintEl.textContent = movingView
+    ? '正在锁定正面视角'
+    : isComplete
+      ? '六个面已全部同色'
+      : '每步只转动当前指定的一层';
+
+  btnViewPrev.hidden = true;
+  btnViewNext.hidden = true;
+  btnViewPrev.classList.remove('is-nudging');
+  btnViewNext.classList.remove('is-nudging');
+
+  solutionMetaEl.textContent = `${total} 步 · ${formatSolveTime(solution.ms)}`;
+  stepCounterEl.textContent = `已完成 ${stepIndex} / ${total} 步`;
+  stepPercentEl.textContent = `${pct}%`;
+  progressFillEl.style.width = `${pct}%`;
+  progressTrackEl.setAttribute('aria-valuemax', String(total));
+  progressTrackEl.setAttribute('aria-valuenow', String(stepIndex));
+
+  stepCardEl.classList.toggle('is-executing', animating);
+  stepCardEl.classList.toggle('is-complete', isComplete);
+
+  if (isComplete) {
+    stepStatusEl.textContent = '已完成';
+    stepFractionEl.textContent = `${total} / ${total} 步`;
+    currentMoveEl.textContent = '✓';
+    currentDescEl.textContent = '六个面已全部同色';
+    currentHintEl.textContent = '还原完成，可返回修改或点击「重来」再次演示';
+  } else {
+    stepStatusEl.textContent = animating ? '正在执行' : '下一步';
+    stepFractionEl.textContent = `第 ${stepIndex + 1} / ${total} 步`;
+    currentMoveEl.textContent = nextMove;
+    currentDescEl.textContent = describeMove(nextMove);
+    currentHintEl.textContent = animating
+      ? `正在转动：${nextMove}`
+      : stepIndex === 0
+        ? '点击「执行下一步」开始还原'
+        : '看清这一层后，点击「执行下一步」';
+  }
+
+  btnNext.disabled = movingView || animating || isComplete;
+  btnNextLabel.textContent = isComplete
+    ? '还原完成'
+    : animating
+      ? '正在转动'
+      : '执行下一步';
+
+  btnStepPrev.disabled = movingView || animating || stepIndex <= 0;
+  btnRestart.disabled = movingView || animating || stepIndex <= 0;
+  btnAuto.disabled = movingView || (animating && !playing) || total === 0;
+  btnAutoLabel.textContent = playing ? '暂停播放' : '自动播放';
+  solvePanelEl.classList.toggle('is-autoplay', playing);
+  btnEdit.disabled = movingView || animating;
+
+  const chips = [...moveListEl.children];
+  chips.forEach((chip, index) => {
+    chip.classList.toggle('is-done', index < stepIndex);
+    chip.classList.toggle('is-current', !isComplete && index === stepIndex);
+    chip.disabled = movingView || animating || playing;
+  });
+  scrollCurrentChipIntoView(chips[stepIndex]);
+
+  updateTagDots();
+  updateFaceTags();
+}
+
+/* ================= Three.js 场景 ================= */
+function makeRoundedRectShape(width, height, radius) {
+  const shape = new THREE.Shape();
+  const x = -width / 2;
+  const y = -height / 2;
+  shape.moveTo(x + radius, y);
+  shape.lineTo(x + width - radius, y);
+  shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+  shape.lineTo(x + width, y + height - radius);
+  shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  shape.lineTo(x + radius, y + height);
+  shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+  shape.lineTo(x, y + radius);
+  shape.quadraticCurveTo(x, y, x + radius, y);
+  return shape;
+}
+
+function blankColor() {
+  return isDarkTheme() ? BLANK_DARK : BLANK_LIGHT;
+}
+
+function setStickerColor(sticker, colorId) {
+  sticker.userData.colorId = colorId || null;
+  sticker.material.color.set(colorId ? COLOR_INFO[colorId].hex : blankColor());
+}
+
+function updateStickerColorsFromHome(sourceFacelets) {
+  for (const sticker of stickers) {
+    setStickerColor(sticker, sourceFacelets[sticker.userData.index]);
+  }
+}
+
+function refreshBlankStickers() {
+  for (const sticker of stickers) {
+    if (!sticker.userData.colorId) {
+      sticker.material.color.set(blankColor());
     }
   }
 }
 
-/** 根据当前 facelets 重绘所有 cubelet 颜色 */
-function updateCubeletColors() {
-  const FACE_BY_MAT = ['R', 'L', 'U', 'D', 'F', 'B'];
-  for (const c of cubelets) {
-    FACE_BY_MAT.forEach((face, i) => {
-      const onSurface = { R: c.x === 1, L: c.x === -1, U: c.y === 1, D: c.y === -1, F: c.z === 1, B: c.z === -1 }[face];
-      if (!onSurface) return;
-      const idx = faceletIndex(c.x, c.y, c.z, face);
-      c.mesh.material[i].color.set(faceColor(facelets[idx]));
-    });
+function createCubies() {
+  const bodyGeometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: BODY_COLOR,
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+  const stickerGeometry = new THREE.ShapeGeometry(
+    makeRoundedRectShape(0.75, 0.75, 0.1),
+    6,
+  );
+  const stickerNormal = new THREE.Vector3(0, 0, 1);
+
+  for (let x = -1; x <= 1; x++) {
+    for (let y = -1; y <= 1; y++) {
+      for (let z = -1; z <= 1; z++) {
+        if (x === 0 && y === 0 && z === 0) continue;
+
+        const root = new THREE.Group();
+        root.position.set(x, y, z);
+        const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+        root.add(body);
+
+        const surface = {
+          U: y === 1,
+          D: y === -1,
+          R: x === 1,
+          L: x === -1,
+          F: z === 1,
+          B: z === -1,
+        };
+
+        const cubie = {
+          root,
+          home: new THREE.Vector3(x, y, z),
+          stickers: [],
+        };
+
+        for (const face of FACES) {
+          if (!surface[face]) continue;
+          const index = faceletIndex(x, y, z, face);
+          const material = new THREE.MeshStandardMaterial({
+            color: blankColor(),
+            roughness: 0.46,
+            metalness: 0.02,
+            emissive: 0x000000,
+            emissiveIntensity: 1,
+          });
+          const sticker = new THREE.Mesh(stickerGeometry, material);
+          sticker.position.copy(FACE_NORMAL[face]).multiplyScalar(0.473);
+          sticker.quaternion.setFromUnitVectors(stickerNormal, FACE_NORMAL[face]);
+          sticker.userData = {
+            index,
+            face,
+            row: Math.floor((index % 9) / 3),
+            col: index % 3,
+            colorId: null,
+            normal: FACE_NORMAL[face].clone(),
+            cubie,
+          };
+          root.add(sticker);
+          cubie.stickers.push(sticker);
+          stickers.push(sticker);
+          stickerByIndex[index] = sticker;
+        }
+
+        cubeGroup.add(root);
+        cubies.push(cubie);
+      }
+    }
   }
 }
 
 function initThree() {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-  camera.position.set(4.5, 3.8, 5.4);
+  camera = new THREE.PerspectiveCamera(33, 1, 0.1, 50);
+  camera.position.copy(CAMERA_INPUT);
   camera.lookAt(0, 0, 0);
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  stage.appendChild(renderer.domElement);
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  mountEl.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute('role', 'img');
+  renderer.domElement.setAttribute(
+    'aria-label',
+    '三面魔方视图，可直接点击贴纸填色；左右箭头切换另外三个面',
+  );
 
-  // 精雕高质感多光源体系
-  const ambient = new THREE.AmbientLight(0xffffff, 0.72);
-  scene.add(ambient);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.15));
 
-  // 主高光灯
-  const key = new THREE.DirectionalLight(0xfff6ea, 1.15);
-  key.position.set(6, 9, 7);
-  scene.add(key);
+  const keyLight = new THREE.DirectionalLight(0xfff8ee, 1.75);
+  keyLight.position.set(5, 8, 7);
+  scene.add(keyLight);
 
-  // 侧边冷调补光
-  const fill = new THREE.DirectionalLight(0xdde9ff, 0.55);
-  fill.position.set(-7, 2, -5);
-  scene.add(fill);
+  const fillLight = new THREE.DirectionalLight(0xdce9ff, 0.72);
+  fillLight.position.set(-6, 2, 4);
+  scene.add(fillLight);
 
-  // 底部微光漫反射
-  const bottomRim = new THREE.DirectionalLight(0xffffff, 0.25);
-  bottomRim.position.set(0, -6, 2);
-  scene.add(bottomRim);
+  const bottomLight = new THREE.DirectionalLight(0xffffff, 0.34);
+  bottomLight.position.set(0, -6, 2);
+  scene.add(bottomLight);
 
   cubeGroup = new THREE.Group();
   scene.add(cubeGroup);
 
-  // 纯黑高质感内核，填补缝隙
-  const shell = new THREE.Mesh(
-    new THREE.BoxGeometry(2.88, 2.88, 2.88),
-    new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.9 })
+  // 只保留足够小的中心内核，转动外层时不会遮挡或穿模。
+  coreMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.84, 0.84),
+    new THREE.MeshStandardMaterial({
+      color: BODY_COLOR,
+      roughness: 0.62,
+      metalness: 0.04,
+    }),
   );
-  cubeGroup.add(shell);
+  cubeGroup.add(coreMesh);
 
-  // 动画枢轴
   pivot = new THREE.Group();
   cubeGroup.add(pivot);
 
-  createCubelets();
+  createCubies();
+  updateStickerColorsFromHome(inputFacelets);
+  threeReady = true;
 
-  resize();
-  window.addEventListener('resize', resize);
-  setupOrbit();
-  setupViewControls();
-  animate();
+  bindCanvasEvents();
+  new ResizeObserver(resizeThree).observe(stageEl);
+  resizeThree();
+  renderer.setAnimationLoop(renderFrame);
 }
 
-function resize() {
-  const w = stage.clientWidth;
-  const h = stage.clientHeight;
-  if (!w || !h) return;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
+function resizeThree() {
+  if (!renderer || !camera) return;
+  const width = stageEl.clientWidth;
+  const height = stageEl.clientHeight;
+  if (!width || !height) return;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
-}
-
-/* 简易轨道控制：拖拽旋转、滚轮缩放 */
-function setupOrbit() {
-  let isDown = false, lastX = 0, lastY = 0;
-  cubeGroup.rotation.set(rotX, rotY, 0);
-
-  const onDown = (e) => {
-    isDown = true;
-    lastX = e.clientX ?? e.touches?.[0]?.clientX;
-    lastY = e.clientY ?? e.touches?.[0]?.clientY;
-    stage.setPointerCapture?.(e.pointerId);
-  };
-  const onMove = (e) => {
-    if (!isDown) return;
-    const cx = e.clientX ?? e.touches?.[0]?.clientX;
-    const cy = e.clientY ?? e.touches?.[0]?.clientY;
-    rotY += (cx - lastX) * 0.009;
-    rotX += (cy - lastY) * 0.009;
-    rotX = Math.max(-1.4, Math.min(1.4, rotX));
-    cubeGroup.rotation.set(rotX, rotY, 0);
-    lastX = cx; lastY = cy;
-  };
-  const onUp = () => { isDown = false; };
-  stage.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  stage.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const s = 1 + e.deltaY * 0.0009;
-    camera.position.multiplyScalar(s);
-    const d = camera.position.length();
-    if (d < 4.2) camera.position.setLength(4.2);
-    if (d > 13) camera.position.setLength(13);
-  }, { passive: false });
-}
-
-/* 视角预设与平滑过渡 */
-function setPerspective(targetX, targetY, duration = 300) {
-  const startX = rotX, startY = rotY;
-  const start = performance.now();
-  function step(now) {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    rotX = startX + (targetX - startX) * eased;
-    rotY = startY + (targetY - startY) * eased;
-    cubeGroup.rotation.set(rotX, rotY, 0);
-    if (t < 1) requestAnimationFrame(step);
-  }
-  requestAnimationFrame(step);
-}
-
-function setupViewControls() {
-  document.getElementById('btn-cam-iso').addEventListener('click', () => setPerspective(0.52, -0.65));
-  document.getElementById('btn-cam-front').addEventListener('click', () => setPerspective(0, 0));
-  document.getElementById('btn-cam-top').addEventListener('click', () => setPerspective(1.57, 0));
-  document.getElementById('btn-cam-right').addEventListener('click', () => setPerspective(0, -1.57));
-  document.getElementById('btn-cam-reset').addEventListener('click', () => {
-    setPerspective(0.52, -0.65);
-    camera.position.set(4.5, 3.8, 5.4);
+  if (!movingView) {
+    camera.position.copy(
+      cameraPositionFor(mode === 'solve' ? CAMERA_SOLVE : CAMERA_INPUT),
+    );
     camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+  }
+}
+
+const tempFaceCenter = new THREE.Vector3();
+const tempFaceNormal = new THREE.Vector3();
+const tempCameraDirection = new THREE.Vector3();
+const tempProjected = new THREE.Vector3();
+
+function updateFaceTags() {
+  if (!threeReady || !camera) return;
+  const width = stageEl.clientWidth;
+  const height = stageEl.clientHeight;
+  const allowed = mode === 'solve'
+    ? new Set(['U', 'F', 'R'])
+    : new Set(VIEW_FACES[viewPhase]);
+
+  faceTagsEl.querySelectorAll('.cs-face-tag').forEach((tag) => {
+    const face = tag.dataset.face;
+    if (movingView || !allowed.has(face)) {
+      tag.classList.add('is-hidden');
+      return;
+    }
+
+    tempFaceNormal.copy(FACE_NORMAL[face]).applyQuaternion(cubeGroup.quaternion).normalize();
+    tempFaceCenter.copy(FACE_NORMAL[face]).multiplyScalar(2.08).applyQuaternion(cubeGroup.quaternion);
+    tempCameraDirection.copy(camera.position).sub(tempFaceCenter).normalize();
+    const visible = tempFaceNormal.dot(tempCameraDirection) > 0.08;
+    if (!visible) {
+      tag.classList.add('is-hidden');
+      return;
+    }
+
+    tempProjected.copy(tempFaceCenter).project(camera);
+    let x = (tempProjected.x * 0.5 + 0.5) * width;
+    let y = (-tempProjected.y * 0.5 + 0.5) * height;
+    const dx = x - width / 2;
+    const dy = y - height / 2;
+    const length = Math.hypot(dx, dy) || 1;
+    x += (dx / length) * 10;
+    y += (dy / length) * 8;
+    x = clamp(x, 58, width - 58);
+    y = clamp(y, 74, height - 62);
+
+    tag.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    tag.classList.remove('is-hidden');
   });
 }
 
-function animate() {
-  requestAnimationFrame(animate);
+function renderFrame() {
+  if (!renderer || !scene || !camera) return;
   renderer.render(scene, camera);
+  updateFaceTags();
 }
 
-/* ================= 旋转动画 ================= */
-function animateMove(move, duration = 340) {
+/* ================= 视图与点击 ================= */
+function animateView(quaternion, cameraPosition, duration) {
+  viewTweenId++;
+  const tweenId = viewTweenId;
+  movingView = true;
+  clearHover();
+  faceTagsEl.classList.add('is-moving');
+
+  const startQ = cubeGroup.quaternion.clone();
+  const endQ = quaternion.clone().normalize();
+  if (startQ.dot(endQ) < 0) endQ.set(-endQ.x, -endQ.y, -endQ.z, -endQ.w);
+  const startCam = camera.position.clone();
+  const endCam = cameraPosition.clone();
+
   return new Promise((resolve) => {
-    const face = move[0];
-    const suffix = move.slice(1);
-    const { axis, base } = MOVE_ANIM[face];
-    let angle = base;
-    if (suffix === "'") angle = -base;
-    else if (suffix === '2') angle = base * 2;
+    const finish = () => {
+      if (tweenId !== viewTweenId) return;
+      cubeGroup.quaternion.copy(endQ);
+      cubeGroup.updateMatrixWorld(true);
+      camera.position.copy(endCam);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld(true);
+      movingView = false;
+      faceTagsEl.classList.remove('is-moving');
+      updateFaceTags();
+      resolve();
+    };
 
-    const axisIdx = { x: 0, y: 1, z: 2 }[axis];
-    const layer = { U: 1, D: -1, R: 1, L: -1, F: 1, B: -1 }[face];
-    const inLayer = cubelets.filter((c) => c.mesh.position.getComponent(axisIdx) === layer);
-
-    for (const c of inLayer) pivot.attach(c.mesh);
+    if (duration <= 0 || REDUCED_MOTION) {
+      finish();
+      return;
+    }
 
     const start = performance.now();
-    const from = pivot.rotation[axis];
-    const to = from + angle;
-
-    function tick(now) {
+    const tick = (now) => {
+      if (tweenId !== viewTweenId) return;
       const t = Math.min(1, (now - start) / duration);
-      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      pivot.rotation[axis] = from + (to - from) * eased;
+      const eased = easeInOutCubic(t);
+      cubeGroup.quaternion.copy(startQ).slerp(endQ, eased);
+      cubeGroup.updateMatrixWorld(true);
+      camera.position.lerpVectors(startCam, endCam, eased);
+      camera.lookAt(0, 0, 0);
       if (t < 1) {
         requestAnimationFrame(tick);
       } else {
-        pivot.rotation[axis] = to;
-        for (const c of inLayer) {
-          cubeGroup.attach(c.mesh);
-          c.mesh.position.set(c.x, c.y, c.z);
-          c.mesh.rotation.set(0, 0, 0);
-        }
-        pivot.rotation.set(0, 0, 0);
-        facelets = applyMove(facelets, move);
-        updateCubeletColors();
-        renderNet();
-        renderPalette();
-        resolve();
+        finish();
       }
-    }
+    };
     requestAnimationFrame(tick);
   });
 }
 
-/* ================= 二维展开图 ================= */
-const netEl = document.getElementById('net');
-
-function renderNet() {
-  netEl.innerHTML = '';
-  // 经典十字展开布局：
-  // Row 0: [null, U, null, null]
-  // Row 1: [L,    F, R,    B]
-  // Row 2: [null, D, null, null]
-  const layout = [
-    [null, 'U', null, null],
-    ['L', 'F', 'R', 'B'],
-    [null, 'D', null, null],
-  ];
-
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      const face = layout[row][col];
-      if (!face) {
-        const empty = document.createElement('div');
-        netEl.appendChild(empty);
-        continue;
-      }
-
-      const box = document.createElement('div');
-      box.className = 'cs-face-box';
-
-      // 面标题与一键铺满按钮
-      const header = document.createElement('div');
-      header.className = 'cs-face-header';
-      header.innerHTML = `
-        <span class="cs-face-name">${FACE_LABELS[face]}面 (${face})</span>
-        <button type="button" class="cs-face-fill-btn" title="用当前选中的画笔颜色快速填满这面" data-fill="${face}">填满</button>
-      `;
-      box.appendChild(header);
-
-      const faceEl = document.createElement('div');
-      faceEl.className = 'cs-face cs-face--' + face;
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          const idx = FACE_BASE[face] + r * 3 + c;
-          const cell = document.createElement('div');
-          const isCenter = (r === 1 && c === 1);
-          cell.className = 'cs-sticker' + (isCenter ? ' is-center' : '');
-          cell.style.background = faceColor(facelets[idx]);
-          cell.dataset.face = face;
-          cell.dataset.r = r;
-          cell.dataset.c = c;
-          cell.title = `${FACE_LABELS[face]}面 第${r + 1}行第${c + 1}列${isCenter ? ' (中心色)' : ''}`;
-          faceEl.appendChild(cell);
-        }
-      }
-      box.appendChild(faceEl);
-      netEl.appendChild(box);
-    }
-  }
+function groupPhase(groupIndex) {
+  return groupIndex === 0 ? 0 : 2;
 }
 
-// 点击贴纸涂色
-netEl.addEventListener('click', (e) => {
-  // 检查是否点击了面的填满按钮
-  const fillBtn = e.target.closest('.cs-face-fill-btn');
-  if (fillBtn && !animating) {
-    fillFace(fillBtn.dataset.fill, selectedColor);
+function phaseGroup(phase) {
+  return phase === 2 ? 1 : 0;
+}
+
+async function stepInputFlip(preferredTarget) {
+  if (mode !== 'input' || movingView || solverBusy) return;
+
+  const fromPhase = viewPhase;
+  if (preferredTarget === 0 || preferredTarget === 1) {
+    const targetPhase = groupPhase(preferredTarget);
+    if (fromPhase !== 1 && targetPhase === groupPhase(currentView)) return;
+    flipTargetGroup = preferredTarget;
+  } else if (fromPhase !== 1) {
+    flipTargetGroup = 1 - currentView;
+  }
+
+  const targetPhase = groupPhase(flipTargetGroup);
+  if (fromPhase === targetPhase) return;
+  const nextPhase = fromPhase + Math.sign(targetPhase - fromPhase);
+
+  clearHover();
+  const transition = animateView(
+    VIEW_QUATERNIONS[nextPhase],
+    cameraPositionFor(CAMERA_INPUT),
+    REDUCED_MOTION ? 0 : 360,
+  );
+  renderInputUI();
+  await transition;
+
+  viewPhase = nextPhase;
+  if (nextPhase !== 1) {
+    currentView = phaseGroup(nextPhase);
+    flipTargetGroup = 1 - currentView;
+  }
+  renderInputUI();
+
+  if (viewPhase === 1) {
+    setStatus(
+      `已完成第 1 次翻转，再按一次箭头翻到「${INPUT_GROUPS[flipTargetGroup].title}」`,
+      'ok',
+    );
     return;
   }
 
-  const cell = e.target.closest('.cs-sticker');
-  if (!cell || animating) return;
-  const face = cell.dataset.face;
-  const idx = FACE_BASE[face] + (+cell.dataset.r) * 3 + (+cell.dataset.c);
-  facelets[idx] = selectedColor;
-  cell.style.background = faceColor(selectedColor);
-  updateCubeletColors();
-  renderPalette();
-  invalidateSolution();
-});
-
-// 右键点击贴纸循环切换颜色
-netEl.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  const cell = e.target.closest('.cs-sticker');
-  if (!cell || animating) return;
-  const face = cell.dataset.face;
-  const idx = FACE_BASE[face] + (+cell.dataset.r) * 3 + (+cell.dataset.c);
-  const order = FACES;
-  const cur = order.indexOf(facelets[idx]);
-  facelets[idx] = order[(cur + 1) % order.length];
-  cell.style.background = faceColor(facelets[idx]);
-  updateCubeletColors();
-  renderPalette();
-  invalidateSolution();
-});
-
-/** 一键填满某一面 */
-function fillFace(face, colorKey) {
-  if (animating) return;
-  const base = FACE_BASE[face];
-  for (let i = 0; i < 9; i++) {
-    facelets[base + i] = colorKey;
-  }
-  updateCubeletColors();
-  renderNet();
-  renderPalette();
-  invalidateSolution();
-  setStatus(`已将「${FACE_LABELS[face]}面」填为 ${COLOR_NAMES[colorKey]}色`, 'ok');
-}
-
-/* ================= 调色板与用量卡片 ================= */
-const paletteEl = document.getElementById('palette');
-
-function renderPalette() {
-  paletteEl.innerHTML = '';
-  const counts = getColorCounts();
-
-  for (const f of FACES) {
-    const card = document.createElement('div');
-    card.className = 'cs-swatch-card' + (f === selectedColor ? ' is-active' : '');
-    card.dataset.face = f;
-
-    const count = counts[f];
-    let countCls = 'is-exact';
-    let countTxt = `${count} / 9`;
-    if (count === 9) {
-      countTxt = `9 / 9 ✓`;
-      countCls = 'is-exact';
-    } else if (count > 9) {
-      countTxt = `${count} / 9 多${count - 9}`;
-      countCls = 'is-over';
-    } else {
-      countTxt = `${count} / 9 差${9 - count}`;
-      countCls = 'is-under';
-    }
-
-    card.innerHTML = `
-      <div class="cs-swatch-color" style="background:${FACE_COLORS[f]}"></div>
-      <div class="cs-swatch-info">
-        <span class="cs-swatch-name">${COLOR_NAMES[f]}色 (${FACE_LABELS[f]}面)</span>
-        <span class="cs-swatch-count ${countCls}">${countTxt}</span>
-      </div>
-    `;
-
-    paletteEl.appendChild(card);
-  }
-  renderLegend();
-}
-
-paletteEl.addEventListener('click', (e) => {
-  const card = e.target.closest('.cs-swatch-card');
-  if (!card) return;
-  selectedColor = card.dataset.face;
-  renderPalette();
-});
-
-/* 面颜色图例：随中心色实时显示当前各面的颜色归属 */
-function renderLegend() {
-  const el = document.getElementById('face-legend');
-  const centers = centerOfFaces();
-  el.innerHTML = FACES.map((f) =>
-    `<span><i style="background:${FACE_COLORS[centers[f]]}"></i>${FACE_LABELS[f]}面</span>`
-  ).join('');
-}
-
-/* ================= 状态提示 ================= */
-const statusEl = document.getElementById('status');
-function setStatus(msg, kind = '') {
-  statusEl.querySelector('.cs-status-text').textContent = msg;
-  statusEl.className = 'cs-status-pill' + (kind ? ' is-' + kind : '');
-}
-
-/* ================= 求解与播放器 ================= */
-const solutionEl = document.getElementById('solution');
-const moveListEl = document.getElementById('move-list');
-const currentMoveEl = document.getElementById('current-move');
-const currentDescEl = document.getElementById('current-desc');
-const solutionMetaEl = document.getElementById('solution-meta');
-const timelineFillEl = document.getElementById('timeline-fill');
-const timelineTrackEl = document.getElementById('timeline-track');
-const stepCounterEl = document.getElementById('step-counter');
-const stepPercentEl = document.getElementById('step-percent');
-
-const btnSolve = document.getElementById('btn-solve');
-const btnPrev = document.getElementById('btn-prev');
-const btnNext = document.getElementById('btn-next');
-const btnPlay = document.getElementById('btn-play');
-const btnJumpStart = document.getElementById('btn-jump-start');
-const btnJumpEnd = document.getElementById('btn-jump-end');
-const speedEl = document.getElementById('speed');
-
-function invalidateSolution() {
-  solution = null;
-  stepIndex = 0;
-  solutionEl.hidden = true;
-  stopPlay();
-  renderLegend();
-  setStatus('展开图状态已修改，请点击计算还原步骤');
-}
-
-/** 详细动作中文解释 */
-function formatMoveDesc(m) {
-  if (!m) return '等待开始演示';
-  const desc = describeMove(m);
-  return `${desc}（${m}）`;
-}
-
-function updateProgress() {
-  if (!solution) return;
-  const total = solution.moves.length;
-  const pct = total === 0 ? 0 : Math.round((stepIndex / total) * 100);
-  timelineFillEl.style.width = `${pct}%`;
-  stepCounterEl.textContent = `${stepIndex} / ${total} 步`;
-  stepPercentEl.textContent = `${pct}%`;
-
-  if (stepIndex === 0) {
-    currentMoveEl.textContent = '—';
-    currentDescEl.textContent = '起点：等待开始演示';
-  } else if (stepIndex <= total) {
-    const m = solution.moves[stepIndex - 1];
-    currentMoveEl.textContent = m;
-    currentDescEl.textContent = formatMoveDesc(m);
+  const filled = getGroupFilled(inputFacelets, currentView);
+  if (filled === 27 && inspectInput(inputFacelets).filled < 54) {
+    setStatus(`「${INPUT_GROUPS[currentView].title}」已填完，点击箭头分两次翻回另外三个面`, 'ok');
+  } else {
+    setStatus(`已到第 ${currentView + 1} 组：${INPUT_GROUPS[currentView].title}`, 'ok');
   }
 }
 
-async function doSolve() {
-  if (animating) return;
+function setInputView(viewIndex) {
+  return stepInputFlip(viewIndex);
+}
 
-  // 检查合法性：每种颜色是否各9块
-  const counts = getColorCounts();
-  const illegal = Object.entries(counts).filter(([_, c]) => c !== 9);
-  if (illegal.length > 0) {
-    const detail = illegal.map(([k, c]) => `${COLOR_NAMES[k]}色:${c}`).join('，');
-    setStatus(`各颜色必须各 9 块（当前：${detail}）`, 'err');
+function switchInputView() {
+  return stepInputFlip();
+}
+
+function pickStickerAt(clientX, clientY) {
+  if (!threeReady) return null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  cubeGroup.updateMatrixWorld(true);
+  const hits = raycaster.intersectObjects(stickers, false);
+  return hits.length > 0 ? hits[0].object : null;
+}
+
+function setHover(sticker, clientX, clientY) {
+  if (!sticker) {
+    clearHover();
     return;
   }
-
-  // 先做一次轻量合法性提示
-  if (isCubeSolved()) {
-    setStatus('当前魔方各面已完全复原，无需求解。', 'ok');
-    return;
+  if (hoverSticker !== sticker) {
+    clearHover();
+    hoverSticker = sticker;
+    sticker.scale.setScalar(1.06);
+    sticker.material.emissive.set(0xffffff);
+    sticker.material.emissiveIntensity = 0.16;
+    renderer.domElement.classList.add('is-pickable');
   }
 
-  btnSolve.disabled = true;
-  setStatus('正在搜索最优还原公式…');
-  await new Promise((r) => setTimeout(r, 40));
-
-  let res;
-  try {
-    res = solve(faceletsForSolve(), { timeoutMs: 60000 });
-  } catch (e) {
-    btnSolve.disabled = false;
-    setStatus('无法求解：' + e.message, 'err');
-    return;
-  }
-  btnSolve.disabled = false;
-  solution = res;
-  stepIndex = 0;
-  showSolution();
-  setStatus(`求解成功！共 ${res.moves.length} 步，耗时 ${res.ms} ms`, 'ok');
-  updateMoveChips();
-  updateProgress();
-
-  // 平滑滚动到播放控制台
-  solutionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const rect = stageEl.getBoundingClientRect();
+  const tipX = clamp(clientX - rect.left, 66, rect.width - 66);
+  const tipY = clamp(clientY - rect.top - 8, 54, rect.height - 24);
+  hoverTipEl.style.left = `${tipX}px`;
+  hoverTipEl.style.top = `${tipY}px`;
+  hoverTipEl.textContent = `${FACE_LABELS[sticker.userData.face]}面 · 第${sticker.userData.row + 1}行 第${sticker.userData.col + 1}列`;
+  hoverTipEl.hidden = false;
 }
 
-function showSolution() {
-  solutionEl.hidden = false;
-  solutionMetaEl.textContent = `· 共 ${solution.moves.length} 步 · 算法用时 ${solution.ms} ms`;
-  moveListEl.innerHTML = solution.moves.map((m, i) =>
-    `<span class="cs-move-chip" data-i="${i}">${m}</span>`
-  ).join('');
-}
+function bindCanvasEvents() {
+  const canvas = renderer.domElement;
 
-function updateMoveChips() {
-  [...moveListEl.children].forEach((chip, i) => {
-    chip.classList.toggle('is-current', i === stepIndex - 1);
-    chip.classList.toggle('is-done', i < stepIndex - 1);
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    pointerDown = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
   });
-  // 滚动到当前步骤
-  const curChip = moveListEl.children[stepIndex - 1];
-  if (curChip) {
-    curChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (
+      mode !== 'input' ||
+      movingView ||
+      solverBusy ||
+      viewPhase === 1 ||
+      pointerDown ||
+      event.pointerType === 'touch'
+    ) {
+      clearHover();
+      return;
+    }
+    setHover(pickStickerAt(event.clientX, event.clientY), event.clientX, event.clientY);
+  });
+
+  canvas.addEventListener('pointerup', (event) => {
+    if (!pointerDown || pointerDown.id !== event.pointerId) return;
+    const distance = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
+    pointerDown = null;
+    if (distance > 8 || mode !== 'input' || movingView || solverBusy || viewPhase === 1) return;
+    const sticker = pickStickerAt(event.clientX, event.clientY);
+    if (sticker) {
+      fillSticker(sticker.userData.index, selectedColor);
+    }
+  });
+
+  canvas.addEventListener('pointercancel', () => {
+    pointerDown = null;
+    clearHover();
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (!pointerDown) clearHover();
+  });
+}
+
+/* ================= 填色操作 ================= */
+function fillSticker(index, color) {
+  if (mode !== 'input' || movingView || solverBusy || viewPhase === 1) return;
+  inputFacelets[index] = color || null;
+  inputError = '';
+  setStickerColor(stickerByIndex[index], color);
+  clearHover();
+  renderInputUI();
+
+  const face = FACES[Math.floor(index / 9)];
+  const local = index % 9;
+  const row = Math.floor(local / 3) + 1;
+  const col = (local % 3) + 1;
+  if (color) {
+    setStatus(`已把「${FACE_LABELS[face]}面 · 第${row}行第${col}列」填为${COLOR_INFO[color].name}色`);
+  } else {
+    setStatus(`已清除「${FACE_LABELS[face]}面 · 第${row}行第${col}列」的颜色`);
   }
 }
 
-moveListEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.cs-move-chip');
-  if (!chip || animating || !solution) return;
-  const target = +chip.dataset.i;
-  jumpToStep(target + 1);
-});
+function clearCubeInput() {
+  if (mode !== 'input' || movingView || solverBusy || viewPhase === 1) return;
+  inputFacelets = initialFacelets();
+  inputError = '';
+  clearHover();
+  resetVisualToHome(inputFacelets);
+  renderInputUI();
+  setStatus('已清空非中心贴纸，六个中心块恢复为标准配色');
+}
 
-// 点击进度条跳转
-timelineTrackEl.addEventListener('click', (e) => {
-  if (!solution || animating) return;
-  const rect = timelineTrackEl.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  const target = Math.round(ratio * solution.moves.length);
-  jumpToStep(target);
-});
+function loadExample() {
+  if (mode !== 'input' || movingView || solverBusy || viewPhase === 1) return;
+  let scrambled;
+  do {
+    scrambled = applyMoves(solvedFacelets(), randomScramble(22));
+  } while (isSolved(scrambled));
+  inputFacelets = canonicalToColorFacelets(scrambled);
+  inputError = '';
+  clearHover();
+  resetVisualToHome(inputFacelets);
+  renderInputUI();
+  setStatus('已填入一个可还原的随机示例，可直接点击「开始还原」', 'ok');
+}
+
+/* ================= 真实转层 ================= */
+function moveAngle(move) {
+  const def = MOVE_DEF[move[0]];
+  const suffix = move.slice(1);
+  if (suffix === "'") return -def.base;
+  if (suffix === '2') return def.base * 2;
+  return def.base;
+}
+
+function resetVisualToHome(sourceFacelets) {
+  if (!threeReady) return;
+  pivot.quaternion.identity();
+  pivot.rotation.set(0, 0, 0);
+  for (const cubie of cubies) {
+    if (cubie.root.parent !== cubeGroup) {
+      cubeGroup.attach(cubie.root);
+    }
+    cubie.root.position.copy(cubie.home);
+    cubie.root.quaternion.identity();
+    cubie.root.updateMatrix();
+  }
+  cubeGroup.updateMatrixWorld(true);
+  updateStickerColorsFromHome(sourceFacelets);
+}
+
+function applyDiscreteMove(move) {
+  const def = MOVE_DEF[move[0]];
+  const axis = AXIS_VECTORS[def.axis];
+  const angle = moveAngle(move);
+  const rotation = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+  for (const cubie of cubies) {
+    if (Math.round(cubie.root.position.getComponent(def.axis)) !== def.layer) continue;
+    cubie.root.position.applyAxisAngle(axis, angle);
+    cubie.root.position.set(
+      roundComponent(cubie.root.position.x),
+      roundComponent(cubie.root.position.y),
+      roundComponent(cubie.root.position.z),
+    );
+    cubie.root.quaternion.premultiply(rotation).normalize();
+  }
+  cubeGroup.updateMatrixWorld(true);
+}
+
+function animateLayerMove(move, duration = 360) {
+  return new Promise((resolve) => {
+    const def = MOVE_DEF[move[0]];
+    const axis = AXIS_VECTORS[def.axis];
+    const angle = moveAngle(move);
+    const actualDuration = REDUCED_MOTION ? 20 : duration;
+    const members = cubies.filter(
+      (cubie) => Math.round(cubie.root.position.getComponent(def.axis)) === def.layer,
+    );
+
+    cubeGroup.updateMatrixWorld(true);
+    pivot.quaternion.identity();
+    pivot.updateMatrixWorld(true);
+    for (const cubie of members) {
+      pivot.attach(cubie.root);
+    }
+
+    const finish = () => {
+      pivot.quaternion.setFromAxisAngle(axis, angle);
+      pivot.updateMatrixWorld(true);
+      for (const cubie of members) {
+        cubeGroup.attach(cubie.root);
+        cubie.root.position.set(
+          roundComponent(cubie.root.position.x),
+          roundComponent(cubie.root.position.y),
+          roundComponent(cubie.root.position.z),
+        );
+        cubie.root.quaternion.normalize();
+      }
+      pivot.quaternion.identity();
+      pivot.rotation.set(0, 0, 0);
+      pivot.updateMatrixWorld(true);
+      cubeGroup.updateMatrixWorld(true);
+      playFacelets = applyMove(playFacelets, move);
+      assertVisualMatchesExpected();
+      resolve();
+    };
+
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / actualDuration);
+      pivot.quaternion.setFromAxisAngle(axis, angle * easeInOutCubic(t));
+      if (t < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        finish();
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+function readVisualFacelets() {
+  const out = new Array(54).fill(null);
+  const worldNormal = new THREE.Vector3();
+  for (const sticker of stickers) {
+    const root = sticker.parent;
+    worldNormal
+      .copy(sticker.userData.normal)
+      .applyQuaternion(root.quaternion)
+      .normalize();
+    const face = faceFromNormal(worldNormal);
+    if (!face) continue;
+    const x = roundComponent(root.position.x);
+    const y = roundComponent(root.position.y);
+    const z = roundComponent(root.position.z);
+    out[faceletIndex(x, y, z, face)] = sticker.userData.colorId;
+  }
+  return out;
+}
+
+function sameFacelets(a, b) {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function assertVisualMatchesExpected() {
+  if (!DEBUG || !playFacelets) return;
+  const visual = readVisualFacelets();
+  if (!sameFacelets(visual, playFacelets)) {
+    console.error('Cube visual state diverged from logical state', { visual, expected: playFacelets });
+  }
+}
+
+/* ================= 求解与还原向导 ================= */
+async function doSolve() {
+  if (mode !== 'input' || movingView || solverBusy || viewPhase === 1) return;
+  const info = inspectInput(inputFacelets);
+  if (!info.ready) {
+    const message = validationMessage(info);
+    setStatus(message.text, 'err');
+    return;
+  }
+
+  let canonical;
+  try {
+    canonical = toSolverFacelets(inputFacelets);
+  } catch (error) {
+    inputError = error.message || String(error);
+    renderInputUI();
+    setStatus(`无法还原：${inputError}`, 'err');
+    return;
+  }
+
+  if (isUniformCube(inputFacelets)) {
+    setStatus('六个面已经各自同色，无需再还原', 'ok');
+    return;
+  }
+
+  solverBusy = true;
+  inputError = '';
+  renderInputUI();
+  setStatus('正在计算还原步骤，请稍候');
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(resolve, 24)));
+  });
+
+  let result;
+  try {
+    result = solve(canonical, { timeoutMs: 60000 });
+  } catch (error) {
+    solverBusy = false;
+    inputError = error.message || String(error);
+    renderInputUI();
+    setStatus(`无法还原：${inputError}`, 'err');
+    return;
+  }
+
+  solverBusy = false;
+  if (!result.moves || result.moves.length === 0) {
+    setStatus('当前状态无需还原', 'ok');
+    renderInputUI();
+    return;
+  }
+
+  solution = { moves: result.moves.slice(), ms: result.ms };
+  solutionStart = inputFacelets.slice();
+  playFacelets = solutionStart.slice();
+  stepIndex = 0;
+  playing = false;
+  inputError = '';
+  renderMoveList();
+  await enterSolveMode();
+}
+
+async function enterSolveMode() {
+  mode = 'solve';
+  inputPanelEl.hidden = true;
+  solvePanelEl.hidden = false;
+  workspaceEl.classList.add('is-solving');
+  clearHover();
+  resetVisualToHome(playFacelets);
+
+  const transition = animateView(
+    VIEW_QUATERNIONS[0],
+    cameraPositionFor(CAMERA_SOLVE),
+    REDUCED_MOTION ? 0 : 500,
+  );
+  renderSolveUI();
+  await transition;
+  renderSolveUI();
+  setStatus(`已生成 ${solution.moves.length} 步方案，点击「执行下一步」开始还原`, 'ok');
+}
 
 async function nextStep() {
-  if (animating || !solution || stepIndex >= solution.moves.length) return;
+  if (
+    mode !== 'solve' ||
+    movingView ||
+    animating ||
+    !solution ||
+    stepIndex >= solution.moves.length
+  ) {
+    return false;
+  }
+
+  const index = stepIndex;
+  const move = solution.moves[index];
   animating = true;
-  const idx = stepIndex;
-  const m = solution.moves[idx];
-  stepIndex = idx + 1;
-  updateProgress();
-  updateMoveChips();
-  await animateMove(m, +speedEl.value);
+  renderSolveUI();
+  setStatus(`正在执行第 ${index + 1} 步：${describeMove(move)}（${move}）`);
+  await animateLayerMove(move, 380);
+  stepIndex++;
   animating = false;
 
   if (stepIndex >= solution.moves.length) {
-    currentMoveEl.textContent = '✓';
-    currentDescEl.textContent = '恭喜！魔方已完全还原！';
-    setStatus('魔方已成功完成全部步骤还原！', 'ok');
-    stopPlay();
-  }
-}
-
-async function prevStep() {
-  if (animating || !solution || stepIndex <= 0) return;
-  animating = true;
-  const idx = stepIndex - 1;
-  const m = solution.moves[idx];
-  const inv = invertMove(m);
-  stepIndex = idx;
-  updateProgress();
-  updateMoveChips();
-  await animateMove(inv, +speedEl.value);
-  animating = false;
-  updateProgress();
-}
-
-function invertMove(m) {
-  const s = m.slice(1);
-  if (s === '2') return m;
-  return s === "'" ? m[0] : m[0] + "'";
-}
-
-async function jumpToStep(target) {
-  if (animating || !solution) return;
-  animating = true;
-  stopPlay();
-  const from = stepIndex;
-  if (target === from) { animating = false; return; }
-  if (target > from) {
-    for (let i = from; i < target; i++) {
-      facelets = applyMove(facelets, solution.moves[i]);
-    }
+    playing = false;
+    setStatus('还原完成：六个面已全部同色', 'ok');
   } else {
-    for (let i = from - 1; i >= target; i--) {
-      facelets = applyMove(facelets, invertMove(solution.moves[i]));
-    }
+    setStatus(`第 ${stepIndex} 步已完成，下一步：${describeMove(solution.moves[stepIndex])}（${solution.moves[stepIndex]}）`);
   }
-  stepIndex = target;
-  updateCubeletColors();
-  renderNet();
-  renderPalette();
-  updateProgress();
-  updateMoveChips();
-  if (stepIndex >= solution.moves.length) {
-    currentMoveEl.textContent = '✓';
-    currentDescEl.textContent = '还原完成！';
-  }
-  animating = false;
+  renderSolveUI();
+  return true;
 }
 
-/* 自动演示控制 */
-async function startPlay() {
-  if (animating || !solution) return;
+async function previousStep() {
+  if (mode !== 'solve' || movingView || animating || !solution || stepIndex <= 0) return;
+  playing = false;
+  const index = stepIndex - 1;
+  const reversed = invertMove(solution.moves[index]);
+  animating = true;
+  renderSolveUI();
+  setStatus(`正在退回第 ${index + 1} 步`);
+  await animateLayerMove(reversed, 320);
+  stepIndex = index;
+  animating = false;
+  renderSolveUI();
+  setStatus(`已退回第 ${stepIndex} 步完成时的状态`);
+}
+
+function resetPlayback(announce = true) {
+  if (mode !== 'solve' || movingView || animating || !solution || !solutionStart) return;
+  playing = false;
+  resetVisualToHome(solutionStart);
+  playFacelets = solutionStart.slice();
+  stepIndex = 0;
+  renderSolveUI();
+  if (announce) setStatus('已回到起点，点击「执行下一步」重新开始', 'ok');
+}
+
+function jumpToStep(target) {
+  if (
+    mode !== 'solve' ||
+    movingView ||
+    animating ||
+    playing ||
+    !solution ||
+    !solutionStart
+  ) {
+    return;
+  }
+  const step = clamp(target, 0, solution.moves.length);
+  resetVisualToHome(solutionStart);
+  playFacelets = solutionStart.slice();
+  for (let index = 0; index < step; index++) {
+    const move = solution.moves[index];
+    applyDiscreteMove(move);
+    playFacelets = applyMove(playFacelets, move);
+  }
+  stepIndex = step;
+  assertVisualMatchesExpected();
+  renderSolveUI();
   if (stepIndex >= solution.moves.length) {
-    await jumpToStep(0);
+    setStatus('已跳到终点：六个面已全部同色', 'ok');
+  } else {
+    setStatus(`已跳到第 ${stepIndex} 步完成后的状态，下一步：${solution.moves[stepIndex]}`);
+  }
+}
+
+async function startAutoPlay() {
+  if (mode !== 'solve' || movingView || animating || !solution || playing) return;
+  if (stepIndex >= solution.moves.length) {
+    resetPlayback(false);
   }
   playing = true;
-  btnPlay.querySelector('.ico-play').style.display = 'none';
-  btnPlay.querySelector('.ico-pause').style.display = 'inline';
-  btnPlay.querySelector('span').textContent = '暂停演示';
+  renderSolveUI();
+  setStatus('自动播放中，可随时点击「暂停播放」', 'ok');
 
-  const gap = Math.max(60, +speedEl.value * 0.15);
-  while (playing && stepIndex < solution.moves.length) {
-    await nextStep();
-    if (!playing) break;
-    await new Promise((r) => setTimeout(r, gap));
+  while (playing && mode === 'solve' && stepIndex < solution.moves.length) {
+    const moved = await nextStep();
+    if (!moved || !playing || stepIndex >= solution.moves.length) break;
+    await delay(REDUCED_MOTION ? 0 : 110);
   }
-  stopPlay();
-}
-
-function stopPlay() {
   playing = false;
-  btnPlay.querySelector('.ico-play').style.display = 'inline';
-  btnPlay.querySelector('.ico-pause').style.display = 'none';
-  btnPlay.querySelector('span').textContent = '自动演示';
+  if (mode === 'solve') renderSolveUI();
 }
 
-/* ================= 按钮绑定 ================= */
-btnSolve.addEventListener('click', doSolve);
-btnNext.addEventListener('click', nextStep);
-btnPrev.addEventListener('click', prevStep);
-btnPlay.addEventListener('click', () => (playing ? stopPlay() : startPlay()));
-btnJumpStart.addEventListener('click', () => jumpToStep(0));
-btnJumpEnd.addEventListener('click', () => jumpToStep(solution ? solution.moves.length : 0));
-
-// 一键填面主按钮
-document.getElementById('btn-fill-face').addEventListener('click', () => {
-  // 默认填入当前选中的面或上层U
-  fillFace(selectedColor, selectedColor);
-});
-
-// 复原初始
-document.getElementById('btn-reset').addEventListener('click', () => {
-  if (animating) return;
-  facelets = solvedFacelets();
-  updateCubeletColors();
-  renderNet();
-  renderPalette();
-  invalidateSolution();
-  setStatus('已重置为标准复原状态', 'ok');
-});
-
-// 随机打乱
-document.getElementById('btn-scramble').addEventListener('click', async () => {
-  if (animating) return;
-  const seq = randomScramble(20);
-  facelets = solvedFacelets();
-  invalidateSolution();
-  setStatus('正在打乱魔方…');
-  for (const m of seq) {
-    await animateMove(m, 140);
+function toggleAutoPlay() {
+  if (playing) {
+    playing = false;
+    renderSolveUI();
+    setStatus('已暂停自动播放，可继续手动执行下一步');
+    return;
   }
-  renderNet();
-  renderPalette();
-  setStatus('已完成随机打乱，可点击「计算还原步骤」', 'ok');
-});
+  startAutoPlay();
+}
 
-/* ================= 启动 ================= */
-initThree();
-renderNet();
-renderPalette();
-setStatus('在展开图涂色录入魔方状态，中心贴纸确定面归属');
+async function returnToInput() {
+  if (mode !== 'solve' || movingView || animating) return;
+  playing = false;
+  solution = null;
+  solutionStart = null;
+  playFacelets = null;
+  stepIndex = 0;
+  inputError = '';
+  mode = 'input';
+  inputPanelEl.hidden = false;
+  solvePanelEl.hidden = true;
+  workspaceEl.classList.remove('is-solving');
+  solvePanelEl.classList.remove('is-autoplay');
+  resetVisualToHome(inputFacelets);
+  clearHover();
+  viewPhase = groupPhase(currentView);
+  flipTargetGroup = 1 - currentView;
+
+  const transition = animateView(
+    VIEW_QUATERNIONS[viewPhase],
+    cameraPositionFor(CAMERA_INPUT),
+    REDUCED_MOTION ? 0 : 460,
+  );
+  renderInputUI();
+  await transition;
+  renderInputUI();
+  setStatus(`已返回第 ${currentView + 1} 组填色，可继续修改后重新还原`, 'ok');
+}
+
+/* ================= 事件绑定与启动 ================= */
+function bindUIEvents() {
+  paletteEl.addEventListener('click', (event) => {
+    const button = event.target.closest('.cs-swatch');
+    if (!button || button.disabled) return;
+    selectedColor = button.dataset.color;
+    renderInputUI();
+    setStatus(`已选择${COLOR_INFO[selectedColor].name}色，点击魔方贴纸填色`);
+  });
+
+  btnEraser.addEventListener('click', () => {
+    if (btnEraser.disabled) return;
+    selectedColor = null;
+    renderInputUI();
+    setStatus('橡皮擦已选中，点击贴纸可清除颜色');
+  });
+
+  btnViewPrev.addEventListener('click', () => switchInputView());
+  btnViewNext.addEventListener('click', () => switchInputView());
+  groupRows.forEach((row) => {
+    row.addEventListener('click', () => setInputView(Number(row.dataset.view)));
+  });
+
+  btnClear.addEventListener('click', clearCubeInput);
+  btnExample.addEventListener('click', loadExample);
+  btnSolve.addEventListener('click', doSolve);
+
+  btnNext.addEventListener('click', nextStep);
+  btnStepPrev.addEventListener('click', previousStep);
+  btnAuto.addEventListener('click', toggleAutoPlay);
+  btnRestart.addEventListener('click', () => resetPlayback(true));
+  btnEdit.addEventListener('click', returnToInput);
+}
+
+function installDebugApi() {
+  if (!DEBUG) return;
+  window.__cubeToolDebug = {
+    getState() {
+      const visualFacelets = threeReady ? readVisualFacelets() : null;
+      return {
+        mode,
+        currentView,
+        viewPhase,
+        flipTargetGroup,
+        selectedColor,
+        solverBusy,
+        movingView,
+        animating,
+        playing,
+        stepIndex,
+        totalMoves: solution ? solution.moves.length : 0,
+        inputFacelets: inputFacelets.slice(),
+        playFacelets: playFacelets ? playFacelets.slice() : null,
+        visualFacelets,
+        visualMatches: playFacelets ? sameFacelets(visualFacelets, playFacelets) : null,
+        camera: camera ? camera.position.toArray() : null,
+        cubiePositions: cubies.map((cubie) =>
+          cubie.root.position.toArray().map(roundComponent),
+        ),
+      };
+    },
+    getStickerPoint(face, row, col) {
+      const index = FACE_BASE[face] + row * 3 + col;
+      const sticker = stickerByIndex[index];
+      if (!sticker || !renderer || !camera) return null;
+      cubeGroup.updateMatrixWorld(true);
+      const world = sticker.getWorldPosition(new THREE.Vector3());
+      const projected = world.clone().project(camera);
+      const rect = renderer.domElement.getBoundingClientRect();
+      return {
+        index,
+        x: rect.left + (projected.x * 0.5 + 0.5) * rect.width,
+        y: rect.top + (-projected.y * 0.5 + 0.5) * rect.height,
+      };
+    },
+    readVisualFacelets,
+  };
+}
+
+function boot() {
+  initPalette();
+  initFaceTags();
+  bindUIEvents();
+
+  try {
+    initThree();
+  } catch (error) {
+    console.error(error);
+    threeReady = false;
+    mountEl.innerHTML = '<div class="cs-webgl-error">当前浏览器无法初始化 WebGL，三维魔方不可用。</div>';
+    setStatus('三维魔方初始化失败，请更换支持 WebGL 的浏览器', 'err');
+  }
+
+  renderInputUI();
+  setStatus('中心块已预填标准色，选择颜色后点击其余贴纸');
+
+  new MutationObserver(() => {
+    if (mode === 'input' && threeReady) refreshBlankStickers();
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+
+  installDebugApi();
+}
+
+boot();
