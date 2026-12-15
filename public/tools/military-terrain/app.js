@@ -720,7 +720,7 @@
         const disabled = !active && count === 0;
         return `<button class="mt-mode-card ${active ? "is-active" : ""}" type="button" data-action="set-mode" data-mode="${mode}" aria-pressed="${active}" ${disabled ? "disabled" : ""}>
           <span class="mt-mode-card__icon">${icon(meta.icon)}</span>
-          <span><b>${esc(meta.label)}</b><span>${esc(meta.description)}</span></span>
+          <span class="mt-mode-card__body"><b>${esc(meta.label)}</b><span class="mt-mode-card__desc">${esc(meta.description)}</span></span>
           <small>${count} 题</small>
         </button>`;
       })
