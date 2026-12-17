@@ -1,0 +1,8 @@
+{
+  "title": "纸间 · 文游书柜",
+  "description": "一间暖色纸感的文字游戏书柜，收藏独立创作者的故事。",
+  "tags": ["文字冒险", "阅读", "悬疑"],
+  "icon": "📚",
+  "order": 5,
+  "url": "branches/story-library/index.html"
+}
