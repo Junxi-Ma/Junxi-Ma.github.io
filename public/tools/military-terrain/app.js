@@ -1,3 +1,12 @@
+import { getSupabase, isConfigured } from "../../assets/js/supabase.js";
+import {
+  SYNC_SCHEMA_VERSION,
+  SYNC_TABLE,
+  createStateMerger,
+  friendlyAuthError,
+  progressMetrics,
+} from "./sync-core.js";
+
 (() => {
   const DATA = window.MILITARY_TERRAIN_DATA;
   if (!DATA || !Array.isArray(DATA.questions)) {
@@ -12,10 +21,25 @@
   const CHAPTER_MAP = new Map(DATA.chapters.map((chapter) => [chapter.id, chapter]));
   const SOURCES = DATA.sources || {};
   const SOURCE_CODES = Object.keys(SOURCES);
-  const STORE_KEY = "military-terrain:v1";
+  const GUEST_STORE_KEY = "military-terrain:v1";
+  const ACCOUNT_STORE_PREFIX = "military-terrain:user:";
   const COUNT_OPTIONS = [10, 20, 30, 50, 100, 0];
   const LIB_PAGE_SIZE = 30;
   const MAX_HISTORY = 12;
+  const cloud = {
+    configured: isConfigured(),
+    sb: null,
+    user: null,
+    activeFor: null,
+    activatingFor: null,
+    activationPromise: null,
+    syncing: false,
+    syncPromise: null,
+    needsSync: false,
+    lastSyncAt: 0,
+    lastError: "",
+    lastOutcome: null,
+  };
 
   const TYPE_LABEL = {
     single: "单选题",
@@ -120,13 +144,20 @@
 
   function defaultState() {
     return {
+      clearedAt: 0,
       planner: defaultPlanner(),
       progress: {},
       wrongBook: {},
+      removedWrong: {},
+      wrongClearedAt: 0,
       favorites: [],
+      favoriteState: {},
       activeSession: null,
+      sessionClearedAt: 0,
       lastSummary: null,
       history: [],
+      slain: {},
+      suspicions: {},
     };
   }
 
@@ -198,6 +229,70 @@
     return result;
   }
 
+  function sanitizeSlain(raw) {
+    const result = {};
+    if (!raw || typeof raw !== "object") return result;
+    for (const [id, entry] of Object.entries(raw)) {
+      if (!QUESTION_MAP.has(id) || !entry || typeof entry !== "object") continue;
+      result[id] = {
+        active: Boolean(entry.active),
+        updatedAt: Math.max(0, Number(entry.updatedAt) || 0),
+      };
+    }
+    return result;
+  }
+
+  function sanitizeRemovedWrong(raw) {
+    const result = {};
+    if (!raw || typeof raw !== "object") return result;
+    for (const [id, value] of Object.entries(raw)) {
+      if (!QUESTION_MAP.has(id)) continue;
+      const timestamp = Math.max(0, Number(value) || 0);
+      if (timestamp > 0) result[id] = timestamp;
+    }
+    return result;
+  }
+
+  function sanitizeFavoriteState(raw) {
+    const result = {};
+    if (!raw || typeof raw !== "object") return result;
+    for (const [id, entry] of Object.entries(raw)) {
+      if (!QUESTION_MAP.has(id) || !entry || typeof entry !== "object") continue;
+      result[id] = {
+        active: Boolean(entry.active),
+        updatedAt: Math.max(0, Number(entry.updatedAt) || 0),
+      };
+    }
+    return result;
+  }
+
+  function sanitizeSuspicions(raw) {
+    const result = {};
+    if (!raw || typeof raw !== "object") return result;
+    for (const [id, entry] of Object.entries(raw)) {
+      const question = QUESTION_MAP.get(id);
+      if (!question || !entry || typeof entry !== "object") continue;
+      const updatedAt = Math.max(0, Number(entry.updatedAt) || 0);
+      const answer = uniqueSorted(
+        (Array.isArray(entry.answer) ? entry.answer : []).filter((letter) => {
+          if (typeof letter !== "string" || !/^[A-F]$/.test(letter)) return false;
+          return letter.charCodeAt(0) - 65 < question.options.length;
+        }),
+      );
+      const active = Boolean(entry.active) && answer.length > 0;
+      if (!active && !updatedAt) continue;
+      result[id] = {
+        active,
+        answer: active ? answer : [],
+        note: active
+          ? String(entry.note ?? "").replace(/\r\n/g, "\n").trim().slice(0, 240)
+          : "",
+        updatedAt,
+      };
+    }
+    return result;
+  }
+
   function sanitizeSession(raw) {
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.ids)) return null;
     const ids = raw.ids.filter((id) => QUESTION_MAP.has(id));
@@ -212,10 +307,20 @@
             /^[A-F]$/.test(letter),
           ),
         );
+        const question = QUESTION_MAP.get(id);
+        const answer = uniqueSorted(
+          (Array.isArray(entry.answer) ? entry.answer : []).filter((letter) => {
+            if (typeof letter !== "string" || !/^[A-F]$/.test(letter)) return false;
+            return letter.charCodeAt(0) - 65 < (question?.options.length || 0);
+          }),
+        );
         answers[id] = {
           selected,
           correct: Boolean(entry.correct),
           at: Math.max(0, Number(entry.at) || 0),
+          answer: answer.length ? answer : (question?.answer || []).slice(),
+          answerSource:
+            answer.length && entry.answerSource === "custom" ? "custom" : "original",
         };
       }
     }
@@ -301,28 +406,48 @@
   function sanitizeState(raw) {
     const base = defaultState();
     if (!raw || typeof raw !== "object") return base;
+    base.clearedAt = Math.max(0, Number(raw.clearedAt) || 0);
+    base.wrongClearedAt = Math.max(0, Number(raw.wrongClearedAt) || 0);
+    base.sessionClearedAt = Math.max(0, Number(raw.sessionClearedAt) || 0);
     base.planner = sanitizePlanner(raw.planner);
     base.progress = sanitizeProgress(raw.progress);
     base.wrongBook = sanitizeWrongBook(raw.wrongBook);
-    base.favorites = Array.isArray(raw.favorites)
-      ? [...new Set(raw.favorites.filter((id) => QUESTION_MAP.has(id)))]
-      : [];
+    base.removedWrong = sanitizeRemovedWrong(raw.removedWrong);
+    base.favoriteState = sanitizeFavoriteState(raw.favoriteState);
+    const favoriteIds = [
+      ...(Array.isArray(raw.favorites)
+        ? raw.favorites.filter((id) => QUESTION_MAP.has(id))
+        : []),
+      ...Object.entries(base.favoriteState)
+        .filter(([, entry]) => entry.active)
+        .map(([id]) => id),
+    ];
+    base.favorites = [
+      ...new Set(
+        favoriteIds.filter(
+          (id) => base.favoriteState[id]?.active !== false,
+        ),
+      ),
+    ];
     base.activeSession = sanitizeSession(raw.activeSession);
     base.lastSummary = sanitizeSummary(raw.lastSummary);
     base.history = sanitizeHistory(raw.history);
+    base.slain = sanitizeSlain(raw.slain);
+    base.suspicions = sanitizeSuspicions(raw.suspicions);
     return base;
   }
 
-  function loadState() {
+  function loadStoredState(key) {
     try {
-      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
-      return sanitizeState(raw);
+      const raw = localStorage.getItem(key);
+      if (!raw) return { exists: false, state: defaultState() };
+      return { exists: true, state: sanitizeState(JSON.parse(raw)) };
     } catch {
-      return defaultState();
+      return { exists: false, state: defaultState() };
     }
   }
 
-  let state = loadState();
+  let state = loadStoredState(GUEST_STORE_KEY).state;
 
   const runtime = {
     view: "start",
@@ -330,6 +455,9 @@
     runningSince: null,
     timerId: 0,
     toastTimer: 0,
+    syncTimer: 0,
+    authMode: "login",
+    doubtId: null,
     library: {
       query: "",
       chapter: "all",
@@ -344,12 +472,32 @@
     wrongFilter: "open",
   };
 
-  function saveState() {
+  const mergeStates = createStateMerger({
+    sanitizeState,
+    maxHistory: MAX_HISTORY,
+  });
+
+  function accountStoreKey(userId) {
+    return `${ACCOUNT_STORE_PREFIX}${userId}`;
+  }
+
+  function currentStoreKey() {
+    return cloud.user?.id ? accountStoreKey(cloud.user.id) : GUEST_STORE_KEY;
+  }
+
+  function persistLocalState() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      localStorage.setItem(currentStoreKey(), JSON.stringify(state));
+      return true;
     } catch {
       toast("浏览器无法保存学习记录，本次操作仍可继续。");
+      return false;
     }
+  }
+
+  function saveState() {
+    persistLocalState();
+    scheduleCloudSync();
   }
 
   function toast(message) {
@@ -359,6 +507,655 @@
     node.classList.add("is-show");
     window.clearTimeout(runtime.toastTimer);
     runtime.toastTimer = window.setTimeout(() => node.classList.remove("is-show"), 2400);
+  }
+
+  function isSlain(id) {
+    return state.slain?.[id]?.active === true;
+  }
+
+  function getSuspicion(id) {
+    const entry = state.suspicions?.[id];
+    return entry?.active && Array.isArray(entry.answer) && entry.answer.length
+      ? entry
+      : null;
+  }
+
+  function customAnswerDiffers(question, letters) {
+    return Array.isArray(letters) && !arraysEqual(letters, question.answer);
+  }
+
+  function answerForQuestion(question) {
+    const suspicion = getSuspicion(question.id);
+    if (!suspicion) {
+      return { answer: question.answer.slice(), source: "original" };
+    }
+    return {
+      answer: suspicion.answer.slice(),
+      source: customAnswerDiffers(question, suspicion.answer)
+        ? "custom"
+        : "original",
+    };
+  }
+
+  function activeFavoriteIds() {
+    return state.favorites.filter((id) => QUESTION_MAP.has(id) && !isSlain(id));
+  }
+
+  function accountDisplayName(user = cloud.user) {
+    if (!user) return "登录 / 注册";
+    return (
+      user.user_metadata?.display_name ||
+      (user.email ? user.email.split("@")[0] : "") ||
+      "已登录"
+    );
+  }
+
+  function syncOutcomeToast(result) {
+    if (!result?.ok) return "云端同步未完成，本机记录已保留";
+    if (result.reason === "reset") return "已采用较新的清空记录";
+    if (result.primary === "remote") {
+      return "已登录，以云端更高进度为主并合并本机历史";
+    }
+    return "已登录，本机进度已上传并合并云端历史";
+  }
+
+  function renderCloudChrome() {
+    const configured = cloud.configured;
+    const signedIn = Boolean(cloud.user);
+    const accountButton = $("account-btn");
+    if (accountButton) {
+      accountButton.hidden = !configured;
+      accountButton.classList.toggle("is-signed-in", signedIn);
+      accountButton.title = signedIn
+        ? "查看账号与同步状态"
+        : "登录并同步学习记录";
+      $("account-label").textContent = signedIn
+        ? accountDisplayName()
+        : "登录 / 注册";
+    }
+
+    let syncText = "学习记录仅保存在本机";
+    let syncClass = "";
+    if (!configured) {
+      syncText = "学习记录仅保存在本机";
+    } else if (signedIn) {
+      if (cloud.syncing) {
+        syncText = "正在同步到云端…";
+        syncClass = "is-syncing";
+      } else if (cloud.lastError) {
+        syncText = "云端同步失败 · 本机已保留";
+        syncClass = "is-error";
+      } else if (cloud.lastSyncAt) {
+        syncText = `云端已同步 · ${formatDateTime(cloud.lastSyncAt)}`;
+        syncClass = "is-synced";
+      } else {
+        syncText = "已登录 · 等待同步";
+        syncClass = "is-syncing";
+      }
+    }
+    const syncState = $("sync-state");
+    if (syncState) syncState.className = `mt-local-state ${syncClass}`.trim();
+    if ($("sync-label")) $("sync-label").textContent = syncText;
+
+    const dataSync = $("data-sync");
+    if (dataSync) {
+      dataSync.hidden = !configured;
+      dataSync.disabled = cloud.syncing;
+      $("data-sync-label").textContent = signedIn
+        ? cloud.syncing
+          ? "同步中…"
+          : "立即同步"
+        : "登录同步";
+    }
+
+    if ($("account-dialog")?.open) renderAccountDialog();
+  }
+
+  function setAuthMessage(message, kind = "") {
+    const node = $("auth-message");
+    if (!node) return;
+    node.textContent = message || "";
+    node.classList.toggle("is-ok", kind === "ok");
+  }
+
+  function syncAuthFormChrome(clearMessage = false) {
+    const registering = runtime.authMode === "register";
+    $("account-kicker").textContent = registering ? "Create account" : "Account";
+    $("account-title").textContent = registering ? "创建账号" : "登录同步";
+    $("auth-submit").textContent = registering ? "注册并同步" : "登录并同步";
+    $("auth-switch").textContent = registering
+      ? "已有账号？直接登录"
+      : "还没有账号？创建一个";
+    $("auth-nickname-field").hidden = !registering;
+    $("auth-password").autocomplete = registering
+      ? "new-password"
+      : "current-password";
+    if (clearMessage) setAuthMessage("");
+  }
+
+  function renderAccountDialog() {
+    const signedIn = Boolean(cloud.user);
+    $("account-signed-out").hidden = signedIn;
+    $("account-signed-in").hidden = !signedIn;
+    if (!signedIn) {
+      syncAuthFormChrome(false);
+      return;
+    }
+
+    $("account-kicker").textContent = "Account";
+    $("account-title").textContent = "账号与同步";
+    $("account-name").textContent = accountDisplayName();
+    $("account-email").textContent = cloud.user.email || cloud.user.id;
+    const metrics = progressMetrics(state);
+    $("account-sync-status").textContent = cloud.syncing
+      ? "正在同步…"
+      : cloud.lastError
+        ? "同步失败，本机记录已保留"
+        : cloud.lastSyncAt
+          ? "云端已同步"
+          : "等待首次同步";
+    $("account-sync-detail").textContent =
+      `当前进度：覆盖 ${metrics.seen} / ${QUESTIONS.length} 题 · 累计作答 ${metrics.attempts} 次 · 答对 ${metrics.right} 次。`;
+    let outcome = "";
+    if (cloud.lastOutcome) {
+      const info = cloud.lastOutcome;
+      if (info.reason === "reset") {
+        outcome = "最近一次同步以较新的清空记录为准。";
+      } else if (info.primary === "remote") {
+        outcome =
+          `最近合并以云端进度为主（云端覆盖 ${info.remoteMetrics.seen} 题，本机覆盖 ${info.localMetrics.seen} 题），双方历史已保留。`;
+      } else {
+        outcome =
+          `最近合并以本机进度为主（本机覆盖 ${info.localMetrics.seen} 题，云端覆盖 ${info.remoteMetrics.seen} 题），双方历史已上传。`;
+      }
+      if (info.at) outcome += ` ${formatDateTime(info.at)}`;
+    } else if (cloud.lastError) {
+      outcome = cloud.lastError;
+    }
+    $("account-last-outcome").textContent = outcome;
+    $("account-sync-now").disabled = cloud.syncing;
+  }
+
+  function openAuthDialog() {
+    if (!cloud.configured) {
+      toast("云端同步暂未配置，学习记录仍保存在本机");
+      return;
+    }
+    if (!cloud.sb) {
+      toast("正在连接云端，请稍后再试");
+      return;
+    }
+    runtime.authMode = "login";
+    $("auth-form").reset();
+    $("auth-submit").disabled = false;
+    syncAuthFormChrome(true);
+    $("account-dialog").showModal();
+    window.setTimeout(() => {
+      try {
+        $("auth-email").focus();
+      } catch {}
+    }, 40);
+  }
+
+  function openAccountDialog() {
+    if (!cloud.user) {
+      openAuthDialog();
+      return;
+    }
+    renderAccountDialog();
+    $("account-dialog").showModal();
+  }
+
+  function scheduleCloudSync(delay = 900) {
+    if (!cloud.configured || !cloud.sb || !cloud.user) return;
+    if (cloud.syncing) {
+      cloud.needsSync = true;
+      return;
+    }
+    window.clearTimeout(runtime.syncTimer);
+    runtime.syncTimer = window.setTimeout(() => {
+      runtime.syncTimer = 0;
+      void runCloudSync({ reason: "auto" });
+    }, delay);
+  }
+
+  async function runCloudSync({ reason = "auto", wait = false } = {}) {
+    if (!cloud.configured || !cloud.sb || !cloud.user) {
+      return { ok: false, reason: "signed-out" };
+    }
+    if (cloud.syncPromise) {
+      cloud.needsSync = true;
+      if (!wait) return { ok: false, reason: "busy" };
+      try {
+        await cloud.syncPromise;
+      } catch {}
+      return runCloudSync({ reason, wait: false });
+    }
+
+    const userId = cloud.user.id;
+    const sb = cloud.sb;
+    window.clearTimeout(runtime.syncTimer);
+    runtime.syncTimer = 0;
+    cloud.syncing = true;
+    cloud.needsSync = false;
+    cloud.lastError = "";
+    renderCloudChrome();
+
+    const work = (async () => {
+      try {
+        const { data, error } = await sb
+          .from(SYNC_TABLE)
+          .select("payload")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (error) throw error;
+        if (cloud.user?.id !== userId) {
+          return { ok: false, reason: "account-changed" };
+        }
+
+        const remoteState = data?.payload
+          ? sanitizeState(data.payload)
+          : defaultState();
+        const localState = sanitizeState(state);
+        const merged = mergeStates(localState, remoteState);
+        const previousSessionId = state.activeSession?.id || null;
+        state = merged.state;
+        if ((state.activeSession?.id || null) !== previousSessionId) {
+          runtime.runningSince = null;
+        }
+        persistLocalState();
+        renderActiveView();
+
+        const metrics = progressMetrics(state);
+        const syncedAt = new Date().toISOString();
+        if (cloud.user?.id !== userId) {
+          return { ok: false, reason: "account-changed" };
+        }
+        const { error: upsertError } = await sb.from(SYNC_TABLE).upsert(
+          {
+            user_id: userId,
+            payload: state,
+            schema_version: SYNC_SCHEMA_VERSION,
+            seen_count: metrics.seen,
+            attempts: metrics.attempts,
+            updated_at: syncedAt,
+          },
+          { onConflict: "user_id" },
+        );
+        if (upsertError) throw upsertError;
+        if (cloud.user?.id !== userId) {
+          return { ok: false, reason: "account-changed" };
+        }
+
+        const syncTime = Date.parse(syncedAt) || Date.now();
+        cloud.lastSyncAt = syncTime;
+        cloud.lastError = "";
+        cloud.lastOutcome = { ...merged, at: syncTime };
+        return { ok: true, ...merged, at: syncTime };
+      } catch (error) {
+        const message = friendlyAuthError(error);
+        if (cloud.user?.id === userId) cloud.lastError = message;
+        if (reason === "manual") toast(`同步失败：${message}`);
+        return { ok: false, reason: "error", error: message };
+      }
+    })();
+
+    cloud.syncPromise = work;
+    try {
+      return await work;
+    } finally {
+      if (cloud.syncPromise === work) {
+        cloud.syncPromise = null;
+        cloud.syncing = false;
+        renderCloudChrome();
+        if (cloud.user) {
+          if (cloud.needsSync) {
+            cloud.needsSync = false;
+            scheduleCloudSync(100);
+          }
+        }
+      }
+    }
+  }
+
+  function accountLocalCandidate(userId) {
+    const cached = loadStoredState(accountStoreKey(userId));
+    const guest = loadStoredState(GUEST_STORE_KEY);
+    let candidate = cached.exists ? cached.state : defaultState();
+    if (guest.exists) {
+      candidate = mergeStates(candidate, guest.state).state;
+    }
+    return candidate;
+  }
+
+  function activateCloudUser(user) {
+    if (!user || !cloud.sb) {
+      return Promise.resolve({ ok: false, reason: "unavailable" });
+    }
+    if (
+      cloud.user?.id === user.id &&
+      cloud.activeFor === user.id &&
+      !cloud.activationPromise
+    ) {
+      cloud.user = user;
+      renderCloudChrome();
+      return Promise.resolve({ ok: true, already: true });
+    }
+    if (
+      cloud.activatingFor === user.id &&
+      cloud.activationPromise
+    ) {
+      return cloud.activationPromise;
+    }
+
+    cloud.activatingFor = user.id;
+    cloud.activationPromise = (async () => {
+      const previousSync = cloud.syncPromise;
+      if (previousSync) {
+        try {
+          await previousSync;
+        } catch {}
+      }
+      checkpointTimer();
+      persistLocalState();
+      window.clearTimeout(runtime.syncTimer);
+      runtime.syncTimer = 0;
+      runtime.runningSince = null;
+      runtime.plannerModeWithSession = false;
+      hidePauseVeil();
+
+      cloud.user = user;
+      cloud.lastSyncAt = 0;
+      cloud.lastError = "";
+      cloud.lastOutcome = null;
+      cloud.needsSync = false;
+      state = accountLocalCandidate(user.id);
+      persistLocalState();
+      renderActiveView();
+
+      const result = await runCloudSync({ reason: "login", wait: true });
+      cloud.activeFor = user.id;
+      renderCloudChrome();
+      return result;
+    })().finally(() => {
+      if (cloud.activatingFor === user.id) {
+        cloud.activatingFor = null;
+        cloud.activationPromise = null;
+      }
+    });
+    return cloud.activationPromise;
+  }
+
+  function handleAuthUser(user) {
+    if (!user) {
+      deactivateCloudUser(false);
+      return Promise.resolve({ ok: true, reason: "signed-out" });
+    }
+    if (cloud.user?.id === user.id && cloud.activeFor === user.id) {
+      cloud.user = user;
+      renderCloudChrome();
+      return Promise.resolve({ ok: true, already: true });
+    }
+    return activateCloudUser(user);
+  }
+
+  function deactivateCloudUser(announce = false) {
+    window.clearTimeout(runtime.syncTimer);
+    runtime.syncTimer = 0;
+    if (cloud.user) {
+      checkpointTimer();
+      persistLocalState();
+    }
+    cloud.user = null;
+    cloud.activeFor = null;
+    cloud.activatingFor = null;
+    cloud.activationPromise = null;
+    cloud.lastSyncAt = 0;
+    cloud.lastError = "";
+    cloud.lastOutcome = null;
+    cloud.needsSync = false;
+    cloud.syncing = false;
+    runtime.runningSince = null;
+    runtime.plannerModeWithSession = false;
+    hidePauseVeil();
+    state = loadStoredState(GUEST_STORE_KEY).state;
+    renderActiveView();
+    if (announce) toast("已退出登录，本机记录仍保留");
+  }
+
+  async function initAuth() {
+    cloud.configured = isConfigured();
+    if (!cloud.configured) {
+      renderCloudChrome();
+      return;
+    }
+    try {
+      const sb = await getSupabase();
+      if (!sb) {
+        cloud.lastError = "云端客户端加载失败";
+        renderCloudChrome();
+        return;
+      }
+      cloud.sb = sb;
+      sb.auth.onAuthStateChange((event, session) => {
+        if (event === "INITIAL_SESSION") return;
+        const user = session?.user || null;
+        if (event === "SIGNED_OUT" || !user) {
+          deactivateCloudUser(false);
+          return;
+        }
+        void handleAuthUser(user);
+      });
+      const { data, error } = await sb.auth.getSession();
+      if (error) throw error;
+      await handleAuthUser(data.session?.user || null);
+    } catch (error) {
+      cloud.lastError = friendlyAuthError(error);
+      renderCloudChrome();
+    }
+  }
+
+  async function signOutAccount() {
+    if (!cloud.sb) return;
+    const button = $("account-signout");
+    button.disabled = true;
+    try {
+      const { error } = await cloud.sb.auth.signOut();
+      if (error) throw error;
+      if ($("account-dialog").open) $("account-dialog").close();
+      deactivateCloudUser(true);
+    } catch (error) {
+      toast(`退出失败：${friendlyAuthError(error)}`);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function syncNowFromUi() {
+    if (!cloud.user) {
+      openAuthDialog();
+      return;
+    }
+    if (!cloud.sb) {
+      toast("云端客户端暂不可用，本机记录已保留");
+      return;
+    }
+    toast("正在同步学习记录…");
+    const result = await runCloudSync({ reason: "manual", wait: true });
+    if (result?.ok) toast(syncOutcomeToast(result));
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    if (!cloud.sb) {
+      setAuthMessage("云端客户端暂不可用，本机记录仍保留。");
+      return;
+    }
+    const email = $("auth-email").value.trim();
+    const password = $("auth-password").value;
+    if (!email || !password) {
+      setAuthMessage("请填写邮箱和密码。");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthMessage("邮箱格式看起来不对。");
+      return;
+    }
+    if (password.length < 6) {
+      setAuthMessage("密码至少 6 位。");
+      return;
+    }
+
+    const button = $("auth-submit");
+    const registering = runtime.authMode === "register";
+    button.disabled = true;
+    setAuthMessage(registering ? "正在注册…" : "正在登录…", "ok");
+    try {
+      if (registering) {
+        const nickname = $("auth-nickname").value.trim();
+        const { data, error } = await cloud.sb.auth.signUp({
+          email,
+          password,
+          options: nickname ? { data: { display_name: nickname } } : {},
+        });
+        if (error) throw error;
+        if (!data.session) {
+          setAuthMessage(
+            "注册成功，请先到邮箱点击确认链接，再回来登录。",
+            "ok",
+          );
+          return;
+        }
+        const user = data.session.user || data.user;
+        const result = await activateCloudUser(user);
+        if ($("account-dialog").open) $("account-dialog").close();
+        toast(
+          result?.ok
+            ? "注册成功，学习记录已上传并合并"
+            : "注册成功，已登录；云端同步稍后重试",
+        );
+      } else {
+        const { data, error } = await cloud.sb.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (error) throw error;
+        const user = data.session?.user || data.user;
+        const result = await activateCloudUser(user);
+        if ($("account-dialog").open) $("account-dialog").close();
+        toast(syncOutcomeToast(result));
+      }
+    } catch (error) {
+      setAuthMessage(friendlyAuthError(error));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function renderDoubtOptions(question, selectedLetters) {
+    const selected = new Set(selectedLetters);
+    const original = new Set(question.answer);
+    const inputType = question.type === "multiple" ? "checkbox" : "radio";
+    return question.options
+      .map((option, index) => {
+        const letter = String.fromCharCode(65 + index);
+        const checked = selected.has(letter);
+        return `<label class="mt-doubt-option">
+          <input type="${inputType}" name="doubt-answer" value="${letter}" ${checked ? "checked" : ""}>
+          <span class="mt-doubt-letter">${letter}</span>
+          <span class="mt-doubt-option-text">${esc(option)}</span>
+          <em class="mt-doubt-original-mark">${original.has(letter) ? "原答案" : ""}</em>
+        </label>`;
+      })
+      .join("");
+  }
+
+  function openDoubtDialog(id) {
+    const question = QUESTION_MAP.get(id);
+    if (!question) return;
+    runtime.doubtId = id;
+    const suspicion = getSuspicion(id);
+    const selected = suspicion ? suspicion.answer : question.answer;
+    $("doubt-stem").textContent = question.stem;
+    $("doubt-original-answer").textContent = question.answer.join("");
+    $("doubt-original-text").textContent = selectedOptionText(question, question.answer);
+    $("doubt-options").innerHTML = renderDoubtOptions(question, selected);
+    $("doubt-note").value = suspicion?.note || "";
+    $("doubt-remove").hidden = !suspicion;
+    $("doubt-save").textContent = suspicion ? "更新自定答案" : "保存自定答案";
+    $("doubt-message").textContent = "";
+    $("doubt-dialog").showModal();
+    window.setTimeout(() => {
+      const input = $("doubt-options").querySelector("input:checked");
+      if (input) {
+        try {
+          input.focus();
+        } catch {}
+      }
+    }, 40);
+  }
+
+  function closeDoubtDialog() {
+    if ($("doubt-dialog").open) $("doubt-dialog").close();
+    runtime.doubtId = null;
+  }
+
+  function saveDoubtFromForm() {
+    const id = runtime.doubtId;
+    const question = QUESTION_MAP.get(id);
+    if (!question) return;
+    const answer = uniqueSorted(
+      [...$("doubt-options").querySelectorAll("input:checked")].map(
+        (input) => input.value,
+      ),
+    );
+    if (!answer.length) {
+      $("doubt-message").textContent = "至少选择一个自定答案，或取消后保持原题库答案。";
+      return;
+    }
+    const note = $("doubt-note").value.trim().slice(0, 240);
+    state.suspicions[id] = {
+      active: true,
+      answer,
+      note,
+      updatedAt: Date.now(),
+    };
+    saveState();
+    closeDoubtDialog();
+    toast(
+      customAnswerDiffers(question, answer)
+        ? "已保存自定答案；之后按自定答案判分，原题库与历史保留"
+        : "已标记存疑；后续练习仍按原题库答案判分",
+    );
+    renderActiveView();
+  }
+
+  function removeDoubt(id = runtime.doubtId) {
+    if (!id || !QUESTION_MAP.has(id)) return;
+    state.suspicions[id] = {
+      active: false,
+      answer: [],
+      note: "",
+      updatedAt: Date.now(),
+    };
+    saveState();
+    if (runtime.doubtId === id) closeDoubtDialog();
+    toast("已移除存疑，后续练习恢复原题库答案");
+    renderActiveView();
+  }
+
+  function setSlain(id, active) {
+    if (!QUESTION_MAP.has(id)) return;
+    const next = typeof active === "boolean" ? active : !isSlain(id);
+    if (next === isSlain(id)) return;
+    state.slain[id] = { active: next, updatedAt: Date.now() };
+    saveState();
+    toast(
+      next
+        ? "已斩题：后续组卷不再出现，历史记录保留"
+        : "已恢复练习：后续组卷会重新纳入",
+    );
+    renderActiveView();
   }
 
   function confirmDialog({ title, message, okText = "确认", danger = false }) {
@@ -385,12 +1182,15 @@
 
   function toggleFavorite(id) {
     if (!QUESTION_MAP.has(id)) return false;
+    const now = Date.now();
     if (isFavorite(id)) {
       state.favorites = state.favorites.filter((entry) => entry !== id);
+      state.favoriteState[id] = { active: false, updatedAt: now };
       toast("已取消收藏");
       return false;
     }
-    state.favorites.push(id);
+    if (!state.favorites.includes(id)) state.favorites.push(id);
+    state.favoriteState[id] = { active: true, updatedAt: now };
     toast("已收藏，可在“错题与统计”集中练习");
     return true;
   }
@@ -421,44 +1221,67 @@
       .join("；");
   }
 
-  function explanationHtml(question, compact = false) {
+  function explanationHtml(question, compact = false, answerContext = null) {
     const chapter = chapterTitle(question.chapter);
-    const answerPoints = selectedOptionText(question, question.answer);
+    const answer = answerContext?.answer?.length
+      ? answerContext.answer
+      : question.answer;
+    const isCustom = answerContext?.source === "custom";
+    const fallbackLabel = isCustom ? "自定答案要点" : "答案要点";
+    const answerPoints = selectedOptionText(question, answer);
     const realExplanation = question.explanation
       ? `<p>${nl2br(question.explanation)}</p>`
       : "";
     const fallback = !question.explanation
-      ? `<p><strong>答案要点：</strong>${esc(answerPoints)}。</p><p>原题库未附详细解析，建议回到“${esc(chapter)}”核对教材对应知识点。</p>`
+      ? `<p><strong>${fallbackLabel}：</strong>${esc(answerPoints)}。</p><p>原题库未附详细解析，建议回到“${esc(chapter)}”核对教材对应知识点。</p>`
       : realExplanation;
     const note = question.note
       ? `<div class="mt-feedback__note"><strong>说明：</strong>${nl2br(question.note)}</div>`
       : "";
     if (compact) return `${fallback}${note}`;
-    return `<span class="mt-feedback__label">${question.explanation ? "解析" : "答案要点"}</span>${fallback}${note}`;
+    return `<span class="mt-feedback__label">${question.explanation ? "解析" : fallbackLabel}</span>${fallback}${note}`;
   }
 
   function computeStats() {
-    const seen = Object.keys(state.progress).length;
-    const attempts = Object.values(state.progress).reduce(
-      (sum, entry) => sum + entry.attempts,
+    const progressEntries = Object.entries(state.progress).filter(
+      ([, entry]) => entry.attempts > 0,
+    );
+    const seen = progressEntries.length;
+    const attempts = progressEntries.reduce(
+      (sum, [, entry]) => sum + entry.attempts,
       0,
     );
-    const right = Object.values(state.progress).reduce((sum, entry) => sum + entry.right, 0);
+    const right = progressEntries.reduce((sum, [, entry]) => sum + entry.right, 0);
     const accuracy = attempts ? Math.round((right / attempts) * 100) : null;
-    const wrongTodo = Object.values(state.wrongBook).filter((entry) => !entry.mastered).length;
+    const wrongTodo = Object.entries(state.wrongBook).filter(
+      ([id, entry]) => !entry.mastered && !isSlain(id),
+    ).length;
+    const masteredCount = Object.entries(state.wrongBook).filter(
+      ([id, entry]) => entry.mastered && !isSlain(id),
+    ).length;
+    const doubtCount = Object.entries(state.suspicions).filter(
+      ([id, entry]) =>
+        QUESTION_MAP.has(id) && entry.active && entry.answer.length > 0,
+    ).length;
+    const slainCount = Object.entries(state.slain).filter(
+      ([id, entry]) => QUESTION_MAP.has(id) && entry.active,
+    ).length;
     return {
       seen,
       attempts,
       right,
       accuracy,
       wrongTodo,
-      favoriteCount: state.favorites.length,
+      masteredCount,
+      favoriteCount: activeFavoriteIds().length,
+      doubtCount,
+      slainCount,
     };
   }
 
   function wrongTodoIds() {
     return Object.entries(state.wrongBook)
-      .filter(([, entry]) => !entry.mastered)
+      .filter(([id, entry]) => !entry.mastered && !isSlain(id))
       .sort((a, b) => b[1].lastWrongAt - a[1].lastWrongAt)
       .map(([id]) => id)
       .filter((id) => QUESTION_MAP.has(id));
@@ -520,6 +1343,7 @@
     const types = new Set(planner.types);
     const sources = new Set(planner.sources);
     return QUESTIONS.filter((question) => {
+      if (isSlain(question.id)) return false;
       if (chapters.size && !chapters.has(question.chapter)) return false;
       if (types.size && !types.has(question.type)) return false;
       if (sources.size && !question.sources.some((code) => sources.has(code))) return false;
@@ -802,8 +1626,8 @@
             <ul class="mt-rule-list">
               <li><span>01</span><div><b>先作答，再核对</b><p>确认后立即显示正确答案、已有解析或自动整理的答案要点。</p></div></li>
               <li><span>02</span><div><b>错题自动归档</b><p>答错立刻进入错题本；之后答对会自动标成“已掌握”。</p></div></li>
-              <li><span>03</span><div><b>题库与练习互通</b><p>题库里点“单题练习”即可开练，收藏题也能一键组成专项。</p></div></li>
-              <li><span>04</span><div><b>随时暂存</b><p>中途退出会保留当前题号、已选答案、用时和答题卡进度。</p></div></li>
+              <li><span>03</span><div><b>斩题与存疑分开</b><p>斩题不再进入后续组卷；存疑可设置自定答案，原题库与历史保留。</p></div></li>
+              <li><span>04</span><div><b>暂存与云端同步</b><p>中途可暂存；登录后多设备合并，以进度更高的一方为主。</p></div></li>
             </ul>
             <div class="mt-shortcut-box">
               作答快捷键：<kbd>A</kbd>–<kbd>F</kbd> 或 <kbd>1</kbd>–<kbd>6</kbd> 选择答案，<kbd>Enter</kbd> 确认 / 下一题，<kbd>←</kbd> <kbd>→</kbd> 切题，<kbd>Esc</kbd> 暂停与恢复。
@@ -872,21 +1696,27 @@
     return Array.isArray(session.drafts[id]) ? session.drafts[id] : [];
   }
 
-  function feedbackMessage(question, selected, correct) {
+  function feedbackMessage(question, selected, correct, gradingAnswer = question.answer) {
     if (correct) return "回答正确";
     if (question.type !== "multiple") return "回答错误";
     const selectedSet = new Set(selected);
-    const correctSet = new Set(question.answer);
+    const correctSet = new Set(gradingAnswer);
     const allSelectedAreCorrect = selected.every((letter) => correctSet.has(letter));
-    if (allSelectedAreCorrect && selected.length < question.answer.length) return "漏选";
-    if (question.answer.every((letter) => selectedSet.has(letter)) && selected.length > question.answer.length) {
+    if (allSelectedAreCorrect && selected.length < gradingAnswer.length) return "漏选";
+    if (
+      gradingAnswer.every((letter) => selectedSet.has(letter)) &&
+      selected.length > gradingAnswer.length
+    ) {
       return "多选";
     }
     return "错选";
   }
 
-  function renderQuestionOptions(question, selected, submitted) {
-    const correctSet = new Set(question.answer);
+  function renderQuestionOptions(question, selected, submitted, answerContext) {
+    const correctSet = new Set(answerContext.answer);
+    const isCustom =
+      answerContext.source === "custom" &&
+      customAnswerDiffers(question, answerContext.answer);
     const selectedSet = new Set(selected);
     return question.options
       .map((option, index) => {
@@ -898,12 +1728,13 @@
           "mt-option",
           isSelected ? "is-selected" : "",
           isCorrect ? "is-correct" : "",
+          isCorrect && isCustom ? "is-custom-correct" : "",
           isWrong ? "is-wrong" : "",
         ]
           .filter(Boolean)
           .join(" ");
         let mark = "";
-        if (isCorrect) mark = "✓ 正确";
+        if (isCorrect) mark = isCustom ? "✓ 自定正确" : "✓ 正确";
         else if (isWrong) mark = "✗ 错选";
         else if (isSelected) mark = "已选";
         return `<button class="${classes}" type="button" data-action="pick-option" data-letter="${letter}" aria-pressed="${isSelected || (submitted && selectedSet.has(letter))}" ${submitted ? "disabled" : ""}>
@@ -946,6 +1777,21 @@
     const submitted = getSubmitted(session, question.id);
     const draft = getDraft(session, question.id);
     const selected = submitted ? submitted.selected : draft;
+    const suspicion = getSuspicion(question.id);
+    const slain = isSlain(question.id);
+    const currentAnswer = answerForQuestion(question);
+    const submittedAnswer = submitted
+      ? {
+          answer:
+            Array.isArray(submitted.answer) && submitted.answer.length
+              ? submitted.answer
+              : question.answer,
+          source: submitted.answerSource === "custom" ? "custom" : "original",
+        }
+      : currentAnswer;
+    const showsCustomAnswer =
+      submittedAnswer.source === "custom" &&
+      customAnswerDiffers(question, submittedAnswer.answer);
     const counts = sessionCounts(session);
     const isLast = session.index === session.ids.length - 1;
     const primaryDisabled = !submitted && !draft.length;
@@ -960,18 +1806,33 @@
         : question.type === "judge"
           ? "判断题：选择“正确”或“错误”后确认。"
           : "单选题：选择一项后按 Enter 或点击“确认答案”。";
+    const customHint =
+      !submitted && currentAnswer.source === "custom"
+        ? " 本题已设存疑自定答案，确认后按自定答案判分。"
+        : "";
 
     let feedback = "";
     if (submitted) {
-      const message = feedbackMessage(question, submitted.selected, submitted.correct);
+      const message = feedbackMessage(
+        question,
+        submitted.selected,
+        submitted.correct,
+        submittedAnswer.answer,
+      );
+      const answerLabel = showsCustomAnswer
+        ? `自定答案 ${esc(submittedAnswer.answer.join(""))} · 原题库答案 ${esc(question.answer.join(""))}`
+        : `正确答案 ${esc(submittedAnswer.answer.join(""))}`;
+      const overrideNote = showsCustomAnswer
+        ? `<div class="mt-feedback__override">${icon("edit")}<span>本题按存疑自定答案判定；原题库答案 ${esc(question.answer.join(""))} 单独保留，之前的作答历史没有回改。</span></div>`
+        : "";
       feedback = `
         <div class="mt-feedback ${submitted.correct ? "is-ok" : "is-wrong"}">
           <div class="mt-feedback__head">
             <span class="mt-feedback__icon">${icon(submitted.correct ? "check" : "x")}</span>
             <strong>${message}</strong>
-            <span class="mt-feedback__answer">${submitted.correct ? "" : `你的选择 ${esc(submitted.selected.join("")) || "未答"} · `}正确答案 ${esc(question.answer.join(""))}</span>
+            <span class="mt-feedback__answer">${submitted.correct ? "" : `你的选择 ${esc(submitted.selected.join("")) || "未答"} · `}${answerLabel}</span>
           </div>
-          <div class="mt-feedback__body">${explanationHtml(question)}</div>
+          <div class="mt-feedback__body">${overrideNote}${explanationHtml(question, false, submittedAnswer)}</div>
         </div>`;
     }
 
@@ -1014,10 +1875,20 @@
                 <span class="mt-question-number">${pad2(session.index + 1)} <small>/ ${session.ids.length}</small></span>
                 <span class="mt-pill mt-pill--accent">${TYPE_LABEL[question.type]}</span>
                 <span class="mt-pill">${esc(chapterTitle(question.chapter))}</span>
+                ${suspicion ? `<span class="mt-pill mt-pill--doubt">存疑题</span>` : ""}
+                ${slain ? `<span class="mt-pill mt-pill--slain">已斩题</span>` : ""}
               </div>
-              <button class="mt-icon-btn ${isFavorite(question.id) ? "is-active" : ""}" type="button" data-action="toggle-favorite" data-id="${esc(question.id)}" aria-label="${isFavorite(question.id) ? "取消收藏" : "收藏题目"}" title="${isFavorite(question.id) ? "取消收藏" : "收藏题目"}">
-                ${icon("star")}
-              </button>
+              <div class="mt-question-meta__actions">
+                <button class="mt-icon-btn ${suspicion ? "is-doubt" : ""}" type="button" data-action="open-doubt" data-id="${esc(question.id)}" aria-label="${suspicion ? "修改存疑与自定答案" : "存疑改答案"}" title="${suspicion ? "修改存疑与自定答案" : "存疑改答案"}">
+                  ${icon("edit")}
+                </button>
+                <button class="mt-icon-btn ${slain ? "is-danger" : ""}" type="button" data-action="toggle-slain" data-id="${esc(question.id)}" aria-label="${slain ? "恢复练习" : "斩题，不再练习"}" title="${slain ? "恢复练习" : "斩题，不再练习"}">
+                  ${icon("ban")}
+                </button>
+                <button class="mt-icon-btn ${isFavorite(question.id) ? "is-active" : ""}" type="button" data-action="toggle-favorite" data-id="${esc(question.id)}" aria-label="${isFavorite(question.id) ? "取消收藏" : "收藏题目"}" title="${isFavorite(question.id) ? "取消收藏" : "收藏题目"}">
+                  ${icon("star")}
+                </button>
+              </div>
             </div>
             <div class="mt-source-row">
               ${sourceBadges(question)}
@@ -1025,12 +1896,12 @@
             </div>
             <h3 class="mt-stem">${nl2br(question.stem)}</h3>
             <div class="mt-options" role="group" aria-label="选项">
-              ${renderQuestionOptions(question, selected, Boolean(submitted))}
+              ${renderQuestionOptions(question, selected, Boolean(submitted), submittedAnswer)}
             </div>
             ${
               submitted
                 ? feedback
-                : `<div class="mt-answer-hint">${icon("alert")}<span>${typeHint} 确认前不会显示正确答案。</span></div>`
+                : `<div class="mt-answer-hint">${icon("alert")}<span>${typeHint}${customHint} 确认前不会显示正确答案。</span></div>`
             }
             <div class="mt-question-footer">
               <button class="btn btn--ghost btn--sm" type="button" data-action="quiz-prev" ${session.index === 0 ? "disabled" : ""}>
@@ -1160,7 +2031,13 @@
   }
 
   function libraryItemHtml(question, expanded) {
-    const correctSet = new Set(question.answer);
+    const suspicion = getSuspicion(question.id);
+    const slain = isSlain(question.id);
+    const answerContext = answerForQuestion(question);
+    const isCustom =
+      answerContext.source === "custom" &&
+      customAnswerDiffers(question, answerContext.answer);
+    const correctSet = new Set(answerContext.answer);
     const favorite = isFavorite(question.id);
     const wrongEntry = state.wrongBook[question.id];
     const progress = state.progress[question.id];
@@ -1168,10 +2045,13 @@
       .map((option, index) => {
         const letter = String.fromCharCode(65 + index);
         const correct = expanded && correctSet.has(letter);
-        return `<li class="${correct ? "is-correct" : ""}">
+        const classes = ["", correct ? "is-correct" : "", correct && isCustom ? "is-custom" : ""]
+          .filter(Boolean)
+          .join(" ");
+        return `<li class="${classes}">
           <span>${letter}</span>
           <p>${esc(option)}</p>
-          ${correct ? `<em class="mt-lib-option-mark">✓ 正确</em>` : ""}
+          ${correct ? `<em class="mt-lib-option-mark ${isCustom ? "is-custom" : ""}">${isCustom ? "✓ 自定" : "✓ 正确"}</em>` : ""}
         </li>`;
       })
       .join("");
@@ -1183,11 +2063,24 @@
       : "";
     const detail = expanded
       ? `<div class="mt-lib-detail">
-          <div class="mt-lib-detail__answer">
-            <span>正确答案</span><strong>${esc(question.answer.join(""))}</strong>
-            <span>${esc(selectedOptionText(question, question.answer))}</span>
+          <div class="mt-lib-detail__answer ${suspicion ? "is-doubt" : ""}">
+            <span>${isCustom ? "自定答案" : suspicion ? "存疑自定答案" : "正确答案"}</span><strong>${esc(answerContext.answer.join(""))}</strong>
+            <span>${esc(selectedOptionText(question, answerContext.answer))}</span>
           </div>
-          <div class="mt-feedback__body">${explanationHtml(question, true)}</div>
+          ${
+            isCustom
+              ? `<div class="mt-lib-detail__override">
+                  <b>原题库答案 ${esc(question.answer.join(""))}</b>
+                  <p>${esc(selectedOptionText(question, question.answer))}</p>
+                </div>`
+              : ""
+          }
+          ${
+            suspicion?.note
+              ? `<div class="mt-detail-note"><strong>存疑说明：</strong>${nl2br(suspicion.note)}</div>`
+              : ""
+          }
+          <div class="mt-feedback__body">${explanationHtml(question, true, answerContext)}</div>
           ${progressStatus || wrongStatus ? `<div class="mt-meta-line">${progressStatus}${wrongStatus}</div>` : ""}
           <div class="mt-detail-refs">${question.refs.map((ref) => `<span>${esc(ref)}</span>`).join("<span>·</span>")}</div>
         </div>`
@@ -1200,6 +2093,8 @@
             ${typePill(question.type)}
             <span class="mt-pill">${pad2(question.chapter)} · ${esc(chapterTitle(question.chapter))}</span>
             ${sourceBadges(question)}
+            ${suspicion ? `<span class="mt-pill mt-pill--doubt">存疑题</span>` : ""}
+            ${slain ? `<span class="mt-pill mt-pill--slain">已斩题</span>` : ""}
             ${wrongStatus}
           </div>
           <button class="mt-icon-btn ${favorite ? "is-active" : ""}" type="button" data-action="library-favorite" data-id="${esc(question.id)}" aria-label="${favorite ? "取消收藏" : "收藏题目"}" title="${favorite ? "取消收藏" : "收藏题目"}">
@@ -1212,8 +2107,14 @@
           <button class="mt-text-btn" type="button" data-action="library-toggle" data-id="${esc(question.id)}" aria-expanded="${expanded}">
             ${icon("chevron")}${expanded ? "收起答案与解析" : "查看答案与解析"}
           </button>
-          <button class="mt-text-btn" type="button" data-action="library-practice" data-id="${esc(question.id)}">
-            ${icon("play")}单题练习
+          <button class="mt-text-btn" type="button" data-action="open-doubt" data-id="${esc(question.id)}">
+            ${icon("edit")}${suspicion ? "改自定答案" : "存疑改答案"}
+          </button>
+          <button class="mt-text-btn ${slain ? "" : "is-danger"}" type="button" data-action="toggle-slain" data-id="${esc(question.id)}">
+            ${icon(slain ? "rotate" : "ban")}${slain ? "恢复练习" : "斩题"}
+          </button>
+          <button class="mt-text-btn" type="button" data-action="library-practice" data-id="${esc(question.id)}" ${slain ? "disabled" : ""}>
+            ${icon("play")}${slain ? "已斩题" : "单题练习"}
           </button>
         </div>
         ${detail}
@@ -1261,7 +2162,7 @@
 
   function currentWrongRecords() {
     let entries = Object.entries(state.wrongBook)
-      .filter(([id]) => QUESTION_MAP.has(id))
+      .filter(([id]) => QUESTION_MAP.has(id) && !isSlain(id))
       .map(([id, entry]) => ({ id, ...entry }));
     if (runtime.wrongFilter === "open") entries = entries.filter((entry) => !entry.mastered);
     else if (runtime.wrongFilter === "mastered") entries = entries.filter((entry) => entry.mastered);
@@ -1288,19 +2189,23 @@
     };
   }
 
-  function recordRowHtml({ id, meta, practiceAction, removeAction }) {
+  function recordRowHtml({ id, meta, actions = [] }) {
     const question = QUESTION_MAP.get(id);
     if (!question) return "";
+    const actionsHtml = actions
+      .filter(Boolean)
+      .map(
+        (item) =>
+          `<button class="mt-record-action ${item.danger ? "is-danger" : ""}" type="button" data-action="${item.action}" data-id="${esc(id)}" title="${esc(item.title)}" aria-label="${esc(item.title)}" ${item.disabled ? "disabled" : ""}>${icon(item.icon)}</button>`,
+      )
+      .join("");
     return `
       <div class="mt-record-row">
         <button class="mt-record-main" type="button" data-action="open-library" data-id="${esc(id)}">
           <span class="mt-record-title">${esc(question.stem)}</span>
           <span>${esc(meta)}</span>
         </button>
-        <div class="mt-record-actions">
-          <button class="mt-record-action" type="button" data-action="${practiceAction}" data-id="${esc(id)}" title="单题练习" aria-label="单题练习">${icon(practiceAction === "favorite-practice" ? "play" : "rotate")}</button>
-          <button class="mt-record-action is-danger" type="button" data-action="${removeAction}" data-id="${esc(id)}" title="${removeAction === "remove-wrong" ? "从错题本移除" : "取消收藏"}" aria-label="${removeAction === "remove-wrong" ? "从错题本移除" : "取消收藏"}">${icon("x")}</button>
-        </div>
+        <div class="mt-record-actions">${actionsHtml}</div>
       </div>`;
   }
 
@@ -1311,8 +2216,20 @@
         ? ((stats.seen / QUESTIONS.length) * 100).toFixed(1)
         : Math.round((stats.seen / QUESTIONS.length) * 100)
       : 0;
-    const masteredCount = Object.values(state.wrongBook).filter((entry) => entry.mastered).length;
-    const allWrongCount = Object.keys(state.wrongBook).length;
+    const masteredCount = stats.masteredCount;
+    const allWrongCount = Object.keys(state.wrongBook).filter(
+      (id) => !isSlain(id),
+    ).length;
+    const favoriteIds = activeFavoriteIds();
+    const doubtEntries = Object.entries(state.suspicions)
+      .filter(
+        ([id, entry]) =>
+          QUESTION_MAP.has(id) && entry.active && entry.answer.length > 0,
+      )
+      .sort((left, right) => right[1].updatedAt - left[1].updatedAt);
+    const slainEntries = Object.entries(state.slain)
+      .filter(([id, entry]) => QUESTION_MAP.has(id) && entry.active)
+      .sort((left, right) => right[1].updatedAt - left[1].updatedAt);
     const wrongRecords = currentWrongRecords();
     const chapterRows = DATA.chapters
       .map((chapter) => {
@@ -1340,15 +2257,22 @@
             return recordRowHtml({
               id: entry.id,
               meta: `${entry.mastered ? "已掌握" : "待攻克"} · 错 ${entry.count} 次 · 最近 ${formatDateTime(entry.lastWrongAt)}${entry.lastAnswer?.length ? ` · 上次选 ${entry.lastAnswer.join("")}` : ""}`,
-              practiceAction: "wrong-practice",
-              removeAction: "remove-wrong",
+              actions: [
+                { action: "wrong-practice", icon: "rotate", title: "单题练习" },
+                {
+                  action: "remove-wrong",
+                  icon: "x",
+                  title: "从错题本移除",
+                  danger: true,
+                },
+              ],
             });
           })
           .join("")
-      : `<div class="mt-panel-empty">${runtime.wrongFilter === "mastered" ? "还没有已掌握的错题。" : runtime.wrongFilter === "all" ? "错题本还是空的。" : "没有待攻克的错题。答错的题会自动收进这里。"}</div>`;
+      : `<div class="mt-panel-empty">${runtime.wrongFilter === "mastered" ? "还没有已掌握的错题。" : runtime.wrongFilter === "all" ? "错题本还是空的。" : "没有待攻克的错题。答错的题会自动收进这里；已斩题不在重练池中。"}</div>`;
 
-    const favoriteHtml = state.favorites.length
-      ? [...state.favorites]
+    const favoriteHtml = favoriteIds.length
+      ? [...favoriteIds]
           .reverse()
           .slice(0, 30)
           .map((id) => {
@@ -1357,12 +2281,65 @@
             return recordRowHtml({
               id,
               meta: `${chapterTitle(question.chapter)} · ${TYPE_LABEL[question.type]} · ${id}`,
-              practiceAction: "favorite-practice",
-              removeAction: "remove-favorite",
+              actions: [
+                { action: "favorite-practice", icon: "play", title: "单题练习" },
+                {
+                  action: "remove-favorite",
+                  icon: "x",
+                  title: "取消收藏",
+                  danger: true,
+                },
+              ],
             });
           })
           .join("")
-      : `<div class="mt-panel-empty">还没有收藏题目。在题库或作答页点星标，重点题就会集中在这里。</div>`;
+      : `<div class="mt-panel-empty">${state.favorites.length ? "收藏题目前都被斩题了；恢复后会重新出现在这里。" : "还没有收藏题目。在题库或作答页点星标，重点题就会集中在这里。"}</div>`;
+
+    const doubtHtml = doubtEntries.length
+      ? doubtEntries
+          .map(([id, entry]) => {
+            const question = QUESTION_MAP.get(id);
+            const slain = isSlain(id);
+            return recordRowHtml({
+              id,
+              meta: `自定答案 ${entry.answer.join("")} · 原题库答案 ${question.answer.join("")} · ${formatDateTime(entry.updatedAt)}${entry.note ? ` · ${entry.note}` : ""}${slain ? " · 已斩题" : ""}`,
+              actions: [
+                {
+                  action: "doubt-practice",
+                  icon: "play",
+                  title: "按自定答案单题练习",
+                  disabled: slain,
+                },
+                {
+                  action: "open-doubt",
+                  icon: "edit",
+                  title: "修改存疑与自定答案",
+                },
+                {
+                  action: "remove-doubt",
+                  icon: "x",
+                  title: "移除存疑",
+                  danger: true,
+                },
+              ],
+            });
+          })
+          .join("")
+      : `<div class="mt-panel-empty">没有存疑题。可在题目或题库里修改自定答案，原题和历史记录保持独立。</div>`;
+
+    const slainHtml = slainEntries.length
+      ? slainEntries
+          .map(([id, entry]) =>
+            recordRowHtml({
+              id,
+              meta: `斩于 ${formatDateTime(entry.updatedAt)} · 不再进入组卷与专项练习 · 历史成绩、错题和收藏均保留`,
+              actions: [
+                { action: "restore-slain", icon: "rotate", title: "恢复练习" },
+              ],
+            }),
+          )
+          .join("")
+      : `<div class="mt-panel-empty">还没有斩题。斩题后不再进入后续组卷，历史成绩、错题和收藏仍保留。</div>`;
 
     const historyHtml = state.history.length
       ? state.history
@@ -1387,7 +2364,7 @@
         <div class="mt-metric"><span>题库覆盖</span><strong>${stats.seen} / ${QUESTIONS.length}</strong><small>${coverageRate}% 已至少练习一次</small></div>
         <div class="mt-metric"><span>累计正确率</span><strong>${stats.accuracy === null ? "—" : `${stats.accuracy}%`}</strong><small>累计作答 ${stats.attempts} 次</small></div>
         <div class="mt-metric"><span>错题本</span><strong>${stats.wrongTodo}</strong><small>另有 ${masteredCount} 题已掌握</small></div>
-        <div class="mt-metric"><span>收藏</span><strong>${state.favorites.length}</strong><small>可组成收藏专项</small></div>
+        <div class="mt-metric"><span>收藏</span><strong>${favoriteIds.length}</strong><small>${stats.doubtCount} 题存疑 · ${stats.slainCount} 题已斩</small></div>
       </div>
 
       <div class="mt-progress-layout">
@@ -1414,6 +2391,17 @@
               <p>保留最近 ${MAX_HISTORY} 次</p>
             </div>
             <div class="mt-history-list">${historyHtml}</div>
+          </section>
+
+          <section class="mt-panel">
+            <div class="mt-panel__head">
+              <div>
+                <p class="mono-label">Slain</p>
+                <h3>已斩题</h3>
+              </div>
+              <p>${slainEntries.length} 题不再练习</p>
+            </div>
+            <div class="mt-record-list">${slainHtml}</div>
           </section>
         </div>
 
@@ -1449,10 +2437,21 @@
           <section class="mt-panel">
             <div class="mt-panel__head">
               <div>
+                <p class="mono-label">Doubt</p>
+                <h3>存疑题</h3>
+              </div>
+              <p>${doubtEntries.length} 题自定答案</p>
+            </div>
+            <div class="mt-record-list">${doubtHtml}</div>
+          </section>
+
+          <section class="mt-panel">
+            <div class="mt-panel__head">
+              <div>
                 <p class="mono-label">Favorites</p>
                 <h3>收藏重点</h3>
               </div>
-              <button class="mt-hairline-btn" type="button" data-action="practice-favorites" ${state.favorites.length ? "" : "disabled"}>${icon("star")}练收藏</button>
+              <button class="mt-hairline-btn" type="button" data-action="practice-favorites" ${favoriteIds.length ? "" : "disabled"}>${icon("star")}练收藏</button>
             </div>
             <div class="mt-record-list">${favoriteHtml}</div>
           </section>
@@ -1480,6 +2479,7 @@
       checkpointTimer();
       renderProgress();
     }
+    renderCloudChrome();
   }
 
   function switchView(view, options = {}) {
@@ -1497,6 +2497,7 @@
     runtime.runningSince = null;
     runtime.plannerModeWithSession = false;
     state.activeSession = null;
+    state.sessionClearedAt = Date.now();
     saveState();
     hidePauseVeil();
     if (!silent) toast("已放弃当前练习");
@@ -1504,9 +2505,11 @@
   }
 
   async function beginSession(ids, title, mode = "random") {
-    const validIds = [...new Set(ids.filter((id) => QUESTION_MAP.has(id)))];
+    const validIds = [
+      ...new Set(ids.filter((id) => QUESTION_MAP.has(id) && !isSlain(id))),
+    ];
     if (!validIds.length) {
-      toast("当前范围内没有可练习的题");
+      toast(ids.length ? "所选题目都已斩题，恢复后才能练习" : "当前范围内没有可练习的题");
       return false;
     }
     if (state.activeSession) {
@@ -1561,13 +2564,19 @@
   async function startSingleQuestion(id, mode = "random") {
     const question = QUESTION_MAP.get(id);
     if (!question) return;
+    if (isSlain(id)) {
+      toast("这题已斩题，先恢复练习再作答");
+      return;
+    }
     await beginSession([id], `单题练习 · ${id} · ${chapterTitle(question.chapter)}`, mode);
   }
 
   async function startChapterPractice(chapterId) {
     const chapter = CHAPTER_MAP.get(Number(chapterId));
     if (!chapter) return;
-    const pool = QUESTIONS.filter((question) => question.chapter === chapter.id);
+    const pool = QUESTIONS.filter(
+      (question) => question.chapter === chapter.id && !isSlain(question.id),
+    );
     const ids = shuffle(pool)
       .slice(0, Math.min(20, pool.length))
       .map((question) => question.id);
@@ -1708,6 +2717,7 @@
     });
     state.history = state.history.slice(0, MAX_HISTORY);
     state.activeSession = null;
+    state.sessionClearedAt = finishedAt;
     runtime.runningSince = null;
     runtime.plannerModeWithSession = false;
     hidePauseVeil();
@@ -1770,9 +2780,17 @@
     const selected = getDraft(session, question.id);
     if (!selected.length) return;
     const normalized = uniqueSorted(selected);
-    const correct = arraysEqual(normalized, question.answer);
+    const answerInfo = answerForQuestion(question);
+    const gradingAnswer = answerInfo.answer;
+    const correct = arraysEqual(normalized, gradingAnswer);
     const now = Date.now();
-    session.answers[question.id] = { selected: normalized, correct, at: now };
+    session.answers[question.id] = {
+      selected: normalized,
+      correct,
+      at: now,
+      answer: gradingAnswer.slice(),
+      answerSource: answerInfo.source,
+    };
     delete session.drafts[question.id];
     session.updatedAt = now;
 
@@ -1790,6 +2808,7 @@
 
     const wrongEntry = state.wrongBook[question.id];
     if (!correct) {
+      delete state.removedWrong[question.id];
       if (wrongEntry) {
         wrongEntry.count += 1;
         wrongEntry.lastWrongAt = now;
@@ -1832,8 +2851,13 @@
   async function retrySummarySubset(kind) {
     const summary = state.lastSummary;
     if (!summary) return;
-    const ids = kind === "wrong" ? summary.wrongIds : summary.unansweredIds;
-    if (!ids.length) return;
+    const ids = (kind === "wrong" ? summary.wrongIds : summary.unansweredIds).filter(
+      (id) => !isSlain(id),
+    );
+    if (!ids.length) {
+      toast("这些题已斩题，不再进入练习");
+      return;
+    }
     const title =
       kind === "wrong"
         ? `重练本轮错题 · ${ids.length} 题`
@@ -1942,6 +2966,8 @@
       saveState();
       return renderActiveView();
     }
+    if (action === "open-doubt") return openDoubtDialog(button.dataset.id);
+    if (action === "toggle-slain") return setSlain(button.dataset.id);
     if (action === "pause-session") return pauseSession();
     if (action === "stash-session") return stashSession();
     if (action === "finish-session") return finishSession(true);
@@ -1961,6 +2987,8 @@
       updateTabChrome();
       return renderLibraryList();
     }
+    if (action === "open-doubt") return openDoubtDialog(id);
+    if (action === "toggle-slain") return setSlain(id);
     if (action === "library-practice") return startSingleQuestion(id);
   }
 
@@ -1974,11 +3002,18 @@
     if (action === "chapter-practice") return startChapterPractice(button.dataset.chapter);
     if (action === "practice-wrong-todo") {
       const ids = wrongTodoIds();
+      if (!ids.length) {
+        toast("当前没有可重练的错题");
+        return;
+      }
       return beginSession(ids, `错题重练 · ${ids.length} 题`, "wrong");
     }
     if (action === "clear-mastered") {
+      const now = Date.now();
       for (const [id, entry] of Object.entries(state.wrongBook)) {
-        if (entry.mastered) delete state.wrongBook[id];
+        if (!entry.mastered) continue;
+        state.removedWrong[id] = now;
+        delete state.wrongBook[id];
       }
       saveState();
       renderActiveView();
@@ -1994,6 +3029,11 @@
           danger: true,
         });
         if (!ok) return;
+        const now = Date.now();
+        for (const id of Object.keys(state.wrongBook)) {
+          state.removedWrong[id] = now;
+        }
+        state.wrongClearedAt = now;
         state.wrongBook = {};
         saveState();
         renderActiveView();
@@ -2003,7 +3043,12 @@
     if (action === "wrong-practice" || action === "favorite-practice") {
       return startSingleQuestion(button.dataset.id, action === "wrong-practice" ? "wrong" : "random");
     }
+    if (action === "doubt-practice") return startSingleQuestion(button.dataset.id);
+    if (action === "open-doubt") return openDoubtDialog(button.dataset.id);
+    if (action === "remove-doubt") return removeDoubt(button.dataset.id);
+    if (action === "restore-slain") return setSlain(button.dataset.id, false);
     if (action === "remove-wrong") {
+      state.removedWrong[button.dataset.id] = Date.now();
       delete state.wrongBook[button.dataset.id];
       saveState();
       renderActiveView();
@@ -2011,16 +3056,17 @@
       return;
     }
     if (action === "remove-favorite") {
-      state.favorites = state.favorites.filter((id) => id !== button.dataset.id);
+      if (isFavorite(button.dataset.id)) toggleFavorite(button.dataset.id);
       saveState();
       renderActiveView();
-      toast("已取消收藏");
       return;
     }
     if (action === "practice-favorites") {
-      const ids = QUESTIONS.filter((question) => state.favorites.includes(question.id)).map(
-        (question) => question.id,
-      );
+      const ids = activeFavoriteIds();
+      if (!ids.length) {
+        toast("当前没有可练习的收藏题");
+        return;
+      }
       return beginSession(ids, `收藏专项 · ${ids.length} 题`, "favorite");
     }
     if (action === "open-library") return openQuestionInLibrary(button.dataset.id);
@@ -2058,7 +3104,7 @@
     checkpointTimer();
     const payload = {
       app: "military-terrain",
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       state,
     };
@@ -2091,11 +3137,13 @@
         Object.keys(imported.wrongBook).length ||
         imported.favorites.length ||
         imported.history.length ||
+        Object.values(imported.slain).some((entry) => entry.active) ||
+        Object.values(imported.suspicions).some((entry) => entry.active) ||
         imported.activeSession;
       if (!hasData) throw new Error("文件里没有可导入的练习记录");
       const ok = await confirmDialog({
         title: "导入这份学习记录？",
-        message: "导入会替换当前浏览器里的进度、错题本、收藏和当前练习，建议先导出备份。",
+        message: `导入会替换当前浏览器里的进度、错题本、收藏、斩题、存疑和当前练习${cloud.user ? "，随后与账号云端合并" : ""}。建议先导出备份。`,
         okText: "替换并导入",
         danger: true,
       });
@@ -2112,20 +3160,42 @@
   }
 
   async function resetAllData() {
+    const signedIn = Boolean(cloud.user);
     const ok = await confirmDialog({
       title: "清空所有学习记录？",
-      message: "已练题目、正确率、错题本、收藏、当前练习和最近成绩都会从本机删除，且无法撤销。",
+      message: signedIn
+        ? "已练题目、正确率、错题本、收藏、斩题、存疑、当前练习和最近成绩都会清空；当前账号的云端记录也会清空，并阻止旧设备把历史重新合并回来。此操作无法撤销。"
+        : "已练题目、正确率、错题本、收藏、斩题、存疑、当前练习和最近成绩都会从本机删除，且无法撤销。登录账号里的云端记录不受影响。",
       okText: "全部清空",
       danger: true,
     });
     if (!ok) return;
     runtime.runningSince = null;
+    window.clearTimeout(runtime.syncTimer);
+    runtime.syncTimer = 0;
+    const clearedAt = Date.now();
+    try {
+      localStorage.removeItem(GUEST_STORE_KEY);
+      if (cloud.user?.id) {
+        localStorage.removeItem(accountStoreKey(cloud.user.id));
+      }
+    } catch {}
     state = defaultState();
-    saveState();
+    if (signedIn) state.clearedAt = clearedAt;
+    persistLocalState();
     hidePauseVeil();
+    if (signedIn && cloud.sb) {
+      const result = await runCloudSync({ reason: "reset", wait: true });
+      if (!result?.ok) {
+        runtime.view = "progress";
+        renderActiveView();
+        toast("本机已清空，云端清空失败；稍后点“立即同步”可重试");
+        return;
+      }
+    }
     runtime.view = "progress";
     renderActiveView();
-    toast("学习记录已清空");
+    toast(signedIn ? "本机与当前账号云端记录已清空" : "学习记录已清空");
   }
 
   function handleKeyboard(event) {
@@ -2134,7 +3204,7 @@
     const editing =
       ["input", "textarea", "select"].includes(tag) || target?.isContentEditable;
     const interactive = editing || ["button", "a"].includes(tag);
-    const dialogOpen = $("confirm-dialog").open;
+    const dialogOpen = Boolean(document.querySelector("dialog[open]"));
 
     if (runtime.view === "library" && !editing && !dialogOpen && event.key === "/") {
       event.preventDefault();
@@ -2239,6 +3309,36 @@
     });
     $("reset-data").addEventListener("click", resetAllData);
 
+    $("account-btn").addEventListener("click", openAccountDialog);
+    $("account-close").addEventListener("click", () => $("account-dialog").close());
+    $("account-sync-now").addEventListener("click", () => void syncNowFromUi());
+    $("account-signout").addEventListener("click", () => void signOutAccount());
+    $("account-dialog").addEventListener("click", (event) => {
+      if (event.target === event.currentTarget) event.currentTarget.close();
+    });
+    $("auth-switch").addEventListener("click", () => {
+      runtime.authMode = runtime.authMode === "login" ? "register" : "login";
+      syncAuthFormChrome(true);
+      const target =
+        runtime.authMode === "register" ? $("auth-nickname") : $("auth-email");
+      try {
+        target.focus();
+      } catch {}
+    });
+    $("auth-form").addEventListener("submit", (event) => void handleAuthSubmit(event));
+    $("data-sync").addEventListener("click", () => void syncNowFromUi());
+
+    $("doubt-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      saveDoubtFromForm();
+    });
+    $("doubt-close").addEventListener("click", closeDoubtDialog);
+    $("doubt-cancel").addEventListener("click", closeDoubtDialog);
+    $("doubt-remove").addEventListener("click", () => removeDoubt());
+    $("doubt-dialog").addEventListener("click", (event) => {
+      if (event.target === event.currentTarget) closeDoubtDialog();
+    });
+
     document.addEventListener(
       "change",
       (event) => {
@@ -2254,13 +3354,16 @@
 
     window.addEventListener("beforeunload", () => {
       checkpointTimer();
-      saveState();
+      persistLocalState();
     });
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         checkpointTimer();
-        saveState();
+        persistLocalState();
+        if (cloud.user && !cloud.syncing) {
+          void runCloudSync({ reason: "hidden" });
+        }
       } else if (
         state.activeSession &&
         !state.activeSession.paused &&
@@ -2296,6 +3399,7 @@
       runtime.view = "start";
       renderActiveView();
     }
+    void initAuth();
   }
 
   init();

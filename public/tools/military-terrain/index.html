@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>军事地形学题库 — Michael</title>
-  <meta name="description" content="军事地形学期末复习工具：章节专项、随机组卷、全库检索、错题本、收藏与学习统计，565 道题合并去重后在本地统一管理。">
+  <meta name="description" content="军事地形学期末复习工具：章节专项、随机组卷、全库检索、错题本、斩题、存疑改答案与学习统计，登录后可多设备同步，565 道题统一管理。">
   <meta name="theme-color" content="#0a0a0b">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
@@ -28,7 +28,7 @@
     })();
   </script>
   <link rel="stylesheet" href="../../assets/css/tool-shell.css">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <link rel="stylesheet" href="../../assets/css/site-gate.css">
   <script>document.documentElement.dataset.gateCheck = "1";</script>
 </head>
@@ -72,6 +72,10 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.8 2.6 17.1A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.9L13.7 3.8a2 2 0 0 0-3.4 0Z"/></symbol>
     <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m8.5 19-5-5a2 2 0 0 1 0-2.8l7.7-7.7a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8L12 19H8.5Z"/><path d="m7 10 8 8M9 19h11"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="m3.5 6 5.5-2.5L15 6l5.5-2.5V18L15 20.5 9 18l-5.5 2.5V6Z"/><path d="M9 3.5V18M15 6v14.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.1 9.5 4.25 4.25 0 0 0 7 18Z"/></symbol>
   </svg>
 
   <main id="main">
@@ -79,10 +83,16 @@
       <header class="mt-head">
         <div class="mt-head__row">
           <p class="mono-label">Tool <span>/</span> 16</p>
-          <span class="mt-local-state"><i aria-hidden="true"></i>学习记录仅保存在本机</span>
+          <div class="mt-head__tools">
+            <span class="mt-local-state" id="sync-state"><i aria-hidden="true"></i><span id="sync-label">学习记录仅保存在本机</span></span>
+            <button class="mt-account-btn" id="account-btn" type="button">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-user"></use></svg>
+              <span id="account-label">登录 / 注册</span>
+            </button>
+          </div>
         </div>
         <h1>军事地形学</h1>
-        <p class="mt-lead">把期末冲刺、章节题库和错题复习合成一个体系。两套资料整理为 565 道题，作答、筛选、收藏与复习记录彼此联动。</p>
+        <p class="mt-lead">把期末冲刺、章节题库和错题复习合成一个体系。两套资料整理为 565 道题，支持斩题、存疑改答案与登录后的多设备进度合并。</p>
         <div class="mt-live-strip" id="live-strip" aria-label="学习概况"></div>
       </header>
 
@@ -159,9 +169,12 @@
           <div>
             <p class="mono-label">Backup</p>
             <h2 id="data-tools-title">学习记录</h2>
-            <p>进度、错题本、收藏和最近练习都保存在当前浏览器，可导出 JSON 备份到其他设备继续。</p>
+            <p id="data-sync-desc">未登录时保存在这台设备；登录后自动上传并与多设备合并，以进度更高的一方为主。也支持导出 JSON 备份。</p>
           </div>
           <div class="mt-data-actions">
+            <button class="btn btn--ghost btn--sm" id="data-sync" type="button">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-cloud"></use></svg><span id="data-sync-label">登录同步</span>
+            </button>
             <button class="btn btn--ghost btn--sm" id="export-data" type="button">
               <svg class="mt-icon" aria-hidden="true"><use href="#i-download"></use></svg>导出备份
             </button>
@@ -176,7 +189,7 @@
       </section>
 
       <footer class="mt-foot">
-        <p>题目由两份参考题库整理、合并与去重。原题未附解析时，页面会直接列出正确选项与对应章节；题库中的个别口径差异以教材与任课教师要求为准。</p>
+        <p>题目由两份参考题库整理、合并与去重。原题未附解析时，页面会直接列出正确选项与对应章节；斩题、存疑自定答案与合并进度独立保存，不覆盖原题库。个别口径差异以教材与任课教师要求为准。</p>
       </footer>
     </div>
   </main>
@@ -207,11 +220,110 @@
     </form>
   </dialog>
 
+  <dialog class="mt-dialog mt-account-dialog" id="account-dialog" aria-labelledby="account-title">
+    <div class="mt-dialog-card mt-account-card">
+      <div class="mt-account-head">
+        <div>
+          <p class="mono-label" id="account-kicker">Account</p>
+          <h2 id="account-title">登录同步</h2>
+        </div>
+        <button class="mt-icon-btn" id="account-close" type="button" aria-label="关闭账号窗口" title="关闭">
+          <svg class="mt-icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+
+      <div id="account-signed-out">
+        <p class="mt-account-lead">登录后把本机记录上传到账号，并在多台设备间自动合并。历史记录不会丢，进度更高的一方作为主状态。</p>
+        <form id="auth-form" class="mt-auth-form" novalidate>
+          <label class="mt-form-field">
+            <span>邮箱</span>
+            <input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com">
+          </label>
+          <label class="mt-form-field">
+            <span>密码</span>
+            <input id="auth-password" type="password" autocomplete="current-password" required minlength="6" placeholder="至少 6 位">
+          </label>
+          <label class="mt-form-field" id="auth-nickname-field" hidden>
+            <span>昵称</span>
+            <input id="auth-nickname" type="text" autocomplete="nickname" maxlength="24" placeholder="怎么称呼你（可留空）">
+          </label>
+          <p class="mt-form-message" id="auth-message" role="status" aria-live="polite"></p>
+          <button class="btn btn--primary btn--block" id="auth-submit" type="submit">登录并同步</button>
+          <button class="mt-text-btn mt-auth-switch" id="auth-switch" type="button">还没有账号？创建一个</button>
+        </form>
+      </div>
+
+      <div id="account-signed-in" hidden>
+        <div class="mt-account-profile">
+          <span class="mt-account-avatar" aria-hidden="true">
+            <svg class="mt-icon"><use href="#i-user"></use></svg>
+          </span>
+          <div>
+            <b id="account-name"></b>
+            <span id="account-email"></span>
+          </div>
+        </div>
+        <div class="mt-account-sync-card">
+          <p class="mono-label">Cloud sync</p>
+          <strong id="account-sync-status">账号已连接</strong>
+          <p id="account-sync-detail"></p>
+          <p class="mt-account-outcome" id="account-last-outcome"></p>
+        </div>
+        <div class="mt-account-actions">
+          <button class="btn btn--primary btn--sm" id="account-sync-now" type="button">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-rotate"></use></svg>立即同步
+          </button>
+          <button class="btn btn--ghost btn--sm" id="account-signout" type="button">退出登录</button>
+        </div>
+        <p class="mt-account-foot">退出后本机游客记录仍保留；下次登录同一账号会继续合并云端进度。</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="mt-dialog mt-doubt-dialog" id="doubt-dialog" aria-labelledby="doubt-title">
+    <div class="mt-dialog-card">
+      <div class="mt-account-head">
+        <div>
+          <p class="mono-label">Doubt</p>
+          <h2 id="doubt-title">存疑改答案</h2>
+        </div>
+        <button class="mt-icon-btn" id="doubt-close" type="button" aria-label="关闭存疑窗口" title="关闭">
+          <svg class="mt-icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <p class="mt-doubt-stem" id="doubt-stem"></p>
+      <div class="mt-doubt-original">
+        <span class="mono-label">Original answer</span>
+        <div>
+          <strong id="doubt-original-answer"></strong>
+          <span id="doubt-original-text"></span>
+        </div>
+      </div>
+      <form id="doubt-form">
+        <fieldset class="mt-doubt-fieldset">
+          <legend>自定答案 <small>只影响之后的练习，不改原题和历史记录</small></legend>
+          <div class="mt-doubt-options" id="doubt-options"></div>
+        </fieldset>
+        <label class="mt-form-field mt-doubt-note">
+          <span>存疑说明（可选）</span>
+          <textarea id="doubt-note" rows="3" maxlength="240" placeholder="例如：教材第 45 页的表述不同"></textarea>
+        </label>
+        <p class="mt-form-message" id="doubt-message" role="status" aria-live="polite"></p>
+        <div class="mt-doubt-actions">
+          <button class="mt-text-btn is-danger" id="doubt-remove" type="button" hidden>移除存疑</button>
+          <span></span>
+          <button class="btn btn--ghost btn--sm" id="doubt-cancel" type="button">取消</button>
+          <button class="btn btn--primary btn--sm" id="doubt-save" type="submit">保存自定答案</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <input id="import-file" type="file" accept=".json,application/json" hidden>
   <div class="mt-toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js?v=1"></script>
-  <script src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
   <script type="module" src="../../assets/js/site-gate.js"></script>
   <script>
     (function () {
