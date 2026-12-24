@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { createCloudController } from "../public/branches/zhiwen-quiz/js/cloud.js";
+import {
+	AUTO_SYNC_INTERVAL_MS,
+	createCloudController,
+} from "../public/branches/zhiwen-quiz/js/cloud.js";
 import { SYNC_TABLE, markProgressReset } from "../public/branches/zhiwen-quiz/js/sync-core.js";
 
 function clone(value) {
@@ -10,6 +13,7 @@ function createFakeSupabase(initialRows = []) {
 	const rows = new Map(
 		initialRows.map((row) => [`${row.user_id}:${row.bank_id}`, clone(row)]),
 	);
+	const stats = { upsertCalls: 0 };
 	const auth = {
 		user: null,
 		listeners: [],
@@ -73,6 +77,7 @@ function createFakeSupabase(initialRows = []) {
 					};
 				},
 				async upsert(inputRows) {
+					stats.upsertCalls += 1;
 					for (const row of inputRows) {
 						rows.set(`${row.user_id}:${row.bank_id}`, clone(row));
 					}
@@ -95,7 +100,7 @@ function createFakeSupabase(initialRows = []) {
 			};
 		},
 	};
-	return { supabase, rows, auth };
+	return { supabase, rows, auth, stats };
 }
 
 function createMemoryStorage() {
@@ -295,6 +300,60 @@ assert.equal(rowsAfterDelete.length, 0);
 assert.ok(persistCount >= 6);
 assert.ok(notices.some((entry) => entry.message.includes("已退出登录")));
 
+assert.equal(AUTO_SYNC_INTERVAL_MS, 180_000);
+const autoState = {
+	banks: [{ id: "bank-auto", questions: [{ id: "q1" }] }],
+	progress: {},
+	daily: {},
+	history: [],
+	examDrafts: {},
+	cloudMeta: { resetAt: "", bankResetAt: {}, bankHistoryResetAt: {}, syncedAt: "" },
+};
+const autoFake = createFakeSupabase([]);
+const autoSnapshots = new Map();
+const autoController = createCloudController({
+	configured: true,
+	autoSyncIntervalMs: 120,
+	getState: () => autoState,
+	persistLocal: async () => ({ ok: true }),
+	storage: createMemoryStorage(),
+	snapshotStore: {
+		async load(key) {
+			return autoSnapshots.has(key) ? clone(autoSnapshots.get(key)) : null;
+		},
+		async save(key, value) {
+			autoSnapshots.set(key, clone(value));
+		},
+	},
+	supabaseProvider: async () => autoFake.supabase,
+});
+await autoController.initialize();
+const autoLogin = await autoController.signIn("a@example.com", "secret");
+assert.equal(autoLogin.ok, true);
+const initialUpserts = autoFake.stats.upsertCalls;
+autoState.progress["bank-auto::q1"] = progressEntry({
+	attempts: 1,
+	lastAt: "2026-12-24T06:00:00.000Z",
+	updatedAt: "2026-12-24T06:00:00.000Z",
+});
+autoController.scheduleSync();
+autoController.scheduleSync();
+autoController.scheduleSync();
+assert.equal(autoController.getStatus().pendingSync, true);
+await new Promise((resolve) => setTimeout(resolve, 30));
+assert.equal(autoFake.stats.upsertCalls, initialUpserts);
+await new Promise((resolve) => setTimeout(resolve, 150));
+assert.equal(autoFake.stats.upsertCalls, initialUpserts + 1);
+assert.equal(autoController.getStatus().pendingSync, false);
+autoState.progress["bank-auto::q1"].note = "第二次本地修改";
+autoState.progress["bank-auto::q1"].noteAt = "2026-12-24T06:01:00.000Z";
+autoController.scheduleSync();
+await new Promise((resolve) => setTimeout(resolve, 30));
+assert.equal(autoFake.stats.upsertCalls, initialUpserts + 1);
+await new Promise((resolve) => setTimeout(resolve, 150));
+assert.equal(autoFake.stats.upsertCalls, initialUpserts + 2);
+await autoController.signOut();
+
 console.log(
-	"云端同步测试通过：游客与账号隔离、跨设备进度合并、字段级笔记/收藏、主动清空与删除题库均符合预期。",
+	"云端同步测试通过：游客与账号隔离、跨设备进度合并、字段级笔记/收藏、主动清空与删除题库、三分钟自动同步节流均符合预期。",
 );

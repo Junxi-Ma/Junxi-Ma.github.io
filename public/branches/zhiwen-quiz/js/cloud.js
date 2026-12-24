@@ -16,6 +16,7 @@ import { loadSnapshot as defaultLoadSnapshot, saveSnapshot as defaultSaveSnapsho
 const OWNER_KEY = "zhiwen-quiz-progress-owner-v1";
 const GUEST_SNAPSHOT = "zhiwen-progress:guest";
 const accountSnapshotKey = (userId) => `zhiwen-progress:account:${userId}`;
+export const AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000;
 
 function emptySlice() {
 	return captureProgressSlice({});
@@ -40,6 +41,10 @@ export function createCloudController(options = {}) {
 	};
 	const storage = options.storage || globalThis.localStorage;
 	const auth = options.auth || null;
+	const autoSyncIntervalMs = Math.max(
+		50,
+		Number(options.autoSyncIntervalMs) || AUTO_SYNC_INTERVAL_MS,
+	);
 
 	const runtime = {
 		configured: configuredFlag === undefined ? isConfigured() : Boolean(configuredFlag),
@@ -50,6 +55,7 @@ export function createCloudController(options = {}) {
 		syncing: false,
 		needsSync: false,
 		lastSyncAt: 0,
+		lastAttemptAt: 0,
 		lastError: "",
 		lastOutcome: null,
 		syncPromise: null,
@@ -159,6 +165,7 @@ export function createCloudController(options = {}) {
 			const result = await runCloudSync({
 				reason: initial ? "initial" : reason,
 				wait: true,
+				force: true,
 			});
 			runtime.activeFor = user.id;
 			emit({ reason: "activated", applied: true });
@@ -183,6 +190,7 @@ export function createCloudController(options = {}) {
 			runtime.activeForOwner = "";
 			runtime.lastError = "";
 			runtime.lastSyncAt = 0;
+			runtime.lastAttemptAt = 0;
 			runtime.lastOutcome = null;
 			runtime.needsSync = false;
 			const guest = await snapshotLoad(GUEST_SNAPSHOT);
@@ -198,7 +206,7 @@ export function createCloudController(options = {}) {
 		return runtime.deactivationPromise;
 	}
 
-	async function runCloudSync({ reason = "auto", wait = false } = {}) {
+	async function runCloudSync({ reason = "auto", wait = false, force = false } = {}) {
 		if (!runtime.configured || !runtime.sb || !runtime.user?.id) {
 			return { ok: false, reason: "signed-out" };
 		}
@@ -210,9 +218,14 @@ export function createCloudController(options = {}) {
 			} catch {
 				/* Retry once below. */
 			}
-			return runCloudSync({ reason, wait: false });
+			return runCloudSync({ reason, wait: false, force });
+		}
+		if (!force && syncDueIn() > 0) {
+			runtime.needsSync = true;
+			return { ok: false, reason: "throttled" };
 		}
 		clearTimers();
+		runtime.lastAttemptAt = Date.now();
 		const userId = runtime.user.id;
 		const sb = runtime.sb;
 		runtime.syncing = true;
@@ -328,23 +341,26 @@ export function createCloudController(options = {}) {
 				emit({ reason: "idle", applied: false });
 				if (runtime.user && runtime.needsSync) {
 					runtime.needsSync = false;
-					scheduleSync(120);
+					scheduleSync();
 				}
 			}
 		}
 	}
 
-	function scheduleSync(delay = 1400) {
+	function syncDueIn(now = Date.now()) {
+		const lastAttempt = Math.max(runtime.lastSyncAt, runtime.lastAttemptAt);
+		if (!lastAttempt) return 0;
+		return Math.max(0, lastAttempt + autoSyncIntervalMs - now);
+	}
+
+	function scheduleSync() {
 		if (!runtime.configured || !runtime.sb || !runtime.user?.id) return;
-		if (runtime.syncing) {
-			runtime.needsSync = true;
-			return;
-		}
-		clearTimers();
+		runtime.needsSync = true;
+		if (runtime.syncing || runtime.syncTimer) return;
 		runtime.syncTimer = globalThis.setTimeout?.(() => {
 			runtime.syncTimer = 0;
 			void runCloudSync({ reason: "auto" });
-		}, Math.max(0, delay));
+		}, syncDueIn());
 	}
 
 	async function initialize() {
@@ -382,12 +398,12 @@ export function createCloudController(options = {}) {
 			else emit({ reason: "signed-out", applied: false });
 			if (globalThis.window && !runtime.intervalTimer) {
 				runtime.intervalTimer = globalThis.setInterval?.(() => {
-					if (runtime.user && !runtime.syncing) {
+					if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
 						void runCloudSync({ reason: "poll" });
 					}
-				}, 60_000);
+				}, autoSyncIntervalMs);
 				globalThis.window.addEventListener?.("focus", () => {
-					if (runtime.user && !runtime.syncing) {
+					if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
 						void runCloudSync({ reason: "focus" });
 					}
 				});
@@ -450,7 +466,7 @@ export function createCloudController(options = {}) {
 
 	async function syncNow(reason = "manual") {
 		if (!runtime.user) return { ok: false, reason: "signed-out" };
-		return runCloudSync({ reason, wait: true });
+		return runCloudSync({ reason, wait: true, force: true });
 	}
 
 	async function deleteBank(bankId) {
@@ -493,6 +509,8 @@ export function createCloudController(options = {}) {
 				lastSyncAt: runtime.lastSyncAt,
 				lastError: runtime.lastError,
 				lastOutcome: runtime.lastOutcome,
+				pendingSync: Boolean(runtime.needsSync || runtime.syncTimer),
+				autoSyncIntervalMs,
 			};
 		},
 	};

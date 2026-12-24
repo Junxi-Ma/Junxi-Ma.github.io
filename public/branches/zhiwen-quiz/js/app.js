@@ -286,7 +286,7 @@ function scheduleSave(delay = 260) {
 				result.backend === "indexeddb" ? "已保存到本机" : "已保存到浏览器",
 				result.ok ? "saved" : "error",
 			);
-			cloud?.scheduleSync(1200);
+			cloud?.scheduleSync();
 		} catch {
 			setSaveState("保存失败", "error");
 			toast("保存失败，请先导出备份。", "danger");
@@ -780,6 +780,19 @@ function cloudStatusView() {
 			icon: "triangle-alert",
 			label: "同步异常",
 			title: `${status.user?.displayName || "已登录"} · 云端同步失败，本机记录已保留`,
+		};
+	}
+	if (status.pendingSync) {
+		const minutes = Math.max(
+			1,
+			Math.round((Number(status.autoSyncIntervalMs) || 180_000) / 60_000),
+		);
+		return {
+			...status,
+			tone: "synced",
+			icon: "cloud",
+			label: "待自动同步",
+			title: `${status.user?.displayName || "已登录"} · 本地更改已保存，每 ${minutes} 分钟自动同步一次`,
 		};
 	}
 	if (status.lastSyncAt) {
@@ -4582,6 +4595,7 @@ function handleAction(rawAction, element) {
 					state.examDrafts = {};
 					resetStudyForBank(state.activeBankId);
 					scheduleSave(0);
+					if (cloud?.getStatus().signedIn) void cloud.syncNow("manual");
 					renderSettings();
 					toast("答题进度已清空。", "ok");
 				},
@@ -4639,6 +4653,7 @@ function handleAction(rawAction, element) {
 					state.history = [];
 					state.daily = {};
 					scheduleSave(0);
+					if (cloud?.getStatus().signedIn) void cloud.syncNow("manual");
 					renderRecords();
 					toast("学习记录已清空。", "ok");
 				},
@@ -5310,7 +5325,7 @@ function initializeCloud() {
 			);
 			return result;
 		},
-		onChange: ({ applied }) => {
+		onChange: ({ reason, applied }) => {
 			renderTopbar();
 			if (modal.open && ui.modal.type === "account" && !accountUi.busy) {
 				renderModal();
@@ -5323,7 +5338,7 @@ function initializeCloud() {
 			) {
 				renderCurrentView();
 			} else if (
-				!applied &&
+				reason === "error" &&
 				!modal.open &&
 				ui.activeRoute === "settings"
 			) {
