@@ -28,6 +28,7 @@ import {
 	getProgress,
 	loadState,
 	persistState,
+	restoreSeedBank,
 	todayStats,
 	updateProgress,
 } from "./store.js";
@@ -1944,12 +1945,6 @@ function renderLibrary() {
 			.includes(query);
 	};
 	const banks = state.banks.filter(matchesLibrary);
-	const activeIds = new Set(state.banks.map((bank) => bank.id));
-	const deletedBanks = Object.entries(state.deletedBanks || {})
-		.map(([id, entry]) => ({ id, ...entry }))
-		.filter((entry) => entry?.bank && !activeIds.has(entry.bank.id || entry.id))
-		.filter((entry) => matchesLibrary(entry.bank))
-		.sort((a, b) => String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")));
 	const totalQuestions = state.banks.reduce((sum, bank) => sum + bank.questions.length, 0);
 	const totalMastered = state.banks.reduce((sum, bank) => sum + bankStats(bank, state).mastered, 0);
 	const cloudView = cloudStatusView();
@@ -1993,32 +1988,6 @@ function renderLibrary() {
 							.map((bank) => renderBankCard(bank))
 							.join("")}</div>`
 					: renderEmptyState("没有匹配的题库", "调整搜索词或筛选条件，或导入一份新题库。", "folder-search", "导入题库", "navigate", "import")
-			}
-			${
-				deletedBanks.length
-					? `<section class="deleted-banks-section">
-						<div class="section-title-row compact">
-							<div>
-								<span class="section-icon">${icon("archive-restore", 18)}</span>
-								<div><h2>已删除题库</h2><p>题库内容仍保留在本机，需要时可直接恢复。</p></div>
-							</div>
-						</div>
-						<div class="deleted-bank-list">
-							${deletedBanks
-								.map(
-									(entry) => `<article class="deleted-bank-row">
-										<span class="deleted-bank-icon">${icon(entry.bank.icon || "library-big", 19)}</span>
-										<div class="deleted-bank-copy">
-											<b>${esc(entry.bank.name)}</b>
-											<small>${esc(entry.bank.subject || "综合科目")} · ${entry.bank.questions?.length || 0} 题 · 删除于 ${formatDate(entry.deletedAt, true)}</small>
-										</div>
-										<button class="btn btn-secondary btn-small" type="button" data-action="bank-restore" data-bank-id="${attr(entry.bank.id || entry.id)}">${icon("archive-restore", 15)}恢复题库</button>
-									</article>`,
-								)
-								.join("")}
-						</div>
-					</section>`
-					: ""
 			}
 		</section>
 	`;
@@ -2513,6 +2482,12 @@ function renderEditor() {
 function renderSettings() {
 	const settings = { ...DEFAULT_SETTINGS, ...state.settings };
 	const cloudView = cloudStatusView();
+	const deletedSeeds = Object.values(state.deletedSeedBanks || {})
+		.filter(
+			(entry) =>
+				entry?.id && !state.banks.some((bank) => bank.id === entry.id),
+		)
+		.sort((a, b) => String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")));
 	app.innerHTML = `
 		<section class="view view-settings">
 			<header class="page-head">
@@ -2590,6 +2565,22 @@ function renderSettings() {
 							<div><b>${state.banks.reduce((sum, bank) => sum + bank.questions.length, 0)}</b><span>题目</span></div>
 							<div><b>${state.history.length}</b><span>场记录</span></div>
 						</div>
+					</section>
+					<section class="settings-restore-card">
+						<h2>${icon("archive-restore", 18)}内置题库恢复</h2>
+						<p>删除的内置题库不会显示在题库列表中，可在这里重新下载并恢复。</p>
+						${
+							deletedSeeds.length
+								? `<div class="deleted-seed-list">${deletedSeeds
+										.map(
+											(entry) => `<div class="deleted-seed-row">
+												<div><b>${esc(entry.name || entry.id)}</b><small>删除于 ${formatDate(entry.deletedAt, true)}</small></div>
+												<button type="button" data-action="seed-bank-restore" data-bank-id="${attr(entry.id)}">${icon("archive-restore", 15)}恢复</button>
+											</div>`,
+										)
+										.join("")}</div>`
+								: `<div class="deleted-seed-empty">${icon("badge-check", 15)}<span>当前没有已删除的内置题库</span></div>`
+						}
 					</section>
 					<section class="danger-card">
 						<h2>${icon("triangle-alert", 18)}重置与清理</h2>
@@ -3463,7 +3454,10 @@ function normalizeRestoredState(raw) {
 		daily: raw.daily && typeof raw.daily === "object" ? raw.daily : {},
 		history: Array.isArray(raw.history) ? raw.history.slice(0, 200) : [],
 		examDrafts: raw.examDrafts && typeof raw.examDrafts === "object" ? raw.examDrafts : {},
-		deletedBanks: raw.deletedBanks && typeof raw.deletedBanks === "object" ? raw.deletedBanks : {},
+		deletedSeedBanks:
+			raw.deletedSeedBanks && typeof raw.deletedSeedBanks === "object"
+				? raw.deletedSeedBanks
+				: {},
 		cloudMeta: raw.cloudMeta && typeof raw.cloudMeta === "object" ? raw.cloudMeta : {},
 		settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
 		seedVersion: Number(raw.seedVersion) || 0,
@@ -4084,6 +4078,32 @@ function createBlankBank(data) {
 	toast("空白题库已创建。", "ok");
 }
 
+async function restoreDeletedSeedBank(bankId) {
+	if (!bankId || !state.deletedSeedBanks?.[bankId]) return;
+	const control = [...document.querySelectorAll('[data-action="seed-bank-restore"]')].find(
+		(item) => item.dataset.bankId === bankId,
+	);
+	if (control) {
+		control.disabled = true;
+		control.innerHTML = `${icon("refresh-cw", 15, "spin")}恢复中…`;
+		refreshIcons(control);
+	}
+	try {
+		const bank = await restoreSeedBank(state, bankId);
+		if (!state.activeBankId) {
+			state.activeBankId = bank.id;
+			resetStudyForBank(bank.id);
+			buildStudyOrder();
+		}
+		scheduleSave(0);
+		render();
+		toast(`已恢复内置题库“${bank.name}”。`, "ok");
+	} catch (error) {
+		render();
+		toast(error.message || "内置题库恢复失败，请检查网络后重试。", "danger");
+	}
+}
+
 function handleAction(rawAction, element) {
 	const [action] = rawAction.split("@");
 	if (handleGenericAction(action, element)) return;
@@ -4328,16 +4348,21 @@ function handleAction(rawAction, element) {
 			const isBuiltIn = Boolean(bank.builtIn || bank.sourceMeta?.type === "builtin");
 			openModal("confirm", {
 				title: "删除题库",
-				message: `确定删除“${bank.name}”及其 ${bank.questions.length} 道题？题库正文会移入“已删除题库”，之后可以恢复；该题库的收藏与学习进度会移除。`,
+				message: isBuiltIn
+					? `确定删除内置题库“${bank.name}”及其 ${bank.questions.length} 道题？该题库的收藏与进度会移除；之后可在设置页重新恢复这份内置题库。`
+					: `确定删除“${bank.name}”及其 ${bank.questions.length} 道题？题库内容、收藏与学习进度将从本地永久移除，无法恢复。`,
 				danger: true,
 				confirmLabel: "删除题库",
 				onConfirm: () => {
-					state.deletedBanks ||= {};
-					state.deletedBanks[bank.id] = {
-						deletedAt: new Date().toISOString(),
-						builtIn: isBuiltIn,
-						bank: structuredClone(bank),
-					};
+					if (isBuiltIn) {
+						state.deletedSeedBanks ||= {};
+						state.deletedSeedBanks[bank.id] = {
+							id: bank.id,
+							name: bank.name,
+							seedFile: bank.sourceMeta?.seedFile || "",
+							deletedAt: new Date().toISOString(),
+						};
+					}
 					state.banks = state.banks.filter((item) => item.id !== bank.id);
 					if (state.activeBankId === bank.id) {
 						state.activeBankId = state.banks[0]?.id || "";
@@ -4353,39 +4378,19 @@ function handleAction(rawAction, element) {
 					void cloud?.deleteBank(bank.id);
 					scheduleSave(0);
 					render();
-					toast("题库已移至“已删除题库”，可随时恢复。", "ok");
+					toast(
+						isBuiltIn
+							? "内置题库已删除，可在设置页恢复。"
+							: "题库已删除。",
+						"ok",
+					);
 				},
 			});
 			break;
 		}
-		case "bank-restore": {
-			const id = element.dataset.bankId;
-			const archived = state.deletedBanks?.[id];
-			if (!archived?.bank) break;
-			if (state.banks.some((item) => item.id === id)) {
-				delete state.deletedBanks[id];
-				scheduleSave(0);
-				break;
-			}
-			const restored = normalizeBank(structuredClone(archived.bank), { id });
-			restored.id = id;
-			restored.builtIn = Boolean(
-				archived.builtIn ||
-					archived.bank.builtIn ||
-					archived.bank.sourceMeta?.type === "builtin",
-			);
-			state.banks.push(restored);
-			delete state.deletedBanks[id];
-			if (!state.activeBankId) {
-				state.activeBankId = restored.id;
-				resetStudyForBank(restored.id);
-				buildStudyOrder();
-			}
-			scheduleSave(0);
-			render();
-			toast(`已恢复“${restored.name}”。`, "ok");
+		case "seed-bank-restore":
+			void restoreDeletedSeedBank(element.dataset.bankId);
 			break;
-		}
 		case "new-bank":
 			openModal("new-bank");
 			break;
@@ -5353,7 +5358,7 @@ async function initApp() {
 		applySettings();
 		bindEvents();
 		buildStudyOrder();
-		if (seedChanged || !loaded.hadStoredState) scheduleSave(0);
+		if (seedChanged || loaded.migrated || !loaded.hadStoredState) scheduleSave(0);
 		else setSaveState(loaded.storage === "indexeddb" ? "已保存到本机" : "已保存到浏览器");
 		initializeCloud();
 		render();

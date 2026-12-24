@@ -3953,57 +3953,99 @@ body:has(.view-study.focus-mode) .topbar {
 	margin-right: auto;
 }
 
-.deleted-banks-section {
-	margin-top: 22px;
-	padding: 18px;
-	border: 1px dashed var(--line-strong);
+.settings-restore-card {
+	padding: 15px 16px;
+	border: 1px solid var(--line);
 	border-radius: var(--radius-md);
+	background: var(--surface);
+	box-shadow: var(--shadow-sm);
+}
+
+.settings-restore-card h2 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 4px;
+	font-family: var(--font-serif);
+	font-size: 15px;
+}
+
+.settings-restore-card > p {
+	margin: 0;
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 1.7;
+}
+
+.deleted-seed-list {
+	display: grid;
+	gap: 7px;
+	margin-top: 11px;
+}
+
+.deleted-seed-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 9px 10px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
 	background: var(--surface-2);
 }
 
-.deleted-bank-list {
-	display: grid;
-	gap: 8px;
-	margin-top: 12px;
-}
-
-.deleted-bank-row {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
-	align-items: center;
-	gap: 11px;
-	padding: 11px 12px;
-	border: 1px solid var(--line);
-	border-radius: 9px;
-	background: var(--surface);
-}
-
-.deleted-bank-icon {
-	width: 34px;
-	height: 34px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 9px;
-	background: var(--surface-3);
-	color: var(--muted);
-}
-
-.deleted-bank-copy {
+.deleted-seed-row > div {
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
 }
 
-.deleted-bank-copy b {
+.deleted-seed-row b {
 	overflow: hidden;
-	font-family: var(--font-serif);
-	font-size: 15px;
+	font-size: 12px;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.deleted-bank-copy small {
+.deleted-seed-row small {
+	color: var(--muted);
+	font-size: 10px;
+}
+
+.deleted-seed-row button {
+	height: 31px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	padding: 0 9px;
+	border: 1px solid var(--line-strong);
+	border-radius: 7px;
+	background: var(--surface);
+	color: var(--accent);
+	font-size: 11px;
+	font-weight: 650;
+	cursor: pointer;
+}
+
+.deleted-seed-row button:hover {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.deleted-seed-row button:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.deleted-seed-empty {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+	padding: 9px 10px;
+	border-radius: 7px;
+	background: var(--surface-2);
 	color: var(--muted);
 	font-size: 11px;
 }
@@ -7479,15 +7521,6 @@ html:not([data-motion="1"]) * {
 
 	.bank-card {
 		padding: 16px;
-	}
-
-	.deleted-bank-row {
-		grid-template-columns: auto minmax(0, 1fr);
-	}
-
-	.deleted-bank-row .btn {
-		grid-column: 1 / -1;
-		width: 100%;
 	}
 
 	.study-page-head {

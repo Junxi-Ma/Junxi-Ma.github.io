@@ -18,7 +18,10 @@ import {
 	markProgressReset,
 	mergeBankPayload,
 } from "../public/branches/zhiwen-quiz/js/sync-core.js";
-import { ensureSeedBanks } from "../public/branches/zhiwen-quiz/js/store.js";
+import {
+	ensureSeedBanks,
+	restoreSeedBank,
+} from "../public/branches/zhiwen-quiz/js/store.js";
 
 const branchRoot = path.resolve("public/branches/zhiwen-quiz");
 
@@ -350,17 +353,17 @@ try {
 	assert.equal(oldSeedState.seedVersion, 2);
 
 	let archivedSeedFetched = false;
+	let serveArchivedSeed = false;
 	const archivedState = {
 		activeBankId: "",
 		seedVersion: 2,
 		banks: [],
-		deletedBanks: {
+		deletedSeedBanks: {
 			"party-exam": {
+				id: "party-exam",
+				name: "入党考试题库",
+				seedFile: "./party.json",
 				deletedAt: "2026-12-24T05:00:00.000Z",
-				bank: {
-					id: "party-exam",
-					sourceMeta: { type: "builtin", seedFile: "./party.json", seedVersion: 2 },
-				},
 			},
 		},
 	};
@@ -375,7 +378,27 @@ try {
 			);
 		}
 		archivedSeedFetched = true;
-		return new Response("{}", { status: 404 });
+		if (!serveArchivedSeed) return new Response("{}", { status: 404 });
+		return new Response(
+			JSON.stringify({
+				id: "party-exam",
+				name: "入党考试题库",
+				subject: "党课学习",
+				questions: [
+					{
+						id: "party-1",
+						number: 1,
+						type: "short",
+						stem: "恢复后的内置题",
+						answerText: "答案",
+						category: "党课培训试题库",
+						sources: ["原卷文字版"],
+					},
+				],
+				papers: [],
+			}),
+			{ status: 200, headers: { "Content-Type": "application/json" } },
+		);
 	};
 	await ensureSeedBanks(
 		archivedState,
@@ -383,6 +406,16 @@ try {
 	);
 	assert.equal(archivedSeedFetched, false);
 	assert.equal(archivedState.banks.length, 0);
+	serveArchivedSeed = true;
+	const restoredSeed = await restoreSeedBank(
+		archivedState,
+		"party-exam",
+		"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+	);
+	assert.equal(archivedSeedFetched, true);
+	assert.equal(restoredSeed.id, "party-exam");
+	assert.equal(archivedState.banks.length, 1);
+	assert.equal(Object.keys(archivedState.deletedSeedBanks).length, 0);
 } finally {
 	globalThis.fetch = originalFetch;
 	if (originalLocation === undefined) delete globalThis.location;

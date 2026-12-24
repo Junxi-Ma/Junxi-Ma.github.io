@@ -31,7 +31,7 @@ export function createDefaultState() {
 		daily: {},
 		history: [],
 		examDrafts: {},
-		deletedBanks: {},
+		deletedSeedBanks: {},
 		cloudMeta: {
 			resetAt: "",
 			bankResetAt: {},
@@ -121,17 +121,36 @@ function writeLocalState(state) {
 function migrateState(input) {
 	const defaults = createDefaultState();
 	const state = input && typeof input === "object" ? input : {};
+	const deletedSeedBanks =
+		state.deletedSeedBanks && typeof state.deletedSeedBanks === "object"
+			? { ...state.deletedSeedBanks }
+			: {};
+	if (state.deletedBanks && typeof state.deletedBanks === "object") {
+		for (const [id, entry] of Object.entries(state.deletedBanks)) {
+			const bank = entry?.bank;
+			const isSeed = Boolean(
+				entry?.builtIn || bank?.builtIn || bank?.sourceMeta?.type === "builtin",
+			);
+			if (!isSeed || deletedSeedBanks[id]) continue;
+			deletedSeedBanks[id] = {
+				id: bank?.id || id,
+				name: bank?.name || id,
+				seedFile: bank?.sourceMeta?.seedFile || "",
+				deletedAt: entry?.deletedAt || "",
+			};
+		}
+	}
+	const { deletedBanks: _legacyDeletedBanks, ...stateRest } = state;
 	const merged = {
 		...defaults,
-		...state,
+		...stateRest,
 		settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
 		progress: state.progress && typeof state.progress === "object" ? state.progress : {},
 		daily: state.daily && typeof state.daily === "object" ? state.daily : {},
 		history: Array.isArray(state.history) ? state.history.slice(0, 200) : [],
 		examDrafts:
 			state.examDrafts && typeof state.examDrafts === "object" ? state.examDrafts : {},
-		deletedBanks:
-			state.deletedBanks && typeof state.deletedBanks === "object" ? state.deletedBanks : {},
+		deletedSeedBanks,
 		cloudMeta:
 			state.cloudMeta && typeof state.cloudMeta === "object"
 				? {
@@ -177,6 +196,11 @@ export async function loadState() {
 		state: migrateState(stored),
 		storage,
 		hadStoredState: Boolean(stored),
+		migrated: Boolean(
+			stored &&
+				typeof stored === "object" &&
+				Object.hasOwn(stored, "deletedBanks"),
+		),
 	};
 }
 
@@ -316,13 +340,10 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 		const entries = Array.isArray(manifest.banks) ? manifest.banks : [];
 		for (const entry of entries) {
 			const fileUrl = new URL(entry.file, new URL(manifestUrl, location.href)).href;
-			const archived = Object.values(state.deletedBanks || {}).find(
-				(item) =>
-					item?.id === entry.id ||
-					item?.bank?.id === entry.id ||
-					item?.bank?.sourceMeta?.seedFile === entry.file,
+			const deletedSeed = Object.values(state.deletedSeedBanks || {}).find(
+				(item) => item?.id === entry.id || item?.seedFile === entry.file,
 			);
-			if (archived) continue;
+			if (deletedSeed) continue;
 			const existing = state.banks.find(
 				(bank) => bank.id === entry.id || bank.sourceMeta?.seedFile === entry.file,
 			);
@@ -390,6 +411,32 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 		console.warn("[知问] 内置题库同步失败，继续使用本地副本：", error);
 	}
 	return changed;
+}
+
+export async function restoreSeedBank(
+	state,
+	bankId,
+	manifestUrl = "./data/banks-index.json",
+) {
+	const deleted = state.deletedSeedBanks?.[bankId];
+	if (!deleted) throw new Error("未找到已删除的内置题库记录。");
+	const targetId = deleted.id || bankId;
+	const existing = state.banks.find((bank) => bank.id === targetId);
+	if (existing) {
+		delete state.deletedSeedBanks[bankId];
+		return existing;
+	}
+	const backup = { ...deleted };
+	delete state.deletedSeedBanks[bankId];
+	try {
+		await ensureSeedBanks(state, manifestUrl);
+		const restored = state.banks.find((bank) => bank.id === targetId);
+		if (!restored) throw new Error("未找到可恢复的内置题库文件。");
+		return restored;
+	} catch (error) {
+		state.deletedSeedBanks[bankId] = backup;
+		throw error;
+	}
 }
 
 export function activeBank(state) {
