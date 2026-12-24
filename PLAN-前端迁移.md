@@ -28,7 +28,7 @@
 | 类别 | 内容 | 规模 |
 | --- | --- | --- |
 | 主页面 | `index.html` `tools.html` `notes.html` `note.html` `branches.html` `admin.html` `404.html` | 1226 行 |
-| 工具 | aes-cipher / chess / cloud-quiz / connect4 / cube-solver / guandan / json-formatter / minesweeper / outing / roll-call / stardy / sudoku | 12 个，约 8 MB |
+| 工具 | aes-cipher / chess / cloud-quiz / connect4 / cube-solver / guandan / json-formatter / minesweeper / outing / roll-call / werewolf / sudoku | 12 个，约 8 MB |
 | 分支页 | cloud-cover（ONNX 云图识别，24 MB）/ junxun（军训留言板，1.6 MB）/ shiroha-quiz（题库 + PDF.js，8.2 MB）/ sky-watch（看图识天，69 KB） | 4 个 |
 | 笔记 | `notes/*.md` | 9 篇 |
 | 样式 | `assets/css/`：tokens / main / markdown / tool-ui / site-gate | 3749 行 |

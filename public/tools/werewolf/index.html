@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>狼人杀记录 — Michael</title>
+  <meta name="description" content="设定人数、桌型与身份，按真实座位随机发牌，并逐轮记录每个人的投票。数据自动保存在本机。">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg">
+  <script>
+    /* 首帧前定下主题，避免闪烁；与主站共用 theme / hue。 */
+    (function () {
+      var DARK = 'dark', LIGHT = 'light', SYS = 'system';
+      var t = null, hue = null;
+      try {
+        t = localStorage.getItem('theme');
+        hue = localStorage.getItem('hue');
+      } catch (e) {}
+      if (t !== DARK && t !== LIGHT) t = SYS;
+      var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var dark = t === DARK || (t === SYS && sysDark);
+      document.documentElement.classList.toggle('dark', dark);
+      document.documentElement.dataset.theme = dark ? DARK : LIGHT;
+      document.documentElement.classList.add('js');
+      if (hue) document.documentElement.style.setProperty('--hue', hue);
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+    })();
+  </script>
+  <link rel="stylesheet" href="../../assets/css/tool-shell.css">
+  <link rel="stylesheet" href="../../assets/css/tool-ui.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="../../assets/css/site-gate.css">
+  <script>document.documentElement.dataset.gateCheck = "1";</script>
+</head>
+<body>
+
+  <a class="tool-back" href="/tools/">
+    <span class="tool-back__arrow" aria-hidden="true">&larr;</span>
+    <span>全部工具</span>
+  </a>
+  <button class="tool-theme" id="tool-theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+    <svg class="tool-theme__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+    <svg class="tool-theme__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </svg>
+  </button>
+
+  <main id="main">
+    <div class="container tool">
+      <div class="tool__head">
+        <p class="mono-label">Tool <span>/</span> 11</p>
+        <h1>狼人杀记录</h1>
+        <p>先把真实桌型摆好，再定人数与身份。随机发牌后可以逐人查看身份，投票阶段按轮记录每位玩家的选择，最后自动生成身份与票型总表。</p>
+      </div>
+
+      <div class="ww-toolbar">
+        <div class="ww-tabs" role="tablist" aria-label="狼人杀记录步骤">
+          <button class="ww-tab is-active" id="tab-setup" type="button" role="tab" aria-selected="true" aria-controls="panel-setup" data-tab="setup">
+            <span class="ww-tab__num">01</span>设置与座位
+          </button>
+          <button class="ww-tab" id="tab-deal" type="button" role="tab" aria-selected="false" aria-controls="panel-deal" data-tab="deal" tabindex="-1">
+            <span class="ww-tab__num">02</span>分配身份
+          </button>
+          <button class="ww-tab" id="tab-vote" type="button" role="tab" aria-selected="false" aria-controls="panel-vote" data-tab="vote" tabindex="-1">
+            <span class="ww-tab__num">03</span>投票记录
+          </button>
+          <button class="ww-tab" id="tab-summary" type="button" role="tab" aria-selected="false" aria-controls="panel-summary" data-tab="summary" tabindex="-1">
+            <span class="ww-tab__num">04</span>记录汇总
+          </button>
+        </div>
+        <div class="ww-toolbar__actions">
+          <span class="ww-save-state" id="saveState">本机自动保存</span>
+          <button class="btn btn--ghost btn--sm" id="btnHistory" type="button">
+            <svg class="ww-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+            历史记录 <span class="badge" id="historyCount">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ================= 01 设置与座位 ================= -->
+      <section class="ww-panel" id="panel-setup" role="tabpanel" aria-labelledby="tab-setup">
+        <div class="setup-grid">
+          <aside class="ww-side" aria-label="人数、身份和名单">
+            <section class="panel">
+              <div class="panel__head">
+                <span class="panel__title"><span class="mono-label">01</span>人数与身份</span>
+                <span class="badge" id="setupStatus">待配置</span>
+              </div>
+              <div class="panel__body">
+                <div class="ww-config-grid">
+                  <div class="field">
+                    <label class="field__label" for="playerCount">本局人数</label>
+                    <div class="num" style="height:48px">
+                      <button class="num__btn" id="playerCountMinus" type="button" aria-label="减少一人">−</button>
+                      <input class="num__input ww-count-input" id="playerCount" type="number" min="4" max="18" inputmode="numeric" value="12" aria-label="本局人数">
+                      <button class="num__btn" id="playerCountPlus" type="button" aria-label="增加一人">＋</button>
+                    </div>
+                  </div>
+                  <button class="btn btn--ghost" id="btnApplyPreset" type="button">套用人数模板</button>
+                </div>
+
+                <div class="ww-role-head">
+                  <span class="ww-role-head__title">身份配置</span>
+                  <span class="badge" id="roleTotalBadge">0 / 0</span>
+                </div>
+                <div class="ww-role-list" id="roleList"></div>
+                <div class="callout callout--err ww-config-warn" id="roleWarning" hidden></div>
+                <button class="btn btn--ghost btn--sm btn--block" id="btnAddRole" type="button" style="margin-top:12px">＋ 添加自定义身份</button>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel__head">
+                <span class="panel__title"><span class="mono-label">人</span>按座位填写名单</span>
+                <button class="btn btn--ghost btn--sm" id="btnBatchNames" type="button">批量填写</button>
+              </div>
+              <div class="panel__body">
+                <div class="ww-player-list" id="playerList"></div>
+              </div>
+            </section>
+          </aside>
+
+          <div class="ww-main">
+            <section class="panel">
+              <div class="panel__head">
+                <span class="panel__title"><span class="mono-label">桌</span>桌型与真实座位</span>
+                <div class="panel__actions">
+                  <span class="badge badge--accent" id="layoutBadge">经典长桌 · 12 座</span>
+                  <button class="btn btn--primary btn--sm" id="btnNewTemplate" type="button">＋ 新建桌型</button>
+                </div>
+              </div>
+              <div class="panel__body">
+                <div class="ww-template-strip" id="templateStrip" aria-label="桌型模板"></div>
+                <div class="seat-map-scroll" id="setupMapScroll">
+                  <div id="setupMap"></div>
+                </div>
+                <div class="ww-map-caption" id="setupMapCaption"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="ww-actions" id="setupFooter" style="margin-top:16px">
+          <div class="ww-subtle" id="setupValidation"></div>
+          <span class="spacer"></span>
+          <button class="btn btn--primary" id="btnGoDeal" type="button">名单就绪，去分配身份 →</button>
+        </div>
+      </section>
+
+      <!-- ================= 02 分配身份 ================= -->
+      <section class="ww-panel" id="panel-deal" role="tabpanel" aria-labelledby="tab-deal" hidden>
+        <div id="dealRoot"></div>
+      </section>
+
+      <!-- ================= 03 投票记录 ================= -->
+      <section class="ww-panel" id="panel-vote" role="tabpanel" aria-labelledby="tab-vote" hidden>
+        <div id="voteRoot"></div>
+      </section>
+
+      <!-- ================= 04 记录汇总 ================= -->
+      <section class="ww-panel" id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" hidden>
+        <div id="summaryRoot"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 批量填写名单 -->
+  <div class="modal" id="batchNamesModal" role="dialog" aria-modal="true" aria-labelledby="batchNamesTitle">
+    <div class="modal__box modal__box--medium">
+      <div class="modal__head" id="batchNamesTitle">批量填写名单</div>
+      <form id="batchNamesForm">
+        <div class="modal__body">
+          <div class="field">
+            <label class="field__label" for="batchNamesInput">按座位顺序输入姓名</label>
+            <textarea class="textarea batch-textarea" id="batchNamesInput" rows="10" placeholder="一行一个，或使用逗号、顿号分隔&#10;例如：&#10;张三&#10;李四&#10;王五"></textarea>
+            <span class="batch-hint">第 1 个名字对应 1 号座，第 2 个对应 2 号座，以此类推。多出的名字会自动忽略。</span>
+          </div>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost btn--sm" type="button" data-close>取消</button>
+          <button class="btn btn--primary btn--sm" type="submit">填入名单</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 自定义身份 -->
+  <div class="modal" id="customRoleModal" role="dialog" aria-modal="true" aria-labelledby="customRoleTitle">
+    <div class="modal__box">
+      <div class="modal__head" id="customRoleTitle">添加自定义身份</div>
+      <form id="customRoleForm">
+        <div class="modal__body">
+          <div class="field">
+            <label class="field__label" for="customRoleName">身份名称</label>
+            <input class="input" id="customRoleName" maxlength="10" required placeholder="例如：丘比特、盗贼、骑士" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field__label" for="customRoleCamp">所属阵营</label>
+            <select class="select" id="customRoleCamp">
+              <option value="good">好人阵营</option>
+              <option value="wolf">狼人阵营</option>
+              <option value="third">第三方</option>
+            </select>
+            <span class="field__hint">阵营只用于记录与展示，具体技能仍按你们本局的规则执行。</span>
+          </div>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost btn--sm" type="button" data-close>取消</button>
+          <button class="btn btn--primary btn--sm" type="submit">添加身份</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新建桌型模板 -->
+  <div class="modal" id="templateModal" role="dialog" aria-modal="true" aria-labelledby="templateModalTitle">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head" id="templateModalTitle">新建桌型模板</div>
+      <form id="templateForm">
+        <div class="modal__body">
+          <div class="field-row field-row--tight">
+            <div class="field">
+              <label class="field__label" for="tplName">模板名称</label>
+              <input class="input" id="tplName" maxlength="24" required placeholder="例如：宿舍长桌 · 12 座" autocomplete="off">
+            </div>
+            <div class="field">
+              <span class="field__label">桌型</span>
+              <div class="seg ww-shape-seg" id="tplShapeSeg" role="tablist" aria-label="桌型">
+                <button class="seg__btn is-active" type="button" data-tpl-shape="long" role="tab" aria-selected="true">长桌</button>
+                <button class="seg__btn" type="button" data-tpl-shape="round" role="tab" aria-selected="false">圆桌</button>
+                <button class="seg__btn" type="button" data-tpl-shape="square" role="tab" aria-selected="false">方桌</button>
+                <button class="seg__btn" type="button" data-tpl-shape="rows" role="tab" aria-selected="false">双排</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tpl-config-fields tpl-config-fields--inline" data-tpl-fields="long">
+            <div class="field">
+              <label class="field__label" for="tplLongLeft">左侧座位</label>
+              <input class="input" id="tplLongLeft" type="number" min="0" max="5" inputmode="numeric" value="5">
+            </div>
+            <div class="field">
+              <label class="field__label" for="tplLongRight">右侧座位</label>
+              <input class="input" id="tplLongRight" type="number" min="0" max="5" inputmode="numeric" value="5">
+            </div>
+            <div class="tpl-checks">
+              <label class="ww-checkbox"><input type="checkbox" id="tplLongBottom" checked><span>下端 1 座</span></label>
+              <label class="ww-checkbox"><input type="checkbox" id="tplLongTop" checked><span>上端 1 座</span></label>
+            </div>
+          </div>
+
+          <div class="tpl-config-fields" data-tpl-fields="round" hidden>
+            <div class="field">
+              <label class="field__label" for="tplRoundCount">圆桌座位数（4–18）</label>
+              <input class="input" id="tplRoundCount" type="number" min="4" max="18" inputmode="numeric" value="10">
+            </div>
+          </div>
+
+          <div class="tpl-config-fields" data-tpl-fields="square" hidden>
+            <div class="field">
+              <label class="field__label" for="tplSquareEach">每边座位数（1–3）</label>
+              <input class="input" id="tplSquareEach" type="number" min="1" max="3" inputmode="numeric" value="2">
+              <span class="field__hint">四条边使用相同座位数，总数自动为每边 × 4。</span>
+            </div>
+          </div>
+
+          <div class="tpl-config-fields" data-tpl-fields="rows" hidden>
+            <div class="field">
+              <label class="field__label" for="tplRowsRows">排数（1–3）</label>
+              <input class="input" id="tplRowsRows" type="number" min="1" max="3" inputmode="numeric" value="2">
+            </div>
+            <div class="field">
+              <label class="field__label" for="tplRowsCols">每排座位（3–6）</label>
+              <input class="input" id="tplRowsCols" type="number" min="3" max="6" inputmode="numeric" value="6">
+            </div>
+          </div>
+
+          <div class="tpl-preview-box">
+            <div class="tpl-preview-head">
+              <span>实时预览</span>
+              <b id="tplPreviewCount">12 座</b>
+            </div>
+            <div class="tpl-preview-scroll">
+              <div class="tpl-preview-inner" id="tplPreviewMap"></div>
+            </div>
+          </div>
+          <div class="tpl-preview-note" id="tplPreviewNote"></div>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost btn--sm" type="button" data-close>取消</button>
+          <button class="btn btn--primary btn--sm" id="tplSaveBtn" type="submit">保存并应用桌型</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 历史记录 -->
+  <div class="modal" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal__box modal__box--wide">
+      <div class="modal__head" id="historyModalTitle">历史对局与备份</div>
+      <div class="modal__body">
+        <div id="historyCurrent"></div>
+        <div class="history-toolbar">
+          <button class="btn btn--ghost btn--sm" id="btnExportBackup" type="button">导出全部备份</button>
+          <button class="btn btn--ghost btn--sm" id="btnImportBackup" type="button">导入备份</button>
+          <input type="file" id="backupFileInput" accept="application/json,.json" hidden>
+        </div>
+        <div>
+          <div class="summary-block__head">
+            <span class="summary-block__title">已归档对局</span>
+            <span class="badge" id="archiveCount">0 份</span>
+          </div>
+          <div class="archive-list" id="archiveList"></div>
+        </div>
+      </div>
+      <div class="modal__foot">
+        <button class="btn btn--ghost btn--sm" type="button" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="ns-banner">此工具需要 JavaScript 才能分配身份、记录投票和保存数据。</div>
+  </noscript>
+  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="../../assets/js/site-gate.js"></script>
+  <script>
+    /* 主题切换：写回主站同一套 localStorage 键。 */
+    (function () {
+      var btn = document.getElementById('tool-theme');
+      if (!btn) return;
+      function apply(dark) {
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#12181a' : '#f2f5f4';
+        try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      }
+      btn.addEventListener('click', function () {
+        apply(!document.documentElement.classList.contains('dark'));
+      });
+    })();
+  </script>
+</body>
+</html>

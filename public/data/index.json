@@ -183,13 +183,14 @@
       "order": 10
     },
     {
-      "path": "tools/stardy/",
-      "title": "Stardy · 大气探测学",
-      "description": "大气探测学知识卡片：浏览、背诵、问答三种模式，按章节筛选，闪卡翻面自测，学习进度存本机。",
+      "path": "tools/werewolf/",
+      "title": "狼人杀记录",
+      "description": "按真实桌型设定人数与身份，随机发牌并逐人查看；逐轮记录每个人的投票与票型，支持历史归档和 JSON 备份。",
       "tags": [
-        "学习"
+        "工具",
+        "游戏"
       ],
-      "icon": "📡",
+      "icon": "🐺",
       "order": 11
     },
     {
