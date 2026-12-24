@@ -29,12 +29,12 @@
       "order": 2
     },
     {
-      "folder": "shiroha-quiz",
-      "url": "branches/shiroha-quiz/index.html",
-      "title": "Shiroha 刷题",
-      "description": "嫁接自开源项目 Shiroha Quiz 的刷题工具：导入 Word / Excel / TXT / JSON / PDF 题库，支持练习、考试、错题本与收藏，数据保存在浏览器本地，下次打开自动恢复。",
+      "folder": "zhiwen-quiz",
+      "url": "branches/zhiwen-quiz/index.html",
+      "title": "知问题库 · 背题与刷题",
+      "description": "把背题、刷题、错题复习、收藏、限时整卷与统计整合在一处的学习工作台；支持 HTML / TXT / JSON / CSV / DOCX / XLSX 导入、逐题订正、登录后多端同步进度、六套主题与完整备份。",
       "tags": ["学习"],
-      "icon": "📝",
+      "icon": "🧭",
       "order": 3
     },
     {

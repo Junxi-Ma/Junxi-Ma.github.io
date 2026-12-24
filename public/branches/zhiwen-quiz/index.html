@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="cinnabar" data-bg="mountain" data-density="comfortable">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+		<meta name="theme-color" content="#f6f3ec">
+		<meta name="color-scheme" content="light dark">
+		<meta name="description" content="知问题库：支持 HTML/TXT/JSON/Word/Excel 题库导入、背题刷题、错题复习、限时考试与登录后各科进度多端同步。">
+		<title>知问题库 · 背题与刷题 · Michael</title>
+		<link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+		<link rel="preload" as="image" href="./assets/ink-landscape.webp">
+		<link rel="stylesheet" href="./styles.css">
+		<link rel="stylesheet" href="../../assets/css/site-gate.css">
+		<script>
+			(() => {
+				try {
+					const saved = JSON.parse(localStorage.getItem("zhiwen-quiz-theme") || "null");
+					if (saved && typeof saved === "object") {
+						const root = document.documentElement;
+						if (saved.theme) root.dataset.theme = saved.theme;
+						if (saved.background) root.dataset.bg = saved.background;
+						if (saved.density) root.dataset.density = saved.density;
+					}
+				} catch {}
+			})();
+		</script>
+	</head>
+	<body>
+		<a class="skip-link" href="#app">跳到主要内容</a>
+		<div class="site-shell">
+			<header class="topbar" id="topbar"></header>
+			<main id="app" tabindex="-1">
+				<div class="app-loading">
+					<span class="loading-mark"><i data-lucide="library-big" class="icon icon-30"></i></span>
+					<h1>正在打开知问题库</h1>
+					<p>载入本机记录与内置题库…</p>
+					<div class="loading-bar"><i></i></div>
+				</div>
+			</main>
+		</div>
+
+		<nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="移动端主导航">
+			<a href="#/dashboard" data-mobile-nav="dashboard"><i data-lucide="layout-dashboard" class="icon icon-20"></i><span>总览</span></a>
+			<a href="#/study" data-mobile-nav="study"><i data-lucide="book-open-check" class="icon icon-20"></i><span>练习</span></a>
+			<a href="#/library" data-mobile-nav="library"><i data-lucide="library-big" class="icon icon-20"></i><span>题库</span></a>
+			<a href="#/import" data-mobile-nav="import"><i data-lucide="file-up" class="icon icon-20"></i><span>导入</span></a>
+			<a href="#/records" data-mobile-nav="records"><i data-lucide="chart-no-axes-combined" class="icon icon-20"></i><span>记录</span></a>
+		</nav>
+
+		<dialog id="modal" aria-label="对话框">
+			<div id="modal-body"></div>
+		</dialog>
+		<div id="toast-layer" class="toast-layer" aria-live="polite" aria-atomic="false"></div>
+
+		<noscript>
+			<div class="noscript-card">知问题库需要启用 JavaScript 才能读取题库、保存进度和进行练习。</div>
+		</noscript>
+		<script src="./vendor/lucide.min.js"></script>
+		<script type="module" src="./js/app.js"></script>
+		<script type="module" src="../../assets/js/site-gate.js"></script>
+	</body>
+</html>

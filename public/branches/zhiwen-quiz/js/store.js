@@ -1,0 +1,384 @@
+import { normalizeBank } from "./parser.js";
+
+const DB_NAME = "zhiwen-quiz-studio";
+const DB_VERSION = 1;
+const KV_STORE = "kv";
+const STATE_KEY = "app-state";
+const LOCAL_KEY = "zhiwen-quiz-state-v1";
+const SNAPSHOT_PREFIX = "snapshot:";
+const SNAPSHOT_LOCAL_PREFIX = "zhiwen-quiz-snapshot:";
+
+export const DEFAULT_SETTINGS = {
+	theme: "cinnabar",
+	background: "mountain",
+	customBackground: "",
+	font: "serif",
+	fontSize: 25,
+	lineHeight: 1.9,
+	density: "comfortable",
+	motion: true,
+	autoNext: false,
+	shuffleOptions: false,
+	keyHints: true,
+};
+
+export function createDefaultState() {
+	return {
+		version: 1,
+		activeBankId: "",
+		banks: [],
+		progress: {},
+		daily: {},
+		history: [],
+		examDrafts: {},
+		cloudMeta: {
+			resetAt: "",
+			bankResetAt: {},
+			bankHistoryResetAt: {},
+			syncedAt: "",
+		},
+		settings: { ...DEFAULT_SETTINGS },
+		seedVersion: 0,
+	};
+}
+
+function openDb() {
+	return new Promise((resolve, reject) => {
+		if (!globalThis.indexedDB) {
+			reject(new Error("IndexedDB unavailable"));
+			return;
+		}
+		const request = indexedDB.open(DB_NAME, DB_VERSION);
+		request.onupgradeneeded = () => {
+			const db = request.result;
+			if (!db.objectStoreNames.contains(KV_STORE)) db.createObjectStore(KV_STORE);
+		};
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+	});
+}
+
+async function idbGet(key) {
+	const db = await openDb();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(KV_STORE, "readonly");
+		const request = tx.objectStore(KV_STORE).get(key);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+		tx.oncomplete = () => db.close();
+		tx.onerror = () => {
+			db.close();
+			reject(tx.error);
+		};
+	});
+}
+
+async function idbPut(key, value) {
+	const db = await openDb();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(KV_STORE, "readwrite");
+		tx.objectStore(KV_STORE).put(value, key);
+		tx.oncomplete = () => {
+			db.close();
+			resolve();
+		};
+		tx.onerror = () => {
+			const error = tx.error;
+			db.close();
+			reject(error);
+		};
+		tx.onabort = () => {
+			const error = tx.error || new Error("IndexedDB transaction aborted");
+			db.close();
+			reject(error);
+		};
+	});
+}
+
+function readLocalState() {
+	try {
+		const raw = localStorage.getItem(LOCAL_KEY);
+		return raw ? JSON.parse(raw) : null;
+	} catch {
+		return null;
+	}
+}
+
+function writeLocalState(state) {
+	try {
+		const serialized = JSON.stringify(state);
+		if (serialized.length <= 4_200_000) {
+			localStorage.setItem(LOCAL_KEY, serialized);
+			return true;
+		}
+	} catch {
+		/* The primary store remains IndexedDB. */
+	}
+	return false;
+}
+
+function migrateState(input) {
+	const defaults = createDefaultState();
+	const state = input && typeof input === "object" ? input : {};
+	const merged = {
+		...defaults,
+		...state,
+		settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
+		progress: state.progress && typeof state.progress === "object" ? state.progress : {},
+		daily: state.daily && typeof state.daily === "object" ? state.daily : {},
+		history: Array.isArray(state.history) ? state.history.slice(0, 200) : [],
+		examDrafts:
+			state.examDrafts && typeof state.examDrafts === "object" ? state.examDrafts : {},
+		cloudMeta:
+			state.cloudMeta && typeof state.cloudMeta === "object"
+				? {
+						resetAt: String(state.cloudMeta.resetAt || ""),
+						bankResetAt:
+							state.cloudMeta.bankResetAt && typeof state.cloudMeta.bankResetAt === "object"
+								? state.cloudMeta.bankResetAt
+								: {},
+						bankHistoryResetAt:
+							state.cloudMeta.bankHistoryResetAt &&
+							typeof state.cloudMeta.bankHistoryResetAt === "object"
+								? state.cloudMeta.bankHistoryResetAt
+								: {},
+						syncedAt: String(state.cloudMeta.syncedAt || ""),
+					}
+				: defaults.cloudMeta,
+		banks: Array.isArray(state.banks)
+			? state.banks.map((bank) => normalizeBank(bank, { id: bank.id }))
+			: [],
+	};
+
+	if (!merged.activeBankId && merged.banks[0]) merged.activeBankId = merged.banks[0].id;
+	if (
+		merged.activeBankId &&
+		!merged.banks.some((bank) => bank.id === merged.activeBankId) &&
+		merged.banks[0]
+	) {
+		merged.activeBankId = merged.banks[0].id;
+	}
+	return merged;
+}
+
+export async function loadState() {
+	let stored = null;
+	let storage = "indexeddb";
+	try {
+		stored = await idbGet(STATE_KEY);
+	} catch {
+		storage = "localstorage";
+		stored = readLocalState();
+	}
+	return {
+		state: migrateState(stored),
+		storage,
+		hadStoredState: Boolean(stored),
+	};
+}
+
+let saveChain = Promise.resolve();
+let lastWriteAt = 0;
+
+export function persistState(state) {
+	const snapshot =
+		typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state));
+	const localOk = writeLocalState(snapshot);
+	saveChain = saveChain
+		.catch(() => {})
+		.then(async () => {
+			try {
+				await idbPut(STATE_KEY, snapshot);
+				lastWriteAt = Date.now();
+				return { ok: true, backend: "indexeddb", localBackup: localOk };
+			} catch {
+				lastWriteAt = Date.now();
+				return { ok: localOk, backend: "localstorage", localBackup: localOk };
+			}
+		});
+	return saveChain;
+}
+
+export async function clearStoredState() {
+	try {
+		await idbPut(STATE_KEY, createDefaultState());
+	} catch {
+		/* ignore */
+	}
+	try {
+		localStorage.removeItem(LOCAL_KEY);
+	} catch {
+		/* ignore */
+	}
+}
+
+export async function loadSnapshot(key) {
+	const normalized = String(key || "").trim();
+	if (!normalized) return null;
+	try {
+		const stored = await idbGet(`${SNAPSHOT_PREFIX}${normalized}`);
+		if (stored !== undefined && stored !== null) return stored;
+	} catch {
+		/* Fall through to localStorage snapshot. */
+	}
+	try {
+		const raw = localStorage.getItem(`${SNAPSHOT_LOCAL_PREFIX}${normalized}`);
+		return raw ? JSON.parse(raw) : null;
+	} catch {
+		return null;
+	}
+}
+
+export async function saveSnapshot(key, value) {
+	const normalized = String(key || "").trim();
+	if (!normalized) return false;
+	const snapshot =
+		typeof structuredClone === "function"
+			? structuredClone(value)
+			: JSON.parse(JSON.stringify(value));
+	let saved = false;
+	try {
+		await idbPut(`${SNAPSHOT_PREFIX}${normalized}`, snapshot);
+		saved = true;
+	} catch {
+		/* Fall through to localStorage snapshot. */
+	}
+	try {
+		const serialized = JSON.stringify(snapshot);
+		if (serialized.length <= 2_000_000) {
+			localStorage.setItem(`${SNAPSHOT_LOCAL_PREFIX}${normalized}`, serialized);
+			saved = true;
+		} else {
+			localStorage.removeItem(`${SNAPSHOT_LOCAL_PREFIX}${normalized}`);
+		}
+	} catch {
+		/* IndexedDB remains the authoritative snapshot store when available. */
+	}
+	return saved;
+}
+
+export function progressKey(bankId, questionId) {
+	return `${bankId}::${questionId}`;
+}
+
+export function getProgress(state, bankId, questionId) {
+	return (
+		state.progress[progressKey(bankId, questionId)] || {
+			status: "",
+			attempts: 0,
+			correct: 0,
+			wrong: 0,
+			favorite: false,
+			note: "",
+			lastAt: "",
+		}
+	);
+}
+
+export function updateProgress(state, bankId, questionId, patch) {
+	const key = progressKey(bankId, questionId);
+	const previous = getProgress(state, bankId, questionId);
+	state.progress[key] = {
+		...previous,
+		...patch,
+		updatedAt: new Date().toISOString(),
+	};
+	return state.progress[key];
+}
+
+export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.json") {
+	let changed = false;
+	try {
+		const response = await fetch(manifestUrl, { cache: "no-cache" });
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const manifest = await response.json();
+		const version = Number(manifest.version) || 1;
+		const entries = Array.isArray(manifest.banks) ? manifest.banks : [];
+		for (const entry of entries) {
+			const fileUrl = new URL(entry.file, new URL(manifestUrl, location.href)).href;
+			const existing = state.banks.find(
+				(bank) => bank.id === entry.id || bank.sourceMeta?.seedFile === entry.file,
+			);
+			if (existing) continue;
+			const rawResponse = await fetch(fileUrl, { cache: "no-cache" });
+			if (!rawResponse.ok) throw new Error(`题库文件载入失败：HTTP ${rawResponse.status}`);
+			const raw = await rawResponse.json();
+			const rawId = raw.id || `seed-${entry.file.replace(/\W+/g, "-")}`;
+			if (state.banks.some((bank) => bank.id === rawId)) continue;
+			const bank = normalizeBank(raw, { id: rawId });
+			bank.builtIn = true;
+			bank.sourceMeta = {
+				...(bank.sourceMeta || {}),
+				type: "builtin",
+				seedFile: entry.file,
+				seedVersion: version,
+			};
+			state.banks.push(bank);
+			changed = true;
+		}
+		state.seedVersion = Math.max(state.seedVersion || 0, version);
+		if (!state.activeBankId || !state.banks.some((bank) => bank.id === state.activeBankId)) {
+			state.activeBankId = state.banks[0]?.id || "";
+			changed = true;
+		}
+	} catch (error) {
+		if (!state.banks.length) throw error;
+		console.warn("[知问] 内置题库同步失败，继续使用本地副本：", error);
+	}
+	return changed;
+}
+
+export function activeBank(state) {
+	return state.banks.find((bank) => bank.id === state.activeBankId) || state.banks[0] || null;
+}
+
+export function bankStats(bank, state) {
+	const result = {
+		total: bank?.questions?.length || 0,
+		mastered: 0,
+		wrong: 0,
+		review: 0,
+		favorite: 0,
+		attempts: 0,
+		correct: 0,
+		accuracy: null,
+	};
+	if (!bank) return result;
+	for (const question of bank.questions) {
+		const progress = getProgress(state, bank.id, question.id);
+		if (progress.status === "correct") result.mastered += 1;
+		else if (progress.status === "wrong") result.wrong += 1;
+		else if (progress.status === "review") result.review += 1;
+		if (progress.favorite) result.favorite += 1;
+		result.attempts += Number(progress.attempts) || 0;
+		result.correct += Number(progress.correct) || 0;
+	}
+	result.accuracy = result.attempts ? Math.round((result.correct / result.attempts) * 100) : null;
+	return result;
+}
+
+export function todayStats(state, bankId = "") {
+	const today = new Date();
+	const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+	const day = state.daily?.[dayKey] || {};
+	const keys = Object.keys(day).filter((key) => !bankId || key === bankId || key.startsWith(`${bankId}::`));
+	const result = { answered: 0, correct: 0, wrong: 0, accuracy: null };
+	for (const key of keys) {
+		result.answered += Number(day[key]?.answered) || 0;
+		result.correct += Number(day[key]?.correct) || 0;
+	}
+	result.wrong = Math.max(0, result.answered - result.correct);
+	result.accuracy = result.answered
+		? Math.round((result.correct / result.answered) * 100)
+		: null;
+	return result;
+}
+
+export function addHistory(state, record) {
+	state.history.unshift({
+		id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+		createdAt: new Date().toISOString(),
+		...record,
+	});
+	state.history = state.history.slice(0, 200);
+}
