@@ -31,6 +31,7 @@ export function createDefaultState() {
 		daily: {},
 		history: [],
 		examDrafts: {},
+		deletedBanks: {},
 		cloudMeta: {
 			resetAt: "",
 			bankResetAt: {},
@@ -129,6 +130,8 @@ function migrateState(input) {
 		history: Array.isArray(state.history) ? state.history.slice(0, 200) : [],
 		examDrafts:
 			state.examDrafts && typeof state.examDrafts === "object" ? state.examDrafts : {},
+		deletedBanks:
+			state.deletedBanks && typeof state.deletedBanks === "object" ? state.deletedBanks : {},
 		cloudMeta:
 			state.cloudMeta && typeof state.cloudMeta === "object"
 				? {
@@ -286,6 +289,23 @@ export function updateProgress(state, bankId, questionId, patch) {
 	return state.progress[key];
 }
 
+function mergeSeedQuestionMetadata(existing, incoming) {
+	const merged = { ...existing };
+	for (const key of [
+		"category",
+		"categoryNo",
+		"sources",
+		"origin",
+		"examRefs",
+		"tags",
+	]) {
+		if (incoming[key] !== undefined) {
+			merged[key] = structuredClone(incoming[key]);
+		}
+	}
+	return merged;
+}
+
 export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.json") {
 	let changed = false;
 	try {
@@ -296,27 +316,71 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 		const entries = Array.isArray(manifest.banks) ? manifest.banks : [];
 		for (const entry of entries) {
 			const fileUrl = new URL(entry.file, new URL(manifestUrl, location.href)).href;
+			const archived = Object.values(state.deletedBanks || {}).find(
+				(item) =>
+					item?.id === entry.id ||
+					item?.bank?.id === entry.id ||
+					item?.bank?.sourceMeta?.seedFile === entry.file,
+			);
+			if (archived) continue;
 			const existing = state.banks.find(
 				(bank) => bank.id === entry.id || bank.sourceMeta?.seedFile === entry.file,
 			);
-			if (existing) continue;
+			const seeded =
+				existing &&
+				(existing.builtIn ||
+					existing.sourceMeta?.type === "builtin" ||
+					existing.sourceMeta?.seedFile === entry.file);
+			if (existing && !seeded) continue;
+			if (
+				existing &&
+				Number(existing.sourceMeta?.seedVersion) >= version
+			) {
+				continue;
+			}
 			const rawResponse = await fetch(fileUrl, { cache: "no-cache" });
 			if (!rawResponse.ok) throw new Error(`题库文件载入失败：HTTP ${rawResponse.status}`);
 			const raw = await rawResponse.json();
 			const rawId = raw.id || `seed-${entry.file.replace(/\W+/g, "-")}`;
-			if (state.banks.some((bank) => bank.id === rawId)) continue;
-			const bank = normalizeBank(raw, { id: rawId });
-			bank.builtIn = true;
-			bank.sourceMeta = {
-				...(bank.sourceMeta || {}),
+			if (!existing && state.banks.some((bank) => bank.id === rawId)) continue;
+			const incoming = normalizeBank(raw, { id: rawId });
+			incoming.builtIn = true;
+			incoming.sourceMeta = {
+				...(incoming.sourceMeta || {}),
 				type: "builtin",
 				seedFile: entry.file,
 				seedVersion: version,
 			};
-			state.banks.push(bank);
+			if (existing) {
+				const incomingById = new Map(
+					incoming.questions.map((question) => [question.id, question]),
+				);
+				const questions = existing.questions.map((question) => {
+					const fresh = incomingById.get(question.id);
+					if (!fresh) return question;
+					incomingById.delete(question.id);
+					return mergeSeedQuestionMetadata(question, fresh);
+				});
+				questions.push(...incomingById.values());
+				const updated = {
+					...existing,
+					builtIn: true,
+					questions,
+					sourceMeta: {
+						...(existing.sourceMeta || {}),
+						...incoming.sourceMeta,
+					},
+				};
+				state.banks[state.banks.indexOf(existing)] = updated;
+			} else {
+				state.banks.push(incoming);
+			}
 			changed = true;
 		}
-		state.seedVersion = Math.max(state.seedVersion || 0, version);
+		if ((state.seedVersion || 0) < version) {
+			state.seedVersion = version;
+			changed = true;
+		}
 		if (!state.activeBankId || !state.banks.some((bank) => bank.id === state.activeBankId)) {
 			state.activeBankId = state.banks[0]?.id || "";
 			changed = true;

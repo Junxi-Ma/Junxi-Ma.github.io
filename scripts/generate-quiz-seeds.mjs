@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+	MILITARY_UNIT_LABELS,
+	normalizeMilitarySources,
+} from "../public/branches/zhiwen-quiz/js/parser.js";
 
 const [partyFile, militaryFile, outputRoot] = process.argv.slice(2);
+const SEED_VERSION = 2;
 
 if (!partyFile || !militaryFile || !outputRoot) {
 	console.error(
@@ -131,7 +136,7 @@ function parseParty(source) {
 			note: compactText(item.note ?? ""),
 			category: "党课培训试题库",
 			categoryNo: null,
-			sources: ["原卷文字版", ...pageTags],
+			sources: ["原卷文字版"],
 			media: [],
 			tags: [...new Set([pageTags.join(" · "), keys.length > 1 ? "多选" : ""].filter(Boolean))],
 		};
@@ -179,6 +184,9 @@ function parseMilitary(source) {
 		fs.writeFileSync(path.join(figureDir, name), bytes);
 	}
 
+	const unitByNo = new Map(
+		(raw.units ?? []).map((unit) => [Number(unit.no), compactText(unit.label)]),
+	);
 	const questions = raw.questions.map((item) => {
 		const keys = toChoiceKeys(item.answer);
 		const options = (item.options ?? []).map(([key, text]) => ({
@@ -197,6 +205,13 @@ function parseMilitary(source) {
 			.split(/[；;\n]+/)
 			.map(compactText)
 			.filter(Boolean);
+		const rawUnit = compactText(item.unit ?? "");
+		const numericUnit = /^\d+$/.test(rawUnit) ? Number(rawUnit) : Number(item.unit_no);
+		const unitNo = Number(item.unit_no ?? numericUnit);
+		const unitLabel =
+			rawUnit && !/^\d+$/.test(rawUnit)
+				? rawUnit
+				: unitByNo.get(unitNo) || MILITARY_UNIT_LABELS[unitNo - 1] || rawUnit || "未分类";
 
 		return {
 			id: `mil-${item.id}`,
@@ -214,9 +229,9 @@ function parseMilitary(source) {
 					: [],
 			explanation: compactText(item.explanation ?? ""),
 			note: compactText(item.note ?? ""),
-			category: compactText(item.unit ?? "未分类"),
-			categoryNo: item.unit_no ?? null,
-			sources: Array.isArray(item.sources) ? item.sources.map(String) : [],
+			category: unitLabel,
+			categoryNo: Number.isFinite(unitNo) && unitNo > 0 ? unitNo : null,
+			sources: normalizeMilitarySources(item.sources),
 			media: item.figure
 				? [
 						{
@@ -293,7 +308,7 @@ fs.writeFileSync(
 	path.join(dataDir, "banks-index.json"),
 	`${JSON.stringify(
 		{
-			version: 1,
+			version: SEED_VERSION,
 			banks: [
 				{
 					id: party.id,

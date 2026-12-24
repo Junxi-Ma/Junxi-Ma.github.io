@@ -477,6 +477,30 @@ svg.icon-38 { width: 38px; height: 38px; }
 	margin-left: auto;
 }
 
+.branch-return-btn {
+	height: 38px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	flex: none;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--surface);
+	color: var(--ink-soft);
+	font-size: 12px;
+	font-weight: 650;
+	white-space: nowrap;
+	transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.branch-return-btn:hover {
+	border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+	background: var(--surface-2);
+	color: var(--accent);
+}
+
 .bank-switcher {
 	display: flex;
 	align-items: center;
@@ -3929,6 +3953,61 @@ body:has(.view-study.focus-mode) .topbar {
 	margin-right: auto;
 }
 
+.deleted-banks-section {
+	margin-top: 22px;
+	padding: 18px;
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--radius-md);
+	background: var(--surface-2);
+}
+
+.deleted-bank-list {
+	display: grid;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.deleted-bank-row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 11px;
+	padding: 11px 12px;
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	background: var(--surface);
+}
+
+.deleted-bank-icon {
+	width: 34px;
+	height: 34px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 9px;
+	background: var(--surface-3);
+	color: var(--muted);
+}
+
+.deleted-bank-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.deleted-bank-copy b {
+	overflow: hidden;
+	font-family: var(--font-serif);
+	font-size: 15px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.deleted-bank-copy small {
+	color: var(--muted);
+	font-size: 11px;
+}
+
 /* Import */
 
 .import-layout {
@@ -6995,6 +7074,15 @@ html:not([data-motion="1"]) * {
 		display: none;
 	}
 
+	.branch-return-btn {
+		width: 38px;
+		padding: 0;
+	}
+
+	.branch-return-btn span {
+		display: none;
+	}
+
 	.study-layout {
 		grid-template-columns: 190px minmax(0, 1fr) 272px;
 		gap: 13px;
@@ -7391,6 +7479,15 @@ html:not([data-motion="1"]) * {
 
 	.bank-card {
 		padding: 16px;
+	}
+
+	.deleted-bank-row {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.deleted-bank-row .btn {
+		grid-column: 1 / -1;
+		width: 100%;
 	}
 
 	.study-page-head {

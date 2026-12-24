@@ -11,6 +11,88 @@ export const TYPE_LABELS = {
 
 export const TYPE_ORDER = ["single", "multiple", "judge", "blank", "short", "essay"];
 
+export const MILITARY_UNIT_LABELS = [
+	"一、绪论",
+	"二、军用地图基础",
+	"三、坐标网及其应用",
+	"四、地物符号",
+	"五、地貌的表示",
+	"六、地貌的识别",
+	"七、地貌的判读",
+	"八、方位角与偏角",
+	"九、地图分幅与编号",
+	"十、海图",
+	"十一、现地用图",
+	"十二、简易沙盘制作",
+	"十三、军队标号",
+	"十四、高新技术（遥感·航空·数字地图）",
+];
+
+const MILITARY_SOURCE_KEYS = [
+	"平台",
+	"辅导书",
+	"刷题版",
+	"课堂习题1",
+	"王奇胜题库",
+	"王奇胜题库系统",
+	"王奇胜试题库",
+	"MOOC",
+	"选择题试卷第一套",
+	"高新技术专题",
+	"2020-2021 A卷",
+	"2022-2023 A卷",
+	"2022-2023 B卷",
+	"2023-2024 A卷",
+	"2023-2024 B卷",
+];
+
+const MILITARY_SOURCE_LABELS = {
+	平台: "平台题库",
+	王奇胜题库: "王奇胜题库（Word）",
+	王奇胜题库系统: "王奇胜题库系统（PDF）",
+	王奇胜试题库: "王奇胜试题库",
+	MOOC: "MOOC题库",
+	"2020-2021 A卷": "2020—2021 A卷",
+	"2022-2023 A卷": "2022—2023 A卷",
+	"2022-2023 B卷": "2022—2023 B卷",
+	"2023-2024 A卷": "2023—2024 A卷",
+	"2023-2024 B卷": "2023—2024 B卷",
+};
+
+const MILITARY_SOURCE_RANK = new Map();
+for (const [index, key] of MILITARY_SOURCE_KEYS.entries()) {
+	MILITARY_SOURCE_RANK.set(key, index);
+	MILITARY_SOURCE_RANK.set(MILITARY_SOURCE_LABELS[key] || key, index);
+}
+
+export function sortSourceList(input) {
+	const values = Array.isArray(input)
+		? input
+		: typeof input === "string"
+			? input.split(/[、,，;；]+/)
+			: [];
+	return [...new Set(values.map(cleanText).filter(Boolean))].sort((a, b) => {
+		const aRank = MILITARY_SOURCE_RANK.get(a);
+		const bRank = MILITARY_SOURCE_RANK.get(b);
+		if (aRank !== undefined || bRank !== undefined) {
+			return (aRank ?? Number.MAX_SAFE_INTEGER) - (bRank ?? Number.MAX_SAFE_INTEGER);
+		}
+		return a.localeCompare(b, "zh-CN");
+	});
+}
+
+export function normalizeMilitarySources(input) {
+	const values = Array.isArray(input)
+		? input
+		: typeof input === "string"
+			? input.split(/[、,，;；]+/)
+			: [];
+	const labels = [...new Set(values.map(cleanText).filter(Boolean))].map(
+		(value) => MILITARY_SOURCE_LABELS[value] || value,
+	);
+	return sortSourceList(labels);
+}
+
 const TYPE_ALIASES = new Map([
 	["single", "single"],
 	["单选", "single"],
@@ -335,9 +417,19 @@ export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
 	const rawNumber = raw.number ?? raw.num ?? raw.no ?? raw.index;
 	const parsedNumber = Number.parseInt(String(rawNumber ?? ""), 10);
 	const number = Number.isFinite(parsedNumber) && parsedNumber > 0 ? parsedNumber : index + 1;
-	const category = cleanText(
-		raw.category ?? raw.unit ?? raw.chapter ?? raw.topic ?? raw["分类"] ?? raw["章节"] ?? defaults.category ?? "",
-	);
+	const categoryCandidates = [
+		raw.category,
+		raw.unit,
+		raw.chapter,
+		raw.topic,
+		raw["分类"],
+		raw["章节"],
+		defaults.category,
+	]
+		.map(cleanText)
+		.filter(Boolean);
+	const category =
+		categoryCandidates.find((value) => !/^\d+$/.test(value)) || categoryCandidates[0] || "";
 	const sourcesValue = raw.sources ?? raw.source ?? raw["来源"];
 	const sources = Array.isArray(sourcesValue)
 		? sourcesValue.map(cleanText).filter(Boolean)
@@ -364,10 +456,12 @@ export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
 		),
 		note: cleanText(raw.note ?? raw.remark ?? raw.comment ?? raw["备注"] ?? raw["校对"] ?? ""),
 		category,
-		categoryNo:
-			raw.categoryNo !== undefined && raw.categoryNo !== null
-				? Number(raw.categoryNo)
-				: null,
+		categoryNo: (() => {
+			const value = raw.categoryNo ?? raw.unit_no ?? raw.chapterNo ?? raw.sectionNo;
+			if (value === undefined || value === null || value === "") return null;
+			const number = Number(value);
+			return Number.isFinite(number) ? number : null;
+		})(),
 		sources,
 		media: normalizeMedia(raw, defaults.figures),
 		tags,
@@ -397,6 +491,51 @@ export function normalizeBank(rawInput, defaults = {}) {
 	const questions = questionInput
 		.map((question, index) => normalizeQuestion(question, index, { ...defaults, figures }))
 		.filter((question) => question.stem);
+	for (const question of questions) {
+		if (question.sources.some((source) => /^原卷第\d+页$/.test(source))) {
+			const cleaned = question.sources.filter((source) => !/^原卷第\d+页$/.test(source));
+			question.sources = cleaned.length ? cleaned : ["原卷文字版"];
+		}
+	}
+	const isMilitaryBank =
+		String(raw.id || "") === "military-topography" ||
+		/军事地形学/.test(
+			cleanText(
+				[
+					raw.subject,
+					raw.name,
+					raw.title,
+					raw.meta?.subject,
+					raw.meta?.title,
+					defaults.subject,
+					defaults.name,
+				].join(" "),
+			),
+		) ||
+		questionInput.some(
+			(item) =>
+				item &&
+				typeof item === "object" &&
+				(Object.hasOwn(item, "unit_no") || Object.hasOwn(item, "exam_refs")),
+		);
+	if (isMilitaryBank) {
+		for (const question of questions) {
+			const numericCategory = /^\d+$/.test(question.category)
+				? Number(question.category)
+				: null;
+			const categoryNo =
+				Number.isFinite(question.categoryNo) && question.categoryNo > 0
+					? question.categoryNo
+					: numericCategory || MILITARY_UNIT_LABELS.indexOf(question.category) + 1;
+			if (categoryNo > 0 && MILITARY_UNIT_LABELS[categoryNo - 1]) {
+				question.category = MILITARY_UNIT_LABELS[categoryNo - 1];
+				question.categoryNo = categoryNo;
+			}
+			if (question.sources.length) {
+				question.sources = normalizeMilitarySources(question.sources);
+			}
+		}
+	}
 
 	const questionIds = new Set(questions.map((question) => question.id));
 	const papers = (Array.isArray(raw.papers) ? raw.papers : [])
@@ -1154,14 +1293,11 @@ function legacyHtmlQuestions(items, extras, options) {
 						explanation: item.explanation ?? item.analysis ?? "",
 						note: item.note ?? item.remark ?? "",
 						category: item.category ?? options.category ?? "",
-						sources: [
-							...(Array.isArray(item.sources)
-								? item.sources
-								: item.source
-									? [item.source]
-									: []),
-							...pages.map((page) => `原卷第${page}页`),
-						],
+						sources: Array.isArray(item.sources)
+							? item.sources
+							: item.source
+								? [item.source]
+								: ["原卷文字版"],
 						media: normalizeMedia(item, extras.figures),
 						tags: pages.map((page) => `原卷第${page}页`),
 					},
@@ -1224,7 +1360,19 @@ function questionsFromHtmlData(raw, options, strategy, title, warnings) {
 		? bankInput.questions.some((item) => item && typeof item === "object" && item.t && item.q !== undefined)
 		: false;
 	if (legacy) {
-		const questions = legacyHtmlQuestions(bankInput.questions, options.extras || {}, options);
+		const legacyOptions = {
+			...options,
+			category:
+				options.category ||
+				(/入党考试|党课培训/.test(`${title} ${options.fileName || ""} ${options.bankName || ""}`)
+					? "党课培训试题库"
+					: ""),
+		};
+		const questions = legacyHtmlQuestions(
+			bankInput.questions,
+			options.extras || {},
+			legacyOptions,
+		);
 		const bank = normalizeBank(
 			{
 				id: options.bankId || `html-${stableHash(sourceName)}`,

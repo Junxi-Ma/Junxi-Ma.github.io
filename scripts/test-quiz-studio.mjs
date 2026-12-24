@@ -18,6 +18,7 @@ import {
 	markProgressReset,
 	mergeBankPayload,
 } from "../public/branches/zhiwen-quiz/js/sync-core.js";
+import { ensureSeedBanks } from "../public/branches/zhiwen-quiz/js/store.js";
 
 const branchRoot = path.resolve("public/branches/zhiwen-quiz");
 
@@ -72,6 +73,36 @@ assert.deepEqual(
 );
 assert.deepEqual(legacy.questions[0].blanks[0].accepted, ["工人阶级", "中国工人阶级"]);
 assert.deepEqual(legacy.questions[1].answerKeys, ["B"]);
+assert.deepEqual(legacy.questions[0].sources, ["原卷文字版"]);
+assert.deepEqual(legacy.questions[1].sources, ["原卷文字版"]);
+
+const structuredMilitaryHtml = `<!doctype html><html><head><title>军事地形学 · 测试</title></head><body>
+<script id="bank-data" type="application/json">${JSON.stringify({
+	meta: { title: "军事地形学 · 测试" },
+	units: [{ no: 3, label: "三、坐标网及其应用" }],
+	questions: [
+		{
+			id: 1,
+			unit_no: 3,
+			unit: "3",
+			category: "3",
+			stem: "坐标网测试题",
+			options: [
+				["A", "正确选项"],
+				["B", "干扰选项"],
+			],
+			answer: "A",
+			sources: ["2022-2023 A卷", "平台"],
+		},
+	],
+})}</script></body></html>`;
+const structuredMilitary = parseHtmlQuestions(structuredMilitaryHtml, {
+	fileName: "military.html",
+});
+assert.equal(structuredMilitary.questions.length, 1);
+assert.equal(structuredMilitary.questions[0].category, "三、坐标网及其应用");
+assert.equal(structuredMilitary.questions[0].categoryNo, 3);
+assert.deepEqual(structuredMilitary.questions[0].sources, ["平台题库", "2022—2023 A卷"]);
 
 const dualBase = parseTextQuestions(IMPORT_TEMPLATES.dualQuestions);
 const dualMerged = mergeAnswerSheet(dualBase.questions, IMPORT_TEMPLATES.dualAnswers);
@@ -90,6 +121,40 @@ assert.equal(party.questions.length, 121);
 assert.equal(military.questions.length, 1192);
 assert.equal(military.papers.length, 5);
 assert.equal(military.questions.filter((question) => question.media.length).length, 21);
+assert.ok(
+	party.questions.every(
+		(question) =>
+			question.category === "党课培训试题库" &&
+			JSON.stringify(question.sources) === JSON.stringify(["原卷文字版"]),
+	),
+);
+assert.equal(new Set(military.questions.map((question) => question.category)).size, 14);
+assert.equal(
+	military.questions.filter((question) => /^\d+$/.test(question.category)).length,
+	0,
+);
+assert.ok(military.questions.every((question) => Number.isInteger(question.categoryNo)));
+assert.deepEqual(military.questions[0].sources, ["辅导书", "刷题版"]);
+const rawMilitarySourceLabels = new Set([
+	"平台",
+	"MOOC",
+	"王奇胜题库",
+	"王奇胜题库系统",
+	"2020-2021 A卷",
+	"2022-2023 A卷",
+	"2022-2023 B卷",
+	"2023-2024 A卷",
+	"2023-2024 B卷",
+]);
+assert.ok(
+	military.questions.every((question) =>
+		question.sources.every((source) => !rawMilitarySourceLabels.has(source)),
+	),
+);
+const manifest = JSON.parse(
+	fs.readFileSync(path.join(branchRoot, "data/banks-index.json"), "utf8"),
+);
+assert.equal(manifest.version, 2);
 
 for (const bank of [party, military]) {
 	assert.equal(new Set(bank.questions.map((question) => question.id)).size, bank.questions.length);
@@ -189,6 +254,140 @@ const historyResult = mergeBankPayload(
 );
 assert.equal(historyResult.payload.historyResetAt, "2026-12-24T04:00:00.000Z");
 assert.equal(Object.keys(historyResult.payload.daily).length, 0);
+
+const oldSeedState = {
+	activeBankId: "military-topography",
+	seedVersion: 1,
+	banks: [
+		{
+			id: "military-topography",
+			name: "军事地形学",
+			subject: "军事地形学",
+			builtIn: true,
+			sourceMeta: { type: "builtin", seedFile: "./military.json", seedVersion: 1 },
+			questions: [
+				{
+					id: "q1",
+					stem: "用户修改后的题干",
+					category: "3",
+					categoryNo: null,
+					sources: ["平台", "原卷第2页"],
+				},
+			],
+			papers: [],
+		},
+	],
+	progress: { "military-topography::q1": { note: "保留我的笔记" } },
+};
+const originalFetch = globalThis.fetch;
+const originalLocation = globalThis.location;
+globalThis.location = { href: "https://seed.test/branches/zhiwen-quiz/" };
+globalThis.fetch = async (url) => {
+	const body = String(url).includes("banks-index")
+		? {
+				version: 2,
+				banks: [
+					{
+						id: "military-topography",
+						file: "./military.json",
+					},
+				],
+			}
+		: {
+				id: "military-topography",
+				name: "军事地形学",
+				subject: "军事地形学",
+				questions: [
+					{
+						id: "q1",
+						number: 1,
+						type: "single",
+						stem: "题库新版题干",
+						options: [
+							{ key: "A", text: "甲" },
+							{ key: "B", text: "乙" },
+						],
+						answerKeys: ["A"],
+						categoryNo: 3,
+						category: "3",
+						sources: ["平台"],
+					},
+					{
+						id: "q2",
+						number: 2,
+						type: "short",
+						stem: "新增题目",
+						answerText: "新增答案",
+						categoryNo: 3,
+						category: "三、坐标网及其应用",
+						sources: ["MOOC"],
+					},
+				],
+				papers: [],
+			};
+	return new Response(JSON.stringify(body), {
+		status: 200,
+		headers: { "Content-Type": "application/json" },
+	});
+};
+try {
+	assert.equal(
+		await ensureSeedBanks(
+			oldSeedState,
+			"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+		),
+		true,
+	);
+	const migrated = oldSeedState.banks[0];
+	assert.equal(migrated.sourceMeta.seedVersion, 2);
+	assert.equal(migrated.questions.length, 2);
+	assert.equal(migrated.questions[0].stem, "用户修改后的题干");
+	assert.equal(migrated.questions[0].category, "三、坐标网及其应用");
+	assert.equal(migrated.questions[0].categoryNo, 3);
+	assert.deepEqual(migrated.questions[0].sources, ["平台题库"]);
+	assert.deepEqual(migrated.questions[1].sources, ["MOOC题库"]);
+	assert.equal(oldSeedState.progress["military-topography::q1"].note, "保留我的笔记");
+	assert.equal(oldSeedState.seedVersion, 2);
+
+	let archivedSeedFetched = false;
+	const archivedState = {
+		activeBankId: "",
+		seedVersion: 2,
+		banks: [],
+		deletedBanks: {
+			"party-exam": {
+				deletedAt: "2026-12-24T05:00:00.000Z",
+				bank: {
+					id: "party-exam",
+					sourceMeta: { type: "builtin", seedFile: "./party.json", seedVersion: 2 },
+				},
+			},
+		},
+	};
+	globalThis.fetch = async (url) => {
+		if (String(url).includes("banks-index")) {
+			return new Response(
+				JSON.stringify({
+					version: 2,
+					banks: [{ id: "party-exam", file: "./party.json" }],
+				}),
+				{ status: 200, headers: { "Content-Type": "application/json" } },
+			);
+		}
+		archivedSeedFetched = true;
+		return new Response("{}", { status: 404 });
+	};
+	await ensureSeedBanks(
+		archivedState,
+		"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+	);
+	assert.equal(archivedSeedFetched, false);
+	assert.equal(archivedState.banks.length, 0);
+} finally {
+	globalThis.fetch = originalFetch;
+	if (originalLocation === undefined) delete globalThis.location;
+	else globalThis.location = originalLocation;
+}
 
 console.log(
 	`知问题库测试通过：${standard.questions.length + compact.questions.length + subjective.questions.length + csv.questions.length + json.questions.length + html.questions.length} 道模板样本，${party.questions.length + military.questions.length} 道内置题，${military.papers.length} 套整卷，HTML 与同步合并校验通过。`,

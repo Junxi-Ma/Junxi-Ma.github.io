@@ -14,6 +14,7 @@ import {
 	parseTextQuestions,
 	stableId,
 	stableHash,
+	sortSourceList,
 	stringifyQuestionsTxt,
 	templateFilename,
 } from "./parser.js";
@@ -391,7 +392,7 @@ function sourceList(bank) {
 	for (const question of bank?.questions || []) {
 		for (const source of question.sources || []) if (source) set.add(source);
 	}
-	return [...set].sort((a, b) => a.localeCompare(b, "zh-CN"));
+	return sortSourceList([...set]);
 }
 
 function categoryList(bank) {
@@ -844,6 +845,9 @@ function topbarHtml() {
 				.join("")}
 		</nav>
 		<div class="topbar-actions">
+			<a class="branch-return-btn" href="/branches/" title="返回分支列表" aria-label="返回分支">
+				${icon("arrow-left", 16)}<span>返回分支</span>
+			</a>
 			<label class="bank-switcher">
 				${icon("graduation-cap", 16)}
 				<select id="top-bank-select" aria-label="切换当前题库">${bankOptions}</select>
@@ -1091,6 +1095,12 @@ function renderStudyLeft(bank, stats, modeCounts) {
 	const categories = categoryList(bank);
 	const types = typeList(bank);
 	const sources = sourceList(bank);
+	const sourceCounts = new Map(sources.map((source) => [source, 0]));
+	for (const question of bank.questions) {
+		for (const source of question.sources || []) {
+			if (sourceCounts.has(source)) sourceCounts.set(source, sourceCounts.get(source) + 1);
+		}
+	}
 	const modeItems = [
 		["study", "book-open-check", "背题", stats.total],
 		["practice", "square-pen", "刷题", stats.total],
@@ -1120,9 +1130,9 @@ function renderStudyLeft(bank, stats, modeCounts) {
 				? renderExamRail(bank)
 				: `
 				<div class="rail-section-title"><span>筛选范围</span><button type="button" data-action="study-reset-filter">重置</button></div>
-				${filterSelectHtml("category", "章节 / 分类", filter.category, categories, `全部分类 · ${bank.questions.length}`)}
+				${filterSelectHtml("category", "章节 / 分类", filter.category, categories.map(([name, count]) => [name, name, count]), `全部分类 · ${bank.questions.length}`)}
 				${filterSelectHtml("type", "题型", filter.type, types.map((item) => [item.type, TYPE_LABELS[item.type], item.count]), "全部题型")}
-				${sources.length ? filterSelectHtml("source", "来源", filter.source, sources.map((source) => [source, source]), "全部来源") : ""}
+				${sources.length > 1 ? filterSelectHtml("source", "来源", filter.source, sources.map((source) => [source, source, sourceCounts.get(source)]), "全部来源") : ""}
 				<label class="rail-field search-field">
 					<span>本轮搜索</span>
 					<div>${icon("search", 15)}<input type="search" data-study-query value="${attr(filter.query)}" placeholder="题干、选项、解析…"></div>
@@ -1492,7 +1502,7 @@ function renderQuestionCard(question) {
 		</div>
 		${
 			question.sources?.length
-				? `<div class="q-source">${icon("book-marked", 14)}<span>来源</span>${question.sources.slice(0, 4).map((source) => `<em>${esc(source)}</em>`).join("")}${question.origin ? `<em>${esc(question.origin)}</em>` : ""}</div>`
+				? `<div class="q-source">${icon("book-marked", 14)}<span>来源</span>${question.sources.map((source) => `<em>${esc(source)}</em>`).join("")}</div>`
 				: ""
 		}
 		${renderMedia(question)}
@@ -1923,7 +1933,7 @@ function ensureExamTimer() {
 
 function renderLibrary() {
 	const query = ui.library.query.trim().toLowerCase();
-	const banks = state.banks.filter((bank) => {
+	const matchesLibrary = (bank) => {
 		const builtIn = Boolean(bank.builtIn || bank.sourceMeta?.type === "builtin");
 		if (ui.library.filter === "builtin" && !builtIn) return false;
 		if (ui.library.filter === "custom" && builtIn) return false;
@@ -1932,7 +1942,14 @@ function renderLibrary() {
 			.join(" ")
 			.toLowerCase()
 			.includes(query);
-	});
+	};
+	const banks = state.banks.filter(matchesLibrary);
+	const activeIds = new Set(state.banks.map((bank) => bank.id));
+	const deletedBanks = Object.entries(state.deletedBanks || {})
+		.map(([id, entry]) => ({ id, ...entry }))
+		.filter((entry) => entry?.bank && !activeIds.has(entry.bank.id || entry.id))
+		.filter((entry) => matchesLibrary(entry.bank))
+		.sort((a, b) => String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")));
 	const totalQuestions = state.banks.reduce((sum, bank) => sum + bank.questions.length, 0);
 	const totalMastered = state.banks.reduce((sum, bank) => sum + bankStats(bank, state).mastered, 0);
 	const cloudView = cloudStatusView();
@@ -1977,6 +1994,32 @@ function renderLibrary() {
 							.join("")}</div>`
 					: renderEmptyState("没有匹配的题库", "调整搜索词或筛选条件，或导入一份新题库。", "folder-search", "导入题库", "navigate", "import")
 			}
+			${
+				deletedBanks.length
+					? `<section class="deleted-banks-section">
+						<div class="section-title-row compact">
+							<div>
+								<span class="section-icon">${icon("archive-restore", 18)}</span>
+								<div><h2>已删除题库</h2><p>题库内容仍保留在本机，需要时可直接恢复。</p></div>
+							</div>
+						</div>
+						<div class="deleted-bank-list">
+							${deletedBanks
+								.map(
+									(entry) => `<article class="deleted-bank-row">
+										<span class="deleted-bank-icon">${icon(entry.bank.icon || "library-big", 19)}</span>
+										<div class="deleted-bank-copy">
+											<b>${esc(entry.bank.name)}</b>
+											<small>${esc(entry.bank.subject || "综合科目")} · ${entry.bank.questions?.length || 0} 题 · 删除于 ${formatDate(entry.deletedAt, true)}</small>
+										</div>
+										<button class="btn btn-secondary btn-small" type="button" data-action="bank-restore" data-bank-id="${attr(entry.bank.id || entry.id)}">${icon("archive-restore", 15)}恢复题库</button>
+									</article>`,
+								)
+								.join("")}
+						</div>
+					</section>`
+					: ""
+			}
 		</section>
 	`;
 	refreshIcons(app);
@@ -2016,7 +2059,7 @@ function renderBankCard(bank) {
 				<button class="icon-btn-small" type="button" data-action="bank-export" data-bank-id="${attr(bank.id)}" title="导出 JSON">${icon("download", 16)}</button>
 				<button class="icon-btn-small" type="button" data-action="bank-export-txt" data-bank-id="${attr(bank.id)}" title="导出 TXT">${icon("file-text", 16)}</button>
 				<button class="icon-btn-small" type="button" data-action="bank-duplicate" data-bank-id="${attr(bank.id)}" title="复制题库">${icon("copy", 16)}</button>
-				${!isBuiltIn ? `<button class="icon-btn-small danger" type="button" data-action="bank-delete" data-bank-id="${attr(bank.id)}" title="删除题库">${icon("trash-2", 16)}</button>` : ""}
+				<button class="icon-btn-small danger" type="button" data-action="bank-delete" data-bank-id="${attr(bank.id)}" title="删除题库">${icon("trash-2", 16)}</button>
 			</div>
 		</article>
 	`;
@@ -3420,6 +3463,7 @@ function normalizeRestoredState(raw) {
 		daily: raw.daily && typeof raw.daily === "object" ? raw.daily : {},
 		history: Array.isArray(raw.history) ? raw.history.slice(0, 200) : [],
 		examDrafts: raw.examDrafts && typeof raw.examDrafts === "object" ? raw.examDrafts : {},
+		deletedBanks: raw.deletedBanks && typeof raw.deletedBanks === "object" ? raw.deletedBanks : {},
 		cloudMeta: raw.cloudMeta && typeof raw.cloudMeta === "object" ? raw.cloudMeta : {},
 		settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
 		seedVersion: Number(raw.seedVersion) || 0,
@@ -4281,12 +4325,19 @@ function handleAction(rawAction, element) {
 		case "bank-delete": {
 			const bank = state.banks.find((item) => item.id === element.dataset.bankId);
 			if (!bank) break;
+			const isBuiltIn = Boolean(bank.builtIn || bank.sourceMeta?.type === "builtin");
 			openModal("confirm", {
 				title: "删除题库",
-				message: `确定删除“${bank.name}”及其 ${bank.questions.length} 道题？题库内容、收藏与该题库的进度将从本地移除，无法撤销。`,
+				message: `确定删除“${bank.name}”及其 ${bank.questions.length} 道题？题库正文会移入“已删除题库”，之后可以恢复；该题库的收藏与学习进度会移除。`,
 				danger: true,
 				confirmLabel: "删除题库",
 				onConfirm: () => {
+					state.deletedBanks ||= {};
+					state.deletedBanks[bank.id] = {
+						deletedAt: new Date().toISOString(),
+						builtIn: isBuiltIn,
+						bank: structuredClone(bank),
+					};
 					state.banks = state.banks.filter((item) => item.id !== bank.id);
 					if (state.activeBankId === bank.id) {
 						state.activeBankId = state.banks[0]?.id || "";
@@ -4301,10 +4352,38 @@ function handleAction(rawAction, element) {
 						delete state.cloudMeta.bankHistoryResetAt[bank.id];
 					void cloud?.deleteBank(bank.id);
 					scheduleSave(0);
-					renderLibrary();
-					toast("题库已删除。", "ok");
+					render();
+					toast("题库已移至“已删除题库”，可随时恢复。", "ok");
 				},
 			});
+			break;
+		}
+		case "bank-restore": {
+			const id = element.dataset.bankId;
+			const archived = state.deletedBanks?.[id];
+			if (!archived?.bank) break;
+			if (state.banks.some((item) => item.id === id)) {
+				delete state.deletedBanks[id];
+				scheduleSave(0);
+				break;
+			}
+			const restored = normalizeBank(structuredClone(archived.bank), { id });
+			restored.id = id;
+			restored.builtIn = Boolean(
+				archived.builtIn ||
+					archived.bank.builtIn ||
+					archived.bank.sourceMeta?.type === "builtin",
+			);
+			state.banks.push(restored);
+			delete state.deletedBanks[id];
+			if (!state.activeBankId) {
+				state.activeBankId = restored.id;
+				resetStudyForBank(restored.id);
+				buildStudyOrder();
+			}
+			scheduleSave(0);
+			render();
+			toast(`已恢复“${restored.name}”。`, "ok");
 			break;
 		}
 		case "new-bank":
