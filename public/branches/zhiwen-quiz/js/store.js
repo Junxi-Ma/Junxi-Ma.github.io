@@ -19,6 +19,8 @@ export const DEFAULT_SETTINGS = {
 	motion: true,
 	autoNext: false,
 	shuffleOptions: false,
+	manualWritten: false,
+	leftCollapsed: false,
 	keyHints: true,
 };
 
@@ -313,8 +315,14 @@ export function updateProgress(state, bankId, questionId, patch) {
 	return state.progress[key];
 }
 
-function mergeSeedQuestionMetadata(existing, incoming) {
+function mergeSeedQuestionMetadata(existing, incoming, previousVersion) {
 	const merged = { ...existing };
+	// v3 only restores missing rubrics. Preserve local corrections and deleted questions.
+	if (incoming.keywords && !existing.keywords && existing.type === incoming.type &&
+		existing.stem === incoming.stem && existing.answerText === incoming.answerText) {
+		merged.keywords = structuredClone(incoming.keywords);
+	}
+	if (previousVersion >= 2) return merged;
 	for (const key of [
 		"category",
 		"categoryNo",
@@ -380,9 +388,9 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 					const fresh = incomingById.get(question.id);
 					if (!fresh) return question;
 					incomingById.delete(question.id);
-					return mergeSeedQuestionMetadata(question, fresh);
+					return mergeSeedQuestionMetadata(question, fresh, existing.sourceMeta?.seedVersion);
 				});
-				questions.push(...incomingById.values());
+				if (!(existing.sourceMeta?.seedVersion >= 2)) questions.push(...incomingById.values());
 				const updated = {
 					...existing,
 					builtIn: true,

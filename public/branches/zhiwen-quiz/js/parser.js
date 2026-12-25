@@ -131,7 +131,7 @@ const TYPE_ALIASES = new Map([
 ]);
 
 const FIELD_RE =
-	/^(?:【?(答案|正确答案|参考答案|解析|答案解析|分析|详解|备注|校对|更正|说明|分类|章节|单元|来源|标签|题型)】?)\s*[:：]\s*(.*)$/i;
+	/^(?:【?(答案|正确答案|参考答案|解析|答案解析|分析|详解|备注|校对|更正|说明|分类|章节|单元|来源|标签|关键词|题型)】?)\s*[:：]\s*(.*)$/i;
 const QUESTION_RE =
 	/^\s*(?:第\s*)?(\d+)\s*(?:题)?\s*[.．、)）]\s*(.*)$/;
 const TYPE_PREFIX_RE =
@@ -304,7 +304,7 @@ function normalizeStringList(value) {
 	return [];
 }
 
-function normalizeBlanks(raw, answerText) {
+function normalizeBlanks(raw, answerText, stem = raw.stem) {
 	const source = raw.blanks ?? raw.blankAnswers ?? raw.acceptedAnswers;
 	const groups = [];
 	if (Array.isArray(source)) {
@@ -339,6 +339,14 @@ function normalizeBlanks(raw, answerText) {
 				.map((value) => ({ accepted: [value] })),
 		);
 	}
+	// Older imports sometimes hold all answers as one enumeration.
+	// Only split an unambiguous one-to-one match. Preserve synonyms and single blanks.
+	if (groups.length === 1 && groups[0].accepted.length === 1) {
+		const count = String(stem || "").match(/_{2,}|＿+/g)?.length || 0;
+		const parts = groups[0].accepted[0].split("、").map(cleanText);
+		if (count > 1 && parts.length === count && parts.every(Boolean))
+			return parts.map((answer) => ({ accepted: [answer] }));
+	}
 	return groups.filter((group) => group.accepted.length);
 }
 
@@ -366,6 +374,24 @@ function normalizeMedia(raw, figures) {
 	if (raw.figure) add(raw.figure);
 	if (raw.image) add(raw.image);
 	return media;
+}
+
+// One row per answer point, one group per required term, alternatives within a group.
+export function parseKeywords(input) {
+	const rows = typeof input === "string" ? input.split(/[|｜\n]/) : input;
+	if (!Array.isArray(rows)) return [];
+	return rows.map((row) => {
+		const terms = typeof row === "string" ? row.split(/[、,，;；]/) : row;
+		if (!Array.isArray(terms)) return [];
+		return terms.map((term) => {
+			const variants = typeof term === "string" ? term.split("/") : term;
+			return Array.isArray(variants) ? variants.map(cleanText).filter(Boolean) : [];
+		}).filter((variants) => variants.length);
+	});
+}
+
+export function formatKeywords(rows = []) {
+	return rows.map((row) => row.map((variants) => variants.join("/")).join("、")).join("|");
 }
 
 export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
@@ -409,9 +435,9 @@ export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
 	if (!stem && answerText && typeof raw.q === "string") stem = cleanText(raw.q);
 	const blanks =
 		type === "blank"
-			? normalizeBlanks(raw, answerText)
+			? normalizeBlanks(raw, answerText, stem)
 			: Array.isArray(raw.blanks) && raw.blanks.length
-				? normalizeBlanks(raw, answerText)
+				? normalizeBlanks(raw, answerText, stem)
 				: [];
 
 	const rawNumber = raw.number ?? raw.num ?? raw.no ?? raw.index;
@@ -450,6 +476,8 @@ export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
 		options,
 		answerKeys: options.length ? answerKeys : [],
 		answerText,
+		...(["short", "essay"].includes(type) && raw.keywords
+			? { keywords: parseKeywords(raw.keywords) } : {}),
 		blanks,
 		explanation: cleanText(
 			raw.explanation ?? raw.analysis ?? raw.analyze ?? raw.solution ?? raw["解析"] ?? "",
@@ -658,6 +686,9 @@ function parseBlock(block) {
 				field = "other";
 			} else if (key === "来源") {
 				raw.sources = value.split(/[、,，;；]+/).map(cleanText).filter(Boolean);
+				field = "other";
+			} else if (key === "关键词") {
+				raw.keywords = value;
 				field = "other";
 			} else if (key === "标签") {
 				raw.tags = value.split(/[、,，;；]+/).map(cleanText).filter(Boolean);
@@ -1274,6 +1305,7 @@ function legacyHtmlQuestions(items, extras, options) {
 						rawNumber: item.raw ?? item.num ?? index + 1,
 						type,
 						originalType: item.t,
+						keywords: item.keys,
 						stem: item.q,
 						options: optionsList,
 						answerKeys: keys,
@@ -1787,8 +1819,9 @@ export function stringifyQuestionsTxt(bank, includeAnswers = true) {
 				question.answerKeys.length && ["single", "multiple", "judge"].includes(question.type)
 					? question.answerKeys.join("")
 					: "";
-			lines.push(`答案：${compactKeys || question.answerText.replace(/\n/g, " / ")}`);
+			lines.push(`答案：${compactKeys || question.answerText.replace(/\n/g, "|")}`);
 		}
+		if (includeAnswers && question.keywords?.length) lines.push(`关键词：${formatKeywords(question.keywords)}`);
 		if (includeAnswers && question.explanation) lines.push(`解析：${question.explanation.replace(/\n/g, " ")}`);
 		if (includeAnswers && question.note) lines.push(`备注：${question.note.replace(/\n/g, " ")}`);
 		if (question.category) lines.push(`分类：${question.category}`);
@@ -1824,7 +1857,15 @@ D. 无关内容
 A. 正确
 B. 错误
 答案：A
-解析：间隔复习有助于形成长期记忆。`,
+解析：间隔复习有助于形成长期记忆。
+
+5. [简答题] 如何安排复习？
+答案：制定计划|定期复盘
+关键词：计划|复盘/回顾
+
+6. [论述题] 结合经历谈谈如何改进学习方法。
+答案：先确定目标，再通过练习发现问题，最后复盘改进。
+关键词：目标、练习、复盘/回顾`,
 	compact: `1.党的根本宗旨是什么？
 A.全心全意为人民服务
 B.追求个人利益
@@ -1841,14 +1882,14 @@ D.以上都不是
 答案:正确`,
 	subjective: `1. [简答题] 简述制定学习计划时应考虑的因素。
 答案：目标范围|时间安排|薄弱环节|复盘周期
-解析：答案按关键词辅助评分，提交后仍可人工改判。
+关键词：目标|时间|薄弱环节|复盘/回顾
 
 2. [论述题] 结合自身实际，谈谈如何把理论学习转化为实际行动。
 答案：
 第一，明确学习目标，制定可执行的计划。
 第二，联系实际，在学习与工作中检验理解。
 第三，定期复盘，针对薄弱点持续改进。
-解析：主观题先自评，再决定标记为“已掌握”或“待复习”。`,
+关键词：学习目标|联系实际|复盘/回顾、改进`,
 	dualQuestions: `1. 中国共产党成立于哪一年？
 A. 1920年
 B. 1921年

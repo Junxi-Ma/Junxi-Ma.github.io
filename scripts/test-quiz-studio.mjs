@@ -23,15 +23,35 @@ import {
 	restoreSeedBank,
 } from "../public/branches/zhiwen-quiz/js/store.js";
 
+import { blankMatches, gradeWritten, shuffledKeys, displayOptions } from "../public/branches/zhiwen-quiz/js/study.js";
+
 const branchRoot = path.resolve("public/branches/zhiwen-quiz");
 
 const standard = parseTextQuestions(IMPORT_TEMPLATES.standard);
 assert.deepEqual(
 	standard.questions.map((question) => question.type),
-	["single", "multiple", "blank", "judge"],
+	["single", "multiple", "blank", "judge", "short", "essay"],
 );
 assert.deepEqual(standard.questions[1].answerKeys, ["A", "B", "C"]);
 assert.equal(standard.warnings.length, 0);
+const choice = standard.questions[0];
+const originalOptions = structuredClone(choice.options);
+for (const random of [0, 0.5, 0.999]) {
+	const keys = shuffledKeys(choice.options, () => random);
+	assert.notDeepEqual(keys, ["A", "B", "C", "D"]);
+	const shown = displayOptions(choice, keys);
+	assert.deepEqual(shown.map((o) => o.label), ["A", "B", "C", "D"]);
+	assert.equal(shown.find((o) => o.key === "B").text, originalOptions[1].text);
+	assert.deepEqual(choice.options, originalOptions);
+}
+assert.equal(gradeWritten(standard.questions[4], "我会安排计划，然后回顾。").score, 100);
+assert.equal(gradeWritten(standard.questions[4], "复盘").correct, false);
+const rubric = { keywords: [[["甲"], ["乙"], ["丙"], ["丁"], ["戊"]]] };
+assert.equal(gradeWritten(rubric, "甲乙丙丁").correct, true);
+assert.equal(gradeWritten(rubric, "甲乙丙").correct, false);
+assert.equal(gradeWritten({ answerText: "1.5" }, "15").correct, false);
+assert.equal(blankMatches("不是工人阶级", { accepted: ["工人阶级"] }), false);
+assert.equal(blankMatches("中国工人阶级。", { accepted: ["工人阶级", "中国工人阶级"] }), true);
 
 const compact = parseTextQuestions(IMPORT_TEMPLATES.compact);
 assert.equal(compact.questions.length, 4);
@@ -64,12 +84,13 @@ const DB=[
   {"id":0,"t":"f","p":[1],"num":1,"raw":1,"q":"中国共产党是＿的先锋队。","a":["工人阶级"],"note":"别名"},
   {"id":1,"t":"c","p":[1],"num":2,"raw":2,"q":"选择正确项","a":"B","opts":["甲","乙","丙"]},
   {"id":2,"t":"j","p":[2],"num":1,"raw":3,"q":"判断语句","a":"A","opts":["正确","错误"]},
-  {"id":3,"t":"s","p":[2],"num":2,"raw":4,"q":"简答题","a":["要点一","要点二"]}
+  {"id":3,"t":"s","p":[2],"num":2,"raw":4,"q":"简答题","a":["要点一","要点二"],"keys":[[["甲","要点一"]],[["乙","要点二"]]]}
 ];
 const aliases={1:[['中国工人阶级']]};
 </script></body></html>`;
 const legacy = parseHtmlQuestions(legacyHtml, { fileName: "legacy.html" });
 assert.equal(legacy.questions.length, 4);
+assert.equal(gradeWritten(legacy.questions[3], "甲乙").score, 100);
 assert.deepEqual(
 	legacy.questions.map((question) => question.type),
 	["blank", "single", "judge", "short"],
@@ -157,7 +178,7 @@ assert.ok(
 const manifest = JSON.parse(
 	fs.readFileSync(path.join(branchRoot, "data/banks-index.json"), "utf8"),
 );
-assert.equal(manifest.version, 2);
+assert.equal(manifest.version, 3);
 
 for (const bank of [party, military]) {
 	assert.equal(new Set(bank.questions.map((question) => question.id)).size, bank.questions.length);
@@ -178,6 +199,15 @@ for (const bank of [party, military]) {
 const exported = stringifyQuestionsTxt(party);
 const roundTrip = parseTextQuestions(exported);
 assert.equal(roundTrip.questions.length, party.questions.length);
+const written = party.questions.filter((q) => ["short", "essay"].includes(q.type));
+assert.equal(written.length, 15);
+for (const q of written) {
+	assert.equal(gradeWritten(q, q.answerText).score, 100);
+	assert.deepEqual(roundTrip.questions.find((item) => item.stem === q.stem).keywords, q.keywords);
+}
+for (const q of [...military.questions, ...party.questions].filter((q) => q.type === "blank")) {
+	assert.equal(q.blanks.length, q.stem.match(/_{2,}|＿+/g)?.length, q.id);
+}
 assert.equal(roundTrip.warnings.length, 0);
 assert.equal(roundTrip.questions.filter((question) => !question.answerText).length, 0);
 
@@ -351,6 +381,25 @@ try {
 	assert.deepEqual(migrated.questions[1].sources, ["MOOC题库"]);
 	assert.equal(oldSeedState.progress["military-topography::q1"].note, "保留我的笔记");
 	assert.equal(oldSeedState.seedVersion, 2);
+
+	const prior = structuredClone(party);
+	prior.sourceMeta.seedVersion = 2;
+	prior.questions = prior.questions.filter((q) => q.id !== "party-1");
+	for (const q of prior.questions) delete q.keywords;
+	prior.questions.at(-1).answerText = "自定义答案";
+	const local = { banks: [prior], activeBankId: prior.id, seedVersion: 2 };
+	globalThis.fetch = async (url) => ({
+		ok: true,
+		json: async () => String(url).includes("banks-index")
+			? { version: 3, banks: [{ id: prior.id, file: "./party-exam.json" }] }
+			: party,
+	});
+	await ensureSeedBanks(local);
+	const updated = local.banks[0].questions;
+	assert.equal(updated.length, 120);
+	assert.equal(updated.at(-1).answerText, "自定义答案");
+	assert.equal(updated.at(-1).keywords, undefined);
+	assert.deepEqual(updated.at(-2).keywords, party.questions.at(-2).keywords);
 
 	let archivedSeedFetched = false;
 	let serveArchivedSeed = false;

@@ -1,4 +1,7 @@
+import { blankMatches, displayOptions, gradeWritten, shuffledKeys } from "./study.js";
 import {
+	formatKeywords,
+	parseKeywords,
 	IMPORT_TEMPLATES,
 	TYPE_LABELS,
 	TYPE_ORDER,
@@ -40,6 +43,11 @@ import {
 } from "./sync-core.js";
 
 const app = document.querySelector("#app");
+const desktopStudy = window.matchMedia("(min-width: 1121px)");
+
+function hasDockedRail() {
+	return desktopStudy.matches && !ui.study.focus;
+}
 const modal = document.querySelector("#modal");
 const modalBody = document.querySelector("#modal-body");
 const toastLayer = document.querySelector("#toast-layer");
@@ -94,13 +102,15 @@ const BACKGROUNDS = [
 
 const FONT_OPTIONS = {
 	serif: {
-		label: "宋体 · 书卷",
-		value: '"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif',
+		label: "宋体",
+		value: 'SimSun,"宋体","Songti SC","STSong","Noto Serif CJK SC",serif',
 	},
 	sans: {
-		label: "黑体 · 清晰",
-		value: '"Noto Sans SC","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif',
+		label: "微软雅黑",
+		value: 'var(--font-ui)',
 	},
+	zhongsong: { label: "华文中宋", value: "var(--font-serif)" },
+	fang: { label: "仿宋", value: 'FangSong,"仿宋","STFangsong","华文仿宋",serif' },
 	kai: {
 		label: "楷体 · 舒展",
 		value: '"KaiTi","STKaiti","Kaiti SC","LXGW WenKai",serif',
@@ -138,6 +148,7 @@ function createUi() {
 			index: 0,
 			drafts: {},
 			answers: {},
+			optionOrders: {},
 			reveals: {},
 			examId: "",
 			leftOpen: false,
@@ -252,6 +263,7 @@ function normalizedText(value) {
 }
 
 function toast(message, type = "ok") {
+	if (type === "ok") toastLayer.querySelector(".toast-ok")?.remove();
 	while (toastLayer.children.length >= 3) toastLayer.firstElementChild?.remove();
 	const node = document.createElement("div");
 	node.className = `toast toast-${type}`;
@@ -262,7 +274,7 @@ function toast(message, type = "ok") {
 	setTimeout(() => {
 		node.classList.remove("show");
 		setTimeout(() => node.remove(), 220);
-	}, 3200);
+	}, type === "ok" ? 1600 : 3200);
 }
 
 function setSaveState(label, mode = "saved") {
@@ -313,7 +325,7 @@ function applySettings() {
 	root.style.setProperty("--question-font", FONT_OPTIONS[settings.font]?.value || FONT_OPTIONS.serif.value);
 	root.style.setProperty("--question-size", `${Math.max(18, Math.min(36, Number(settings.fontSize) || 25))}px`);
 	root.style.setProperty("--question-leading", String(Math.max(1.5, Math.min(2.4, Number(settings.lineHeight) || 1.9))));
-	root.style.setProperty("--motion", settings.motion ? "1" : "0");
+	root.dataset.motion = settings.motion ? "1" : "0";
 	if (settings.customBackground) {
 		root.style.setProperty("--custom-bg", `url("${settings.customBackground.replaceAll('"', '\\"')}")`);
 	} else {
@@ -363,6 +375,7 @@ function resetStudyForBank(bankId) {
 	ui.study.filter = { category: "all", type: "all", source: "all", query: "" };
 	ui.study.drafts = {};
 	ui.study.answers = {};
+	ui.study.optionOrders = {};
 	ui.study.reveals = {};
 	ui.study.index = 0;
 	ui.study.leftOpen = false;
@@ -472,7 +485,7 @@ function buildStudyOrder(options = {}) {
 		}
 	} else {
 		list = bank.questions.filter((question) => {
-			if (mode === "wrong" && getProgress(state, bank.id, question.id).status !== "wrong")
+			if (mode === "wrong" && !["wrong", "review"].includes(getProgress(state, bank.id, question.id).status))
 				return false;
 			if (mode === "favorite" && !getProgress(state, bank.id, question.id).favorite) return false;
 			return questionMatchesFilter(question, ui.study.filter);
@@ -512,11 +525,17 @@ function getDraft(question) {
 		exam.answers[question.id] ||= { selected: [], blanks: [], text: "", touched: false };
 		return exam.answers[question.id];
 	}
+	if (ui.study.mode === "study") {
+		const reveal = revealRecord(question);
+		reveal.draft ||= { selected: [], blanks: [], text: "" };
+		return reveal.draft;
+	}
 	ui.study.drafts[question.id] ||= { selected: [], blanks: [], text: "" };
 	return ui.study.drafts[question.id];
 }
 
 function answerRecord(question) {
+	if (ui.study.mode === "study" || ui.study.mode === "exam") return null;
 	return ui.study.answers[question.id] || null;
 }
 
@@ -534,8 +553,7 @@ function referenceParts(question) {
 	const text = String(question.answerText || "").trim();
 	if (!text) return [];
 	let parts = [];
-	if (text.includes("\n")) parts = text.split(/\n+/);
-	else if (question.type === "short" && text.includes("|")) parts = text.split("|");
+	if (/[\n|｜]/.test(text)) parts = text.split(/[\n|｜]+/);
 	else if (
 		question.type === "short" &&
 		text.includes("；") &&
@@ -546,16 +564,33 @@ function referenceParts(question) {
 	return parts.map((part) => part.trim()).filter(Boolean);
 }
 
-function answerDisplay(question) {
+function studyOptions(question) {
+	if (!state.settings.shuffleOptions || ui.study.mode === "exam" ||
+		!["single", "multiple"].includes(question.type)) return question.options;
+	const orders = ui.study.optionOrders;
+	orders[question.id] ??= shuffledKeys(question.options);
+	return displayOptions(question, orders[question.id]);
+}
+
+function answerDisplay(question, options = question.options) {
 	if (question.options.length && question.answerKeys.length) {
-		return question.answerKeys
-			.map((key) => {
-				const option = question.options.find((item) => item.key === key);
-				return option ? `${key}. ${option.text}` : key;
-			})
+		return options
+			.filter((option) => question.answerKeys.includes(option.key))
+			.map((option) => `${option.label || option.key}. ${option.text}`)
 			.join("；");
 	}
 	return question.answerText || "暂未填写参考答案";
+}
+
+function answerLine(question) {
+	const options = studyOptions(question);
+	const answers = options.filter((option) => question.answerKeys.includes(option.key));
+	const content = answers.length
+		? answers.map(({ key, label, text }) =>
+			question.type === "judge" ? esc(text) : `<b>${esc(label || key)}.</b> ${esc(text)}`
+		).join("；")
+		: esc(answerDisplay(question, options));
+	return `<div class="answer-line"><span>正确答案</span><p>${content}</p></div>`;
 }
 
 function beginExam(bank, config) {
@@ -601,6 +636,7 @@ function beginExam(bank, config) {
 	ui.study.examId = id;
 	ui.study.index = 0;
 	ui.study.order = "normal";
+	ui.study.reviewingExam = false;
 	ui.study.leftOpen = false;
 	ui.study.rightOpen = false;
 	ui.study.filter = { category: "all", type: "all", source: "all", query: "" };
@@ -614,6 +650,7 @@ function startExamMode() {
 	const bank = studyBank();
 	if (!bank) return;
 	ui.study.mode = "exam";
+	ui.study.leftOpen = ui.study.rightOpen = false;
 	ui.study.examId = "";
 	ui.study.index = 0;
 	ui.study.focus = false;
@@ -635,7 +672,7 @@ function finishExam(draft, automatic = false) {
 
 	for (const question of draft.questionIds.map((id) => questionById(bank, id)).filter(Boolean)) {
 		const response = draft.answers[question.id] || { selected: [], blanks: [], text: "" };
-		const objective = question.options.length > 0;
+		const objective = question.options.length > 0 || question.type === "blank";
 		if (objective) objectiveTotal += 1;
 		else subjectiveCount += 1;
 		const touched =
@@ -644,7 +681,9 @@ function finishExam(draft, automatic = false) {
 			String(response.text || "").trim();
 		if (touched) answered += 1;
 		if (objective) {
-			const correct = objectiveCorrectness(question, response.selected || []);
+			const correct = question.type === "blank"
+				? Boolean(touched && blankGroups(question).length && blankGroups(question).every((group, i) => blankMatches(response.blanks?.[i], group)))
+				: objectiveCorrectness(question, response.selected || []);
 			if (touched) {
 				if (correct) objectiveCorrect += 1;
 				recordObjectiveAnswer(bank, question, correct, "exam", true);
@@ -660,6 +699,7 @@ function finishExam(draft, automatic = false) {
 		? Math.round((objectiveCorrect / objectiveTotal) * (draft.fullScore || 100))
 		: 0;
 	draft.status = "submitted";
+	ui.study.focus = false;
 	draft.submittedAt = new Date().toISOString();
 	draft.result = {
 		objectiveTotal,
@@ -725,16 +765,6 @@ function recordObjectiveAnswer(bank, question, correct, mode = "practice", count
 		lastMode: mode,
 	});
 	if (countDaily) incrementDaily(bank.id, correct);
-}
-
-function recordSelfAssessment(bank, question, correct, mode = "practice") {
-	const now = new Date().toISOString();
-	updateProgress(state, bank.id, question.id, {
-		status: correct ? "correct" : "wrong",
-		lastAt: now,
-		statusAt: now,
-		lastMode: mode,
-	});
 }
 
 function cloudStatusView() {
@@ -844,11 +874,14 @@ function topbarHtml() {
 	};
 	return `
 		<a class="brand" href="#/dashboard" aria-label="知问题库首页">
-			<span class="brand-mark">${icon("library-big", 22)}</span>
-			<span class="brand-copy">
-				<b>知问题库</b>
-				<small>背题 · 刷题 · 组卷</small>
-			</span>
+			<svg class="brand-mark" viewBox="0 0 52 46" aria-hidden="true" fill="currentColor">
+				<circle cx="26" cy="10" r="6.4"/>
+				<path d="M6 10Q16 12 24.7 21.8V36Q17 28 6 27ZM46 10Q36 12 27.3 21.8V36Q35 28 46 27Z"/>
+				<path d="M1.5 16 4 17v12Q16 30 23 38 13 34 1.5 34ZM50.5 16 48 17v12Q36 30 29 38 39 34 50.5 34Z"/>
+				<path d="M1 37Q16 35 26 40 36 35 51 37 37 38 26 43 15 38 1 37Z"/>
+				<path d="m8 23 6-5 9 10-9-6Zm36 0-6-5-9 10 9-6Z" fill="var(--surface)"/>
+			</svg>
+			<span class="brand-copy">知问题库</span>
 		</a>
 		<nav class="main-nav" aria-label="主导航">
 			${navItems
@@ -930,7 +963,7 @@ function dashHeroHtml(bank, stats) {
 function statBandHtml(stats, today) {
 	const items = [
 		{ icon: "badge-check", label: "已掌握", value: stats.mastered, note: `${percent(stats.mastered, stats.total)}%`, tone: "green" },
-		{ icon: "rotate-ccw", label: "待复习", value: stats.review, note: `${stats.wrong} 道错题`, tone: "red" },
+		{ icon: "rotate-ccw", label: "待复习", value: stats.review + stats.wrong, note: `${stats.wrong} 道错题`, tone: "red" },
 		{ icon: "star", label: "收藏重点", value: stats.favorite, note: "随时集中回看", tone: "gold" },
 		{ icon: "activity", label: "今日已答", value: today.answered, note: today.accuracy == null ? "开始今天第一题" : `正确率 ${today.accuracy}%`, tone: "blue" },
 	];
@@ -1037,7 +1070,7 @@ function renderDashboard() {
 					</div>
 					<div class="mode-list">
 						${modeRowHtml("study", "book-open-check", "背题模式", "点击空格或逐条揭晓，按自己的节奏建立记忆。", stats.total)}
-						${modeRowHtml("practice", "square-pen", "顺序刷题", "选择题即时判分，主观题对照参考答案自评。", stats.total)}
+						${modeRowHtml("practice", "square-pen", "顺序刷题", "客观题自动判分，简答与论述可按关键词核对。", stats.total)}
 						${modeRowHtml("wrong", "circle-alert", "错题本", "答错与标记待复习的题集中重现，掌握后自动移出。", stats.wrong + stats.review)}
 						${modeRowHtml("favorite", "star", "我的收藏", "把反复混淆、重点易考的内容收进同一处。", stats.favorite)}
 						${modeRowHtml("exam", "timer", "考试模式", papersCount ? "在真题卷或自组卷中训练时间分配与答题节奏。" : "按题量、时长自组模拟考试，交卷后自动统计。", papersCount || "自组")}
@@ -1072,19 +1105,6 @@ function renderEmptyState(title, text, ico = "inbox", actionLabel = "", action =
 			${actionLabel ? `<button class="btn btn-primary" type="button" data-action="${attr(action)}" data-arg="${attr(arg)}">${esc(actionLabel)}</button>` : ""}
 		</section>
 	`;
-}
-
-function studyTitle() {
-	const bank = studyBank();
-	const exam = activeExamDraft();
-	const map = {
-		study: ["背题模式", "把每个空、每个选项都变成确定记忆"],
-		practice: ["刷题练习", "即时判分并保留完整解析"],
-		wrong: ["错题本", "重做答错与待复习题目"],
-		favorite: ["我的收藏", `${bankStats(bank, state).favorite} 道重点题集中复习`],
-		exam: [exam?.title || "考试模式", exam ? `${exam.questionIds.length} 题 · ${exam.durationMin} 分钟` : "选择真题卷或自组模拟卷"],
-	};
-	return map[ui.study.mode] || map.study;
 }
 
 function filterSelectHtml(id, label, value, options, allLabel) {
@@ -1124,12 +1144,10 @@ function renderStudyLeft(bank, stats, modeCounts) {
 	];
 	return `
 		<div class="rail-heading">
-			<div><small>当前题库</small><b>${esc(bank.name)}</b></div>
-			<button class="rail-close mobile-only" type="button" data-action="close-rails" aria-label="关闭范围栏">${icon("x", 18)}</button>
-		</div>
-		<div class="rail-progress-card">
-			<div><span>掌握进度</span><b>${stats.mastered} / ${stats.total}</b></div>
-			<div class="progress-track small"><i style="width:${percent(stats.mastered, stats.total)}%"></i></div>
+			<b>练习范围</b>
+			${hasDockedRail()
+				? `<button class="rail-close collapse-left" type="button" data-action="toggle-left-rail" title="收起左栏" aria-label="收起左栏" aria-expanded="true">${icon("panel-left-close", 18)}收起</button>`
+				: `<button class="rail-close" type="button" data-action="close-rails" aria-label="关闭范围栏">${icon("x", 18)}</button>`}
 		</div>
 		<nav class="mode-nav" aria-label="学习模式">
 			${modeItems
@@ -1158,7 +1176,8 @@ function renderStudyLeft(bank, stats, modeCounts) {
 						<button type="button" class="${ui.study.order === "random" ? "active" : ""}" data-action="study-order" data-order="random">${icon("shuffle", 14)}随机</button>
 					</div>
 				</div>
-				<p class="rail-summary">本轮共 <b>${ui.study.orderIds.length}</b> 题${ui.study.orderIds.length ? `，当前第 ${Math.min(ui.study.index + 1, ui.study.orderIds.length)} 题` : ""}。</p>
+				${hasDockedRail() ? `<p class="rail-summary">本轮共 <b>${ui.study.orderIds.length}</b> 题</p>`
+					: `<button class="btn btn-primary rail-wide-btn" type="button" data-action="close-rails">查看 ${ui.study.orderIds.length} 道题</button>`}
 			`
 		}
 	`;
@@ -1179,7 +1198,7 @@ function renderExamRail(bank) {
 				.join("")}
 		</div>
 		<button class="btn btn-secondary rail-wide-btn" type="button" data-action="open-exam-builder">${icon("wand-sparkles", 16)}自组一份模拟卷</button>
-		<div class="rail-tip">${icon("info", 15)}<span>交卷后客观题自动判分；填空、简答与论述题提供参考答案，不计入自动分。</span></div>
+		<div class="rail-tip">${icon("info", 15)}<span>选择、判断、填空自动计分。简答和论述在交卷后核对，不计入卷面分。</span></div>
 	`;
 }
 
@@ -1194,21 +1213,10 @@ function blankGroups(question) {
 	return groups;
 }
 
-function blankMatches(value, group) {
-	const actual = normalizedText(value);
-	if (!actual) return false;
-	return (group?.accepted || []).some((accepted) => {
-		const expected = normalizedText(accepted);
-		return expected && (actual === expected || (expected.length >= 3 && actual.includes(expected)));
-	});
-}
-
 function renderStemWithBlanks(question, submitted) {
 	const groups = blankGroups(question);
 	const draft = getDraft(question);
-	const record = answerRecord(question);
-	const exam = activeExamDraft();
-	const practice = ui.study.mode !== "study" && ui.study.mode !== "exam";
+	const practice = ui.study.mode !== "study";
 	const reveal = revealRecord(question);
 	const parts = question.stem.split(/(_{2,}|＿+|_{3,})/g);
 	const markerCount = parts.filter((part) => /^(_{2,}|＿+|_{3,})$/.test(part)).length;
@@ -1221,10 +1229,7 @@ function renderStemWithBlanks(question, submitted) {
 					const hit = submitted ? blankMatches(value, group) : null;
 					return `<label class="standalone-blank ${hit === true ? "hit" : hit === false ? "miss" : ""}"><span>第 ${index + 1} 空</span><input data-study-blank="${index}" value="${attr(value)}" autocomplete="off" ${submitted ? "disabled" : ""}><em>${hit === false ? `参考答案：${esc(group.accepted[0])}` : ""}</em></label>`;
 				}
-				const shown =
-					ui.study.mode === "exam"
-						? exam?.status === "submitted"
-						: reveal.allGaps || reveal.gaps.includes(index);
+				const shown = reveal.allGaps || reveal.gaps.includes(index);
 				return `<button class="standalone-blank gap-btn ${shown ? "shown" : ""}" type="button" data-action="study-gap" data-gap="${index}" ${ui.study.mode === "exam" ? "disabled" : ""}><span>第 ${index + 1} 空</span><b>${shown ? esc(group.accepted[0]) : "点击揭晓"}</b></button>`;
 			})
 			.join("");
@@ -1241,36 +1246,26 @@ function renderStemWithBlanks(question, submitted) {
 			if (practice) {
 				const value = draft.blanks?.[index] || "";
 				const hit = submitted ? blankMatches(value, group) : null;
-				return `<span class="inline-gap ${hit === true ? "hit" : hit === false ? "miss" : ""}"><input data-study-blank="${index}" value="${attr(value)}" aria-label="第 ${index + 1} 空" autocomplete="off" ${submitted ? "disabled" : ""}><em>${hit === false ? esc(group.accepted[0]) : ""}</em></span>`;
+				return `<span class="inline-gap ${hit === true ? "hit" : hit === false ? "miss" : ""}"><input data-study-blank="${index}" value="${attr(value)}" aria-label="第 ${index + 1} 空" autocomplete="off" ${submitted ? "disabled" : ""}></span>`;
 			}
-			const shown =
-				ui.study.mode === "exam"
-					? Boolean(exam?.answers?.[question.id]?.blanks?.[index])
-					: reveal.allGaps || reveal.gaps.includes(index);
-			if (ui.study.mode === "exam") {
-				const value = exam?.answers?.[question.id]?.blanks?.[index] || "";
-				return `<span class="inline-gap"><input data-study-blank="${index}" value="${attr(value)}" aria-label="第 ${index + 1} 空" autocomplete="off" ${exam?.status === "submitted" ? "disabled" : ""}></span>`;
-			}
+			const shown = reveal.allGaps || reveal.gaps.includes(index);
 			return `<button class="inline-gap gap-btn ${shown ? "shown" : ""}" type="button" data-action="study-gap" data-gap="${index}" aria-expanded="${shown}"><span>${shown ? esc(group.accepted[0]) : index + 1}</span></button>`;
 		})
 		.join("")}</div>`;
 }
 
-function renderOptions(question, submitted) {
+function renderOptions(question, submittedView) {
 	if (!question.options.length) return "";
 	const draft = getDraft(question);
 	const selected = draft.selected || [];
-	const record = answerRecord(question);
-	const exam = activeExamDraft();
 	const inStudy = ui.study.mode === "study";
 	const reveal = revealRecord(question);
 	const revealed = inStudy && reveal.options;
-	const practice = !inStudy && ui.study.mode !== "exam";
-	const locked = (practice && submitted) || exam?.status === "submitted";
-	const showResult = (practice && submitted) || revealed || exam?.status === "submitted";
+	const locked = !inStudy && submittedView;
+	const showResult = locked || revealed;
 
 	return `<div class="options ${question.type === "judge" ? "judge-options" : ""} ${question.type === "multiple" ? "multi-options" : ""}">
-		${question.options
+		${studyOptions(question)
 			.map((option) => {
 				const isSelected = selected.includes(option.key);
 				const isCorrect = question.answerKeys.includes(option.key);
@@ -1287,7 +1282,7 @@ function renderOptions(question, submitted) {
 				else if (showResult && isSelected && !isCorrect) trailing = icon("x", 17);
 				else if (isSelected) trailing = icon(question.type === "multiple" ? "check" : "circle-dot", 16);
 				return `<button class="${cls}" type="button" data-action="study-option" data-key="${attr(option.key)}" aria-pressed="${isSelected}" ${locked ? "disabled" : ""}>
-					<span class="option-letter">${esc(option.key)}</span>
+					<span class="option-letter">${esc(option.label || option.key)}</span>
 					<span class="option-text">${esc(option.text)}</span>
 					<span class="option-trail">${trailing}</span>
 				</button>`;
@@ -1312,7 +1307,7 @@ function referenceTipHtml(question) {
 	return rows.length ? `<div class="reference-tip">${rows.join("")}</div>` : "";
 }
 
-function renderReferenceInline(question, submitted) {
+function renderReferenceInline(question) {
 	const inStudy = ui.study.mode === "study";
 	const exam = activeExamDraft();
 	const mode = ui.study.mode;
@@ -1320,17 +1315,15 @@ function renderReferenceInline(question, submitted) {
 	const drafts = getDraft(question);
 
 	if (question.type !== "short" && question.type !== "essay") return "";
-	if (mode === "exam" && exam?.status !== "submitted") {
-		return `<div class="exam-reference-hint">${icon("lock-keyhole", 15)}参考答案将在交卷后显示。</div>`;
-	}
 
 	const parts = referenceParts(question);
 	const submittedHere = exam ? exam.status === "submitted" : Boolean(record?.submitted);
-	const answerBox =
-		mode !== "study" && mode !== "exam"
-			? `<div class="subjective-answer-box ${submittedHere ? "locked" : ""}">
-				<textarea data-study-text rows="${question.type === "essay" ? 8 : 5}" placeholder="写下你的答案、关键词或作答提纲…" ${submittedHere ? "disabled" : ""}>${esc(drafts.text || "")}</textarea>
-				<div><span>${icon("key-round", 14)}主观题对照参考答案自评，不计入自动正确率。</span><span id="study-char-count">${String(drafts.text || "").length} 字</span></div>
+	const answerBox = submittedHere && !inStudy
+		? `<details class="written-response"><summary>我的作答 · ${String(drafts.text || "").length} 字</summary><p>${esc(drafts.text || "未作答")}</p></details>`
+		: mode !== "study"
+			? `<div class="subjective-answer-box">
+				<textarea data-study-text rows="${question.type === "essay" ? 8 : 5}" placeholder="写下你的答案、关键词或作答提纲…">${esc(drafts.text || "")}</textarea>
+				<div><span>${icon("key-round", 14)}${exam ? "交卷后对照参考答案" : !state.settings.manualWritten && question.keywords?.flat().length ? "关键词覆盖达 80% 计为掌握，可改判" : "提交后对照参考答案自评"}</span><span id="study-char-count">${String(drafts.text || "").length} 字</span></div>
 			</div>`
 			: "";
 
@@ -1369,19 +1362,23 @@ function renderReferenceInline(question, submitted) {
 		</section>`;
 }
 
-function renderSubjectiveGradeRow(record) {
-	const awaiting = record?.awaitingSelf && !record?.selfGraded;
-	return `
-		<div class="self-grade-row">
-			<span>${awaiting ? "你的判断：" : "修改自评："}</span>
-			<button type="button" class="grade-btn good ${record?.correct === true ? "active" : ""}" data-action="study-self-grade" data-correct="1">${icon("check", 16)}我已掌握</button>
-			<button type="button" class="grade-btn bad ${record?.correct === false ? "active" : ""}" data-action="study-self-grade" data-correct="0">${icon("rotate-ccw", 16)}还需复习</button>
-			<button type="button" class="text-action-btn" data-action="study-retry">${icon("refresh-cw", 15)}重做</button>
-		</div>
-	`;
+function keywordFeedback(grade, advisory = false) {
+	if (!grade?.terms) return "";
+	return `<div class="keyword-feedback">
+		<p>命中 ${grade.hits} / ${grade.terms.length} 个关键词，${advisory ? "仅供自评参考。" : "覆盖率达到 80% 计为掌握。请自行核对语义。"}</p>
+		${grade.terms.map(({ label, hit }) => `<span class="${hit ? "hit" : "miss"}">${icon(hit ? "check" : "minus", 14)}${esc(label)}</span>`).join("")}
+	</div>`;
 }
 
-function renderFeedback(question, submitted) {
+function originalLabels(question) {
+	if (!question.explanation && !question.note) return "";
+	const options = studyOptions(question);
+	if (!options[0]?.label) return "";
+	return `<p class="original-labels">原题字母对照（原题 → 当前）　${question.options.map(({ key }) =>
+		`${esc(key)} → ${esc(options.find((o) => o.key === key)?.label)}`).join("　")}</p>`;
+}
+
+function renderFeedback(question) {
 	const record = answerRecord(question);
 	const exam = activeExamDraft();
 	if (exam) {
@@ -1389,9 +1386,16 @@ function renderFeedback(question, submitted) {
 		const detail = exam.result?.details?.find((item) => item.questionId === question.id);
 		if (!detail) return "";
 		if (detail.correct === null) {
-			return `<div class="feedback neutral"><div class="feedback-head">${icon("notebook-pen", 19)}<div><b>主观题参考答案</b><span>${detail.touched ? "已作答，答题要点如下" : "本题未作答，答题要点如下"}</span></div></div></div>`;
+			const assessment = `<div class="self-grade-row">
+				<span>${detail.manualGrade === undefined ? "对照答案标记" : detail.manualGrade ? "已标记为掌握" : "已加入待复习"}</span>
+				<button type="button" class="grade-btn good ${detail.manualGrade === true ? "active" : ""}" data-action="exam-grade" data-mark="correct">已掌握</button>
+				<button type="button" class="grade-btn bad ${detail.manualGrade === false ? "active" : ""}" data-action="exam-grade" data-mark="review">待复习</button>
+			</div>`;
+			const grade = detail.touched && question.type !== "blank" ? gradeWritten(question, getDraft(question).text) : null;
+			if (grade?.terms) return `<div class="feedback neutral"><b>关键词覆盖 ${grade.score}% · 不计入卷面分</b>${keywordFeedback(grade, true)}${assessment}</div>`;
+			return `<div class="feedback neutral"><div class="feedback-head">${icon("notebook-pen", 19)}<div><b>主观题参考答案</b><span>${detail.touched ? "已作答，答题要点如下" : "本题未作答，答题要点如下"}</span></div></div>${assessment}</div>`;
 		}
-		return `<div class="feedback ${detail.correct ? "success" : "error"}"><div class="feedback-head">${icon(detail.correct ? "circle-check" : "circle-x", 19)}<div><b>${detail.correct ? "回答正确" : detail.touched ? "回答错误" : "本题未作答"}</b><span>${detail.correct ? "客观题自动判分" : "已计入错题本"}</span></div></div><div class="answer-line"><span>正确答案</span><p>${esc(answerDisplay(question))}</p></div>${question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : ""}${question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : ""}</div>`;
+		return `<div class="feedback ${detail.correct ? "success" : "error"}"><div class="feedback-head">${icon(detail.correct ? "circle-check" : "circle-x", 19)}<div><b>${detail.correct ? "回答正确" : detail.touched ? "回答错误" : "本题未作答"}</b><span>${detail.correct ? "客观题自动判分" : detail.touched ? "已计入错题本" : "未作答不计入错题本"}</span></div></div>${answerLine(question)}${question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : ""}${question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : ""}</div>`;
 	}
 
 	const inStudy = ui.study.mode === "study";
@@ -1400,15 +1404,13 @@ function renderFeedback(question, submitted) {
 		const reveal = revealRecord(question);
 		let show = false;
 		if (question.options.length) show = reveal.options;
-		else if (question.type === "blank") show = reveal.gaps.length > 0 || reveal.allGaps;
+		else if (question.type === "blank") show = reveal.allGaps || reveal.gaps.length === blankGroups(question).length;
 		if (!show) return "";
 		const body = [
-			question.options.length
-				? `<div class="answer-line answer-line-choice"><span>正确答案</span><p>${esc(answerDisplay(question))}</p></div>`
-				: "",
 			question.type === "blank"
-				? `<div class="answer-line answer-line-complete"><span>完整答案</span><p>${esc(answerDisplay(question))}</p></div>`
+				? `<div class="answer-line answer-line-complete"><span>完整答案</span><p>${esc(answerDisplay(question, studyOptions(question)))}</p></div>`
 				: "",
+			originalLabels(question),
 			question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : "",
 			question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : "",
 		].join("");
@@ -1416,34 +1418,43 @@ function renderFeedback(question, submitted) {
 	}
 
 	if (!record?.submitted) return "";
-	const awaiting = record.awaitingSelf && !record.selfGraded;
-	const isSubjective = !question.options.length;
-	if (isSubjective) {
-		return `
-			<div class="feedback ${record.correct === true ? "success" : record.correct === false ? "error" : "neutral"}">
-				<div class="feedback-head">
-					${icon(record.correct === true ? "circle-check" : record.correct === false ? "circle-x" : "scan-search", 19)}
-					<div><b>${record.correct === true ? "已标记：掌握" : record.correct === false ? "已加入错题本" : "对照参考答案自评"}</b><span>${awaiting ? "逐条核对后选择你的掌握情况" : record.correct === false ? "答对重做后可移出错题本" : "已记录本次自评"}</span></div>
-				</div>
-			</div>
-		`;
-	}
-
 	const correct = Boolean(record.correct);
-	const breakdown = correct
-		? "答对后已从错题状态更新为掌握"
-		: question.type === "multiple"
-			? "多选题需要与正确选项完全一致"
-			: "已加入错题本，之后可集中重做";
+	const written = ["short", "essay"].includes(question.type);
+	const grade = record.grade;
+	if (record.manual) {
+		return `<div class="feedback neutral">
+			<b>${grade?.terms ? `关键词覆盖 ${grade.score}% · 自评` : "对照参考答案自评"}</b>
+			${keywordFeedback(grade, true)}
+			<div class="self-grade-row">
+				<span>${record.correct === null ? "尚未标记" : record.correct ? "已标记为掌握" : "已加入待复习"}</span>
+				<button type="button" class="grade-btn good ${record.correct === true ? "active" : ""}" data-action="study-self-grade" data-mark="correct">已掌握</button>
+				<button type="button" class="grade-btn bad ${record.correct === false ? "active" : ""}" data-action="study-self-grade" data-mark="review">待复习</button>
+				<button type="button" class="text-action-btn" data-action="study-retry">重做</button>
+			</div>
+		</div>`;
+	}
+	const heading = grade?.terms ? `关键词覆盖 ${grade.score}%`
+		: grade?.exact ? (grade.correct ? "与参考答案一致" : "与参考答案不完全一致")
+		: record.hits ? `答对 ${record.hits.filter(Boolean).length} / ${record.hits.length} 空`
+		: correct ? "回答正确" : "回答错误";
+	let breakdown = correct ? "已标记为掌握" : "已加入错题本";
+	if (record.changed) breakdown = `已改判为${correct ? "掌握" : "未掌握"}`;
+	if (grade?.exact) breakdown += " · 未设关键词，请核对语义";
+	if (!correct && question.type === "multiple") {
+		const selected = getDraft(question).selected;
+		const errors = studyOptions(question).flatMap(({ key, label }) => {
+			if (selected.includes(key) === question.answerKeys.includes(key)) return [];
+			return [`${selected.includes(key) ? "错选" : "漏选"} ${label || key}`];
+		});
+		if (errors.length) breakdown += ` · ${errors.join("、")}`;
+	}
 	return `
 		<div class="feedback ${correct ? "success" : "error"}">
 			<div class="feedback-head">
 				${icon(correct ? "circle-check" : "circle-x", 19)}
-				<div><b>${correct ? "回答正确" : "回答错误"}</b><span>${breakdown}</span></div>
+				<div><b>${heading}</b><span>${esc(breakdown)}</span></div>
 			</div>
-			<div class="answer-line"><span>正确答案</span><p>${esc(answerDisplay(question))}</p></div>
-			${question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : ""}
-			${question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : ""}
+			${written ? keywordFeedback(grade) : `${answerLine(question)}${originalLabels(question)}${referenceTipHtml(question)}`}
 			<div class="feedback-actions">
 				<button type="button" class="btn btn-ghost btn-small" data-action="study-retry">${icon("refresh-cw", 15)}重做本题</button>
 				<button type="button" class="text-action-btn" data-action="study-override">${icon("scale", 15)}${correct ? "改判为未掌握" : "改判为已掌握"}</button>
@@ -1477,23 +1488,16 @@ function renderQuestionCard(question) {
 	const progress = getProgress(state, bank.id, question.id);
 	const record = answerRecord(question);
 	const exam = activeExamDraft();
-	const submitted = Boolean(
-		exam ? draftHasAnswer(exam.answers?.[question.id]) : record?.submitted,
-	);
 	const submittedView = exam ? exam.status === "submitted" : Boolean(record?.submitted);
 	const inStudy = ui.study.mode === "study";
 	const reveal = revealRecord(question);
 	const types = TYPE_LABELS[question.type] || "题目";
-	const category = question.category || "未分类";
 	const isSubjective = question.type === "short" || question.type === "essay";
-	const referenceHtml = renderReferenceInline(question, submitted);
-	const feedbackHtml = renderFeedback(question, submitted);
+	const referenceHtml = renderReferenceInline(question);
+	const feedbackHtml = renderFeedback(question);
 	const privateNoteHtml = renderPrivateNote(question, submittedView);
-	const gradeHtml =
-		!inStudy && ui.study.mode !== "exam" && isSubjective && submittedView ? renderSubjectiveGradeRow(record) : "";
-
 	let stemHtml = "";
-	if (question.type === "blank") stemHtml = renderStemWithBlanks(question, submitted);
+	if (question.type === "blank") stemHtml = renderStemWithBlanks(question, submittedView);
 	else if (question.type === "short" || question.type === "essay")
 		stemHtml = `<div class="q-stem subjective-stem">${esc(question.stem)}</div>`;
 	else stemHtml = `<div class="q-stem">${esc(question.stem)}</div>`;
@@ -1503,57 +1507,45 @@ function renderQuestionCard(question) {
 			<div class="meta-left">
 				<span class="type-tag type-${question.type}">${types}</span>
 				<span class="q-position"><b>${ui.study.index + 1}</b><i>/</i>${ui.study.orderIds.length}</span>
-				<span class="meta-divider"></span>
-				<span class="meta-chip">${icon("layers-3", 14)}${esc(category)}</span>
+				${studyOptions(question)[0]?.label ? `<span class="shuffle-indicator" title="解析中的选项字母以原题为准">${icon("shuffle", 14)}选项乱序</span>` : ""}
 				${question.needsMap ? `<span class="meta-chip warn">${icon("map", 14)}需地图</span>` : ""}
 				${question.corrected ? `<span class="meta-chip ok">${icon("badge-check", 14)}已订正</span>` : ""}
 			</div>
 			<div class="meta-tools">
 				<button type="button" class="${progress.note ? "noted" : ""}" data-action="study-note" title="${progress.note ? "编辑笔记" : "写笔记"}" aria-pressed="${Boolean(progress.note)}">${icon("notebook-pen", 17)}<span>笔记</span></button>
-				<button type="button" class="${progress.favorite ? "active gold" : ""}" data-action="study-favorite" title="${progress.favorite ? "取消收藏（F）" : "收藏（F）"}" aria-pressed="${progress.favorite}">${icon("star", 17)}<span>${progress.favorite ? "已收藏" : "收藏"}</span></button>
+				<button type="button" class="${progress.favorite ? "active gold" : ""}" data-action="study-favorite" title="${progress.favorite ? "取消收藏" : "收藏"}" aria-pressed="${progress.favorite}">${icon("star", 17)}<span>${progress.favorite ? "已收藏" : "收藏"}</span></button>
 				<button type="button" data-action="study-edit" title="编辑本题">${icon("pencil-line", 17)}<span>订正</span></button>
 			</div>
 		</div>
-		${
-			question.sources?.length
-				? `<div class="q-source">${icon("book-marked", 14)}<span>来源</span>${question.sources.map((source) => `<em>${esc(source)}</em>`).join("")}</div>`
-				: ""
-		}
+		${question.category || question.sources?.length ? `<details class="q-source">
+			<summary>${icon("book-marked", 14)}${esc(question.category || question.sources[0])}${icon("chevron-down", 14)}</summary>
+			<div>${esc([...(question.sources || []), ...(question.tags || [])].join(" · ") || "暂无来源标注")}</div>
+		</details>` : ""}
 		${renderMedia(question)}
 		${stemHtml}
-		${renderOptions(question, submitted)}
+		${renderOptions(question, submittedView)}
+		${inStudy && question.type === "blank" ? `<div class="study-recall">
+			<span>${icon("mouse-pointer-click", 16)}点击空白逐空揭晓</span>
+			<button type="button" data-action="study-reveal-all">${reveal.gaps.length === blankGroups(question).length ? "全部收起" : "显示全部"}</button>
+		</div>` : ""}
 		${
 			inStudy && question.options.length
 				? `<div class="study-recall">
-					<span>${icon(reveal.options ? "eye-off" : "mouse-pointer-click", 16)}${reveal.options ? "已显示正确答案，可再次隐藏" : "可先试选，不计入成绩"}</span>
+					${reveal.options ? answerLine(question) : `<span>${icon("mouse-pointer-click", 16)}可先试选，不计入成绩</span>`}
 					<button type="button" data-action="study-reveal-next">${icon(reveal.options ? "eye-off" : "eye", 16)}${reveal.options ? "隐藏答案" : "查看答案"}</button>
 				</div>`
 				: ""
 		}
-		${isSubjective && !inStudy && submittedView ? `${feedbackHtml}${referenceHtml}${gradeHtml}` : `${referenceHtml}${feedbackHtml}`}
+		${isSubjective && !inStudy && submittedView ? `${feedbackHtml}${referenceHtml}` : `${referenceHtml}${feedbackHtml}`}
 		${privateNoteHtml}
 	`;
 
 	if (!exam && !inStudy && !record?.submitted) {
-		if (question.options.length || question.type === "blank") {
-			const hasSelection =
-				(question.options.length && getDraft(question).selected?.length) ||
-				(question.type === "blank" && getDraft(question).blanks?.some((value) => String(value || "").trim()));
-			content += `
-				<div class="answer-actions">
-					<button class="btn btn-primary" type="button" data-action="study-submit" ${hasSelection ? "" : "disabled"}>${icon("circle-check-big", 18)}提交答案</button>
-					<button class="btn btn-ghost" type="button" data-action="study-dont-know">${icon("eye", 17)}不会，看答案</button>
-					<span>${question.type === "multiple" ? "多选题需选全后再提交" : question.type === "blank" ? "忽略标点与空格后判分" : "选择后提交，立即获得解析"}</span>
-				</div>
-			`;
-		} else {
-			content += `
-				<div class="answer-actions">
-					<button class="btn btn-primary" type="button" data-action="study-submit">${icon("scan-search", 18)}查看参考答案并自评</button>
-					<span>主观题先写下思路，再对照参考答案判断掌握情况。</span>
-				</div>
-			`;
-		}
+		content += `<div class="answer-actions">
+			<button class="btn btn-primary" type="button" data-action="study-submit" ${draftHasAnswer(getDraft(question)) ? "" : "disabled"}>${icon("circle-check-big", 18)}提交答案</button>
+			<button class="btn btn-ghost" type="button" data-action="study-dont-know">${icon("eye", 17)}不会，看答案</button>
+			${question.type === "multiple" ? "<span>多选题需选全</span>" : ""}
+		</div>`;
 	}
 
 	return `<div class="reading-area">${content}</div>`;
@@ -1562,8 +1554,7 @@ function renderQuestionCard(question) {
 function draftHasAnswer(response) {
 	if (!response) return false;
 	return Boolean(
-		response.touched ||
-			response.selected?.length ||
+		response.selected?.length ||
 			response.blanks?.some((value) => String(value || "").trim()) ||
 			String(response.text || "").trim(),
 	);
@@ -1574,12 +1565,7 @@ function syncSubmitButtonState() {
 	const button = $('[data-action="study-submit"]');
 	if (!question || !button || button.closest(".sheet-footer")) return;
 	const draft = getDraft(question);
-	const hasAnswer = question.options.length
-		? Boolean(draft.selected?.length)
-		: question.type === "blank"
-			? Boolean(draft.blanks?.some((value) => String(value || "").trim()))
-			: true;
-	button.disabled = !hasAnswer;
+	button.disabled = !draftHasAnswer(draft);
 }
 
 function renderQuestionFooter(question) {
@@ -1600,7 +1586,7 @@ function renderQuestionFooter(question) {
 						? `<button class="mark-btn review ${progress.status === "review" ? "active" : ""}" type="button" data-action="study-mark" data-mark="review">${icon("rotate-ccw", 17)}待复习</button>
 							<button class="mark-btn master ${progress.status === "correct" ? "active" : ""}" type="button" data-action="study-mark" data-mark="correct">${icon("circle-check", 17)}已掌握</button>`
 						: exam
-							? `<span class="footer-hint">${draftHasAnswer(exam.answers?.[question.id]) ? "本题已作答，可随时回改" : "选择或填写答案后进入下一题"}</span>`
+							? `<span class="footer-hint">${exam.status === "submitted" ? "试卷回顾" : draftHasAnswer(exam.answers?.[question.id]) ? "已作答，可回改" : "作答后可回改"}</span>`
 							: `<span class="footer-hint">本轮 ${index + 1} / ${total}</span>`
 				}
 			</div>
@@ -1613,24 +1599,33 @@ function renderQuestionFooter(question) {
 	`;
 }
 
-function renderStudyToolbar(question) {
+function railControl() {
+	const filtered = Object.values(ui.study.filter).some((value) => value && value !== "all");
+	if (hasDockedRail()) return state.settings.leftCollapsed
+		? `<button class="rail-trigger ${filtered ? "active" : ""}" type="button" data-action="toggle-left-rail" aria-expanded="false" title="展开左栏">${icon("panel-left-open", 17)}<span>展开左栏</span></button>`
+		: "";
+	return `<button type="button" class="rail-trigger ${filtered ? "active" : ""}" title="筛选范围" data-action="open-left-rail">${icon("list-filter", 16)}<span>范围</span></button>`;
+}
+
+function renderStudyToolbar() {
 	const exam = activeExamDraft();
 	const inStudy = ui.study.mode === "study";
 	return `
 		<div class="sheet-toolbar">
-			<div class="study-tabs" role="tablist" aria-label="学习方式">
+			<div class="study-tabs" role="group" aria-label="学习方式">
 				${
 					exam
-						? `<span class="exam-mode-pill">${icon("timer", 16)}限时考试</span>`
+						? `<span class="exam-mode-pill">${icon("timer", 16)}${exam.status === "submitted" ? "试卷回顾" : "限时考试"}</span>`
 						: `<button type="button" class="${inStudy ? "active" : ""}" data-action="set-study-mode" data-mode="study">${icon("book-open-check", 17)}背题</button>
 								<button type="button" class="${!inStudy && ["practice", "wrong", "favorite"].includes(ui.study.mode) ? "active" : ""}" data-action="set-study-mode" data-mode="practice">${icon("square-pen", 17)}刷题</button>`
 				}
 			</div>
 			<div class="toolbar-actions">
+				<button type="button" data-action="study-font" title="调整字体与字号" aria-label="调整字体与字号">${icon("type", 17)}<span>字号</span></button>
 				${!exam ? `<button type="button" data-action="study-order" data-order="${ui.study.order === "normal" ? "random" : "normal"}" title="切换出题顺序">${icon(ui.study.order === "normal" ? "list-ordered" : "shuffle", 16)}<span>${ui.study.order === "normal" ? "顺序" : "随机"}</span></button>` : ""}
-				<button type="button" data-action="study-focus" class="${ui.study.focus ? "active" : ""}" title="专注模式">${icon(ui.study.focus ? "minimize-2" : "maximize-2", 16)}<span>${ui.study.focus ? "退出专注" : "专注"}</span></button>
-				<button type="button" class="mobile-only rail-trigger" data-action="open-left-rail">${icon("list-filter", 16)}<span>范围</span></button>
-				<button type="button" class="mobile-only rail-trigger" data-action="open-right-rail">${icon("layout-grid", 16)}<span>题号</span></button>
+				<button type="button" data-action="study-focus" class="${ui.study.focus ? "active" : ""}" title="${ui.study.focus ? "退出专注 (Esc)" : "专注模式"}" aria-pressed="${ui.study.focus}">${icon(ui.study.focus ? "minimize-2" : "maximize-2", 16)}<span>${ui.study.focus ? "退出专注" : "专注"}</span></button>
+				${railControl()}
+				<button type="button" class="mobile-only rail-trigger" title="题目导航" data-action="open-right-rail">${icon("layout-grid", 16)}<span>题号</span></button>
 			</div>
 		</div>
 	`;
@@ -1648,10 +1643,11 @@ function renderAnswerSheet(bank) {
 	const counts = { todo: 0, ok: 0, bad: 0, answered: 0, fav: 0 };
 	const typeCounts = Object.fromEntries(typeTabs.map(([id]) => [id, 0]));
 	const exam = activeExamDraft();
+	const byId = new Map(bank.questions.map((q) => [q.id, q]));
 	const detailById = new Map((exam?.result?.details || []).map((item) => [item.questionId, item]));
 	const items = ui.study.orderIds
 		.map((id, index) => {
-			const question = questionById(bank, id);
+			const question = byId.get(id);
 			if (!question) return null;
 			const progress = getProgress(state, bank.id, id);
 			const record = answerRecord(question);
@@ -1680,7 +1676,7 @@ function renderAnswerSheet(bank) {
 	const currentGroup = typeGroup(currentQuestion()?.type || "");
 	const grid = ui.study.paletteView !== "list";
 	const buttons = items
-		.slice(0, 500)
+		.filter(({ question }) => exam || ui.study.order === "random" || typeGroup(question.type) === currentGroup)
 		.map(({ index, question, progress, status }) => {
 			const current = index === ui.study.index;
 			const favorite = progress.favorite;
@@ -1730,7 +1726,7 @@ function renderAnswerSheet(bank) {
 		<div class="answer-head">
 			<div class="answer-head-title">
 				${icon("layout-grid", 19)}
-				<div><b>题目导航</b><small>当前 ${ui.study.index + 1} / ${ui.study.orderIds.length}</small></div>
+				<div><b>题目导航</b></div>
 			</div>
 			<div class="palette-head-actions">
 				<button class="palette-view-btn" type="button" data-action="study-palette-view" data-view="${grid ? "list" : "grid"}" title="${grid ? "切换为题目列表" : "切换为题号网格"}" aria-label="${grid ? "切换为题目列表" : "切换为题号网格"}">${icon(grid ? "list" : "layout-grid", 17)}</button>
@@ -1741,18 +1737,13 @@ function renderAnswerSheet(bank) {
 			${summaryItems.map(([label, value]) => `<span>${label} <b>${value}</b></span>`).join("")}
 		</div>
 		<div class="palette-types" role="group" aria-label="按题型定位">
-			${typeTabs
+			${typeTabs.filter(([id]) => typeCounts[id])
 				.map(
 					([id, label]) => `<button type="button" class="${currentGroup === id ? "active" : ""}" data-action="study-jump-type" data-type="${id}" aria-pressed="${currentGroup === id}" ${typeCounts[id] ? "" : "disabled"} title="${label}题 · ${typeCounts[id]} 题">${label}</button>`,
 				)
 				.join("")}
 		</div>
-		${
-			ui.study.orderIds.length > 500
-				? `<div class="palette-note">当前范围较大，题目导航显示前 500 题；可通过筛选缩小范围。</div>`
-				: ""
-		}
-		<div class="palette-grid ${grid ? "" : "is-list"}">${buttons || `<div class="palette-empty">当前范围没有题目</div>`}</div>
+		<div class="palette-grid ${grid ? "" : "is-list"} ${items.length >= 1000 ? "large-bank" : ""}">${buttons || `<div class="palette-empty">当前范围没有题目</div>`}</div>
 		<div class="palette-legend">
 			${legendItems.map(([tone, label]) => `<span><i class="legend-dot ${tone}"></i>${label}</span>`).join("")}
 		</div>
@@ -1794,7 +1785,7 @@ function renderExamLanding(bank) {
 			</div>
 			<div class="exam-rules">
 				<b>考试说明</b>
-				<p>选择题、判断题自动判分；填空、简答、论述题在交卷后展示参考答案，不计入自动分。考试过程中可随时查看答题卡并修改已保存的作答。</p>
+				<p>选择、判断和填空自动计分。简答和论述在交卷后核对，可标记掌握情况，不计入卷面分。</p>
 			</div>
 		</div>
 	`;
@@ -1832,7 +1823,8 @@ function renderExamResult(draft) {
 					${result.details
 						.map((detail, index) => {
 							const status =
-								detail.correct === true
+								detail.manualGrade !== undefined ? (detail.manualGrade ? ["ok", "自评掌握"] : ["bad", "待复习"])
+								: detail.correct === true
 									? ["ok", "正确"]
 									: detail.correct === false
 										? ["bad", "错误"]
@@ -1846,6 +1838,25 @@ function renderExamResult(draft) {
 	`;
 }
 
+function lastStudyQuestion(bank) {
+	try {
+		return localStorage.getItem(`zhiwen:last-study:${bank.id}`);
+	} catch {
+		return null;
+	}
+}
+
+function questionSheet(question) {
+	return `${renderStudyToolbar()}${renderQuestionCard(question)}${renderQuestionFooter(question)}`;
+}
+
+function rememberStudyQuestion(bank, question) {
+	if (!question || ui.study.mode !== "study" || lastStudyQuestion(bank) === question.id) return;
+	try {
+		localStorage.setItem(`zhiwen:last-study:${bank.id}`, question.id);
+	} catch { /* Browser storage may be unavailable. */ }
+}
+
 function renderStudy() {
 	const bank = studyBank();
 	if (!bank) {
@@ -1857,14 +1868,19 @@ function renderStudy() {
 
 	const stats = bankStats(bank, state);
 	const modeCounts = { wrong: stats.wrong + stats.review };
-	const titlePair = studyTitle();
-	const exam = activeExamDraft();
-	const question = currentQuestion();
 
-	if (ui.study.mode !== "exam" && !ui.study.orderIds.length && ui.study.order.length && !Object.values(ui.study.filter).some((value) => value && value !== "all")) {
+	const exam = activeExamDraft();
+	if (ui.study.mode !== "exam" && !ui.study.orderIds.length && !Object.values(ui.study.filter).some((value) => value && value !== "all")) {
 		buildStudyOrder();
 	}
 
+	const question = currentQuestion();
+	if (!question) ui.study.focus = false;
+	rememberStudyQuestion(bank, question);
+	const leftOffset = $(".left-rail")?.scrollTop || 0;
+	const rightOffset = $(".right-rail")?.scrollTop || 0;
+	const previousGrid = $(".palette-grid");
+	const previousOffset = previousGrid?.scrollTop || 0;
 	let sheet = "";
 	if (ui.study.mode === "exam" && !exam) {
 		sheet = renderExamLanding(bank);
@@ -1876,38 +1892,47 @@ function renderStudy() {
 				<span>${icon(ui.study.mode === "wrong" ? "circle-check-big" : ui.study.mode === "favorite" ? "star" : "search-x", 34)}</span>
 				<h2>${ui.study.mode === "wrong" ? "当前没有错题" : ui.study.mode === "favorite" ? "还没有收藏题目" : "没有符合筛选条件的题目"}</h2>
 				<p>${ui.study.mode === "wrong" ? "刷题中答错的题会自动进入这里；背题标记待复习的题也会保留。" : ui.study.mode === "favorite" ? "在题目右上角点亮星标，重点内容会集中在这里。" : "放宽章节、题型、来源或搜索关键词后再试。"}</p>
-				<div><button class="btn btn-primary" type="button" data-action="set-study-mode" data-mode="study">去背题</button><button class="btn btn-secondary" type="button" data-action="study-reset-filter">重置筛选</button></div>
+				<div><button class="btn btn-primary" type="button" data-action="set-study-mode" data-mode="study">去背题</button>${railControl()}<button class="btn btn-secondary" type="button" data-action="study-reset-filter">重置筛选</button></div>
 			</div>
 		`;
 	} else {
-		sheet = `${renderStudyToolbar(question)}${renderQuestionCard(question)}${renderQuestionFooter(question)}`;
+		sheet = questionSheet(question);
 	}
 
 	const examActive = exam?.status === "active";
 	const timer = examActive ? Math.max(0, Math.floor((new Date(exam.endsAt).getTime() - Date.now()) / 1000)) : 0;
 	const timerText = `${String(Math.floor(timer / 60)).padStart(2, "0")}:${String(timer % 60).padStart(2, "0")}`;
 	const showRightRail = !(ui.study.mode === "exam" && !exam);
+	const docked = hasDockedRail() && !state.settings.leftCollapsed;
+	if (ui.study.mode === "exam" && (!exam || (exam.status === "submitted" && !ui.study.reviewingExam))) {
+		const control = railControl();
+		if (control) sheet = `<div class="toolbar-actions exam-rail-access">${control}</div>${sheet}`;
+	}
 
 	app.innerHTML = `
-		<section class="view view-study mode-${ui.study.mode} ${ui.study.focus ? "focus-mode" : ""}">
+		<section class="view view-study mode-${ui.study.mode} ${ui.study.focus ? "focus-mode" : ""} ${docked ? "with-left" : ""}">
 			<header class="study-page-head ${examActive ? "exam-live" : ""}">
 				<div class="study-title-block">
-					<button class="back-link" type="button" data-action="navigate" data-route="dashboard">${icon("arrow-left", 15)}总览</button>
-					<span class="head-divider"></span>
-					<div><small>${esc(bank.name)}</small><h1>${esc(titlePair[0])}</h1><p>${esc(titlePair[1])}</p></div>
+					<div>
+						<h1>${esc(exam?.title || bank.name)}</h1>
+						<div class="study-progress"><span>已掌握 <b>${stats.mastered}</b> / ${stats.total} 题</span>
+							<div class="progress-track small"><i style="width:${percent(stats.mastered, stats.total)}%"></i></div>
+							<span>${percent(stats.mastered, stats.total)}%</span>
+						</div>
+					</div>
 				</div>
 				${
 					examActive
 						? `<div class="exam-clock" id="exam-clock" data-ends="${attr(exam.endsAt)}"><span>${icon("timer", 17)}剩余时间</span><b id="exam-timer">${timerText}</b><button type="button" data-action="exam-submit">${icon("send", 15)}交卷</button></div>`
 						: `<div class="study-head-actions">
-								${ui.study.focus ? `<button class="btn btn-secondary btn-small" type="button" data-action="study-focus">${icon("minimize-2", 16)}退出专注</button>` : ""}
-								<a class="btn btn-ghost btn-small" href="#/library">${icon("library-big", 16)}题库管理</a>
+								${[["wrong", "circle-alert", "错题本"], ["favorite", "star", "收藏夹"], ["exam", "timer", "考试"]].map(([mode, ico, label]) =>
+									`<button type="button" class="${ui.study.mode === mode ? "active" : ""}" data-action="set-study-mode" data-mode="${mode}">${icon(ico, 16)}${label}</button>`).join("")}
 							</div>`
 				}
 			</header>
 			<div class="study-layout ${showRightRail ? "" : "no-right"}">
-				<aside class="study-rail left-rail ${ui.study.leftOpen ? "open" : ""}" aria-label="练习范围">${renderStudyLeft(bank, stats, modeCounts)}</aside>
-				<main class="paper-sheet" id="paper-sheet">${sheet}</main>
+				${docked || ui.study.leftOpen ? `<aside class="study-rail left-rail ${docked ? "docked" : "open"}" aria-label="练习范围">${renderStudyLeft(bank, stats, modeCounts)}</aside>` : ""}
+				<article class="paper-sheet" id="paper-sheet">${sheet}</article>
 				${showRightRail ? `<aside class="study-rail right-rail ${ui.study.rightOpen ? "open" : ""}" aria-label="答题卡">${renderAnswerSheet(bank)}</aside>` : ""}
 			</div>
 			<div class="rail-overlay ${ui.study.leftOpen || ui.study.rightOpen ? "show" : ""}" data-action="close-rails"></div>
@@ -1916,7 +1941,7 @@ function renderStudy() {
 					? `<div class="shortcut-hints">
 							<span><kbd>←</kbd><kbd>→</kbd> 切换题目</span>
 							<span><kbd>Space</kbd> ${ui.study.mode === "study" ? "逐条揭晓" : "提交 / 下一题"}</span>
-							<span><kbd>F</kbd> 收藏</span>
+							<span><kbd>${question?.options.some((o) => o.key === "F") ? "Shift + F" : "F"}</kbd> 收藏</span>
 							<span><kbd>Ctrl</kbd><kbd>K</kbd> 全库搜索</span>
 						</div>`
 					: ""
@@ -1924,6 +1949,17 @@ function renderStudy() {
 		</section>
 	`;
 	refreshIcons(app);
+	if ($(".left-rail")) $(".left-rail").scrollTop = leftOffset;
+	if ($(".right-rail")) $(".right-rail").scrollTop = rightOffset;
+	const grid = $(".palette-grid");
+	const current = $(".palette-btn.current");
+	if (grid && current) {
+		grid.scrollTop = previousOffset;
+		const bounds = grid.getBoundingClientRect();
+		const item = current.getBoundingClientRect();
+		if (item.top < bounds.top || item.bottom > bounds.bottom)
+			grid.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2;
+	}
 	if (examActive) ensureExamTimer();
 }
 
@@ -2050,8 +2086,8 @@ function renderBankCard(bank) {
 const IMPORT_SIDEBAR_TEMPLATES = [
 	{
 		key: "standard",
-		title: "标准逐行模板",
-		note: "题号、选项、答案、解析分行；适合从 Word 整理或 OCR 校对后导入。",
+		title: "通用文本模板",
+		note: "单选、多选、判断、填空、简答和论述可放在一起。用 Word 或记事本整理时，选这份就行。",
 		tag: "TXT",
 	},
 	{
@@ -2062,8 +2098,8 @@ const IMPORT_SIDEBAR_TEMPLATES = [
 	},
 	{
 		key: "subjective",
-		title: "主观题自评模板",
-		note: "简答、论述答案用竖线或换行分点，支持逐条揭晓与自评。",
+		title: "简答与论述",
+		note: "按要点背诵，另写关键词和同义词用于判分。",
 		tag: "TXT",
 	},
 	{
@@ -2093,6 +2129,41 @@ const IMPORT_SIDEBAR_TEMPLATES = [
 	},
 ];
 
+function templateCard(item) {
+	return `<div class="template-card">
+		<div class="template-card-head"><span>${esc(item.tag)}</span><b>${esc(item.title)}</b></div>
+		<p>${esc(item.note)}</p>
+		<div class="template-actions">
+			<button type="button" data-action="import-template" data-template="${item.key}">${icon("wand-sparkles", 15)}填入示例</button>
+			${(item.dualPair || [item.key]).map((key) => `<button type="button" data-action="import-download-template" data-template="${key}">${icon("download", 15)}下载${item.dualPair ? (key === "dualQuestions" ? "题目" : "答案") : "模板"}</button>`).join("")}
+		</div>
+	</div>`;
+}
+
+function importGuide(tab) {
+	if (tab === "backup") return "";
+	const mainKey = tab === "dual" ? "dualQuestions" : "standard";
+	const main = IMPORT_SIDEBAR_TEMPLATES.find((item) => item.key === mainKey);
+	return `<aside class="template-side">
+		<div class="template-side-head"><h2>${tab === "dual" ? "按题号合并" : "第一次导入"}</h2>
+			<p>${tab === "dual" ? "两份资料的题号要一一对应。" : "已有文件可直接上传。自己整理时，推荐用下面这份。"} </p>
+		</div>
+		${templateCard(main)}
+		${tab !== "dual" ? `<div class="format-cheatsheet">
+			<b>${icon("file-text", 16)}一题这样写</b>
+			<pre>1. [单选题] 一周有几天？
+A. 五天
+B. 七天
+答案：B</pre>
+			<p>每题另起一行并编号。多选写 ABC，多空用 | 分隔，解析和分类可以省略。</p>
+			<p>主观题可加一行“关键词：计划、复盘/回顾”。斜杠表示同义词。</p>
+		</div>
+		<details class="more-templates"><summary>其他格式与分卷模板</summary>
+			<div class="template-list">${IMPORT_SIDEBAR_TEMPLATES.slice(1).map(templateCard).join("")}</div>
+		</details>` : ""}
+	</aside>`;
+}
+
 function renderImport() {
 	const imp = ui.import;
 	const tab = imp.tab;
@@ -2105,11 +2176,11 @@ function renderImport() {
 			<header class="page-head">
 				<div>
 					<h1>导入题库</h1>
-					<p>先解析为可编辑预览，确认后再写入题库；支持 HTML 页面、文本、表格、Word、Excel 与完整备份。</p>
+					<p>粘贴内容或上传文件，核对预览后再入库。</p>
 				</div>
 				<div class="page-head-actions"><a class="btn btn-secondary" href="#/library">${icon("library-big", 17)}返回题库</a></div>
 			</header>
-			<div class="import-layout">
+			<div class="import-layout ${tab === "backup" ? "backup-layout" : ""}">
 				<section class="import-workbench">
 					<div class="import-tabs" role="tablist" aria-label="导入方式">
 						${[
@@ -2127,8 +2198,8 @@ function renderImport() {
 					${
 						tab === "text"
 							? `<div class="import-pane">
-								<div class="import-pane-head"><div><h2>粘贴题库文本或 HTML</h2><p>支持 HTML 页面、标准逐行、紧凑题型、JSON、CSV/TSV；解析后可逐题检查并移除异常项。</p></div><button class="text-action-btn" type="button" data-action="import-clear-text">清空</button></div>
-								<textarea id="import-text" class="import-editor" spellcheck="false" placeholder="把题库内容或 HTML 源码粘贴到这里，或从右侧选择一个模板。">${esc(imp.text)}</textarea>
+								<div class="import-pane-head"><div><h2>粘贴题目与答案</h2><p>自动识别文本、表格、JSON 和 HTML。</p></div><div class="paste-tools"><button class="text-action-btn" type="button" data-action="import-template" data-template="standard">填入示例</button><button class="text-action-btn" type="button" data-action="import-clear-text">清空</button></div></div>
+								<textarea id="import-text" class="import-editor" spellcheck="false" placeholder="1. [单选题] 一周有几天？&#10;A. 五天&#10;B. 七天&#10;答案：B&#10;&#10;2. [填空题] 一小时有____分钟。&#10;答案：60">${esc(imp.text)}</textarea>
 								<div class="import-pane-actions"><button class="btn btn-primary" type="button" data-action="import-parse-text">${icon("scan-text", 17)}解析为题目预览</button><span>${icon("shield-check", 15)}内容只在本机浏览器处理</span></div>
 							</div>`
 							: tab === "file"
@@ -2170,11 +2241,11 @@ function renderImport() {
 					${
 						tab !== "backup"
 							? `<div class="import-meta">
-								<h2>入库设置</h2>
+								<h2>保存到哪里</h2>
 								<div class="form-grid four">
 									<label><span>入库方式</span><select id="import-target"><option value="new" ${imp.target === "new" ? "selected" : ""}>创建新题库</option>${existingOptions}</select></label>
 									<label><span>题库名称</span><input id="import-bank-name" value="${attr(imp.bankName)}" placeholder="例如：党务知识强化题库" ${imp.target !== "new" ? "disabled" : ""}></label>
-									<label><span>科目 / 分组</span><input id="import-subject" value="${attr(imp.subject)}" placeholder="例如：党课学习" ${imp.target !== "new" ? "disabled" : ""}></label>
+									<label><span>科目 / 分组（可选）</span><input id="import-subject" value="${attr(imp.subject)}" placeholder="例如：党课学习" ${imp.target !== "new" ? "disabled" : ""}></label>
 									<label><span>默认分类</span><input id="import-category" value="${attr(imp.category)}" placeholder="未写分类的题目将归入此项"></label>
 								</div>
 								<label class="full-field"><span>题库简介</span><input id="import-description" value="${attr(imp.description)}" placeholder="说明资料来源、适用考试或复习范围" ${imp.target !== "new" ? "disabled" : ""}></label>
@@ -2182,32 +2253,7 @@ function renderImport() {
 							: ""
 					}
 				</section>
-				<aside class="template-side">
-					<div class="template-side-head"><div><h2>导入模板</h2><p>填补示例、下载后照格式整理；题目与答案结构不受限制。</p></div></div>
-					<div class="template-list">
-						${IMPORT_SIDEBAR_TEMPLATES.map(
-							(item) => `<div class="template-card">
-								<div class="template-card-head"><span>${esc(item.tag)}</span><b>${esc(item.title)}</b></div>
-								<p>${esc(item.note)}</p>
-								<div class="template-actions">
-									<button type="button" data-action="import-template" data-template="${item.key}">${icon("wand-sparkles", 14)}填入示例</button>
-									${(item.dualPair || [item.key]).map((key) => `<button type="button" data-action="import-download-template" data-template="${key}" title="下载模板">${icon("download", 14)}<span>${item.dualPair ? (key === "dualQuestions" ? "题目" : "答案") : "模板"}</span></button>`).join("")}
-								</div>
-							</div>`,
-						).join("")}
-					</div>
-					<div class="format-cheatsheet">
-						<b>${icon("braces", 16)}格式提示</b>
-						<ul>
-							<li>HTML 页面：内嵌 <code>questions</code>、<code>bank-data</code> JSON 或题目数组，也可识别可见题目文字</li>
-							<li>题号示例：<code>1. [单选题] 题干</code></li>
-							<li>选项示例：<code>A. 选项内容</code></li>
-							<li>答案示例：<code>答案：B</code> 或 <code>答案：ACD</code></li>
-							<li>解析示例：<code>解析：判断依据…</code></li>
-							<li>多空答案：题目用 <code>____</code>，答案写在 <code>blanks</code> 中用 <code>|</code> 分隔</li>
-						</ul>
-					</div>
-				</aside>
+				${importGuide(tab)}
 			</div>
 			${renderImportPreview()}
 		</section>
@@ -2421,6 +2467,7 @@ function editorFormHtml(bank, question) {
 				</section>`
 				: ""
 		}
+		${["short", "essay"].includes(question.type) ? `<label class="editor-field"><span>评分关键词 <em>可选。用顿号分词，斜杠分隔同义词，竖线分隔要点</em></span><textarea data-editor-keywords rows="2" placeholder="目标、时间安排|复盘/回顾">${esc(formatKeywords(question.keywords))}</textarea></label>` : ""}
 		<label class="editor-field"><span>${isObjective ? "答案展示文本" : "参考答案"} <em>${["short", "essay"].includes(question.type) ? "每行一条要点，背题时可逐条揭晓" : ""}</em></span><textarea data-editor-answer-text rows="${["short", "essay"].includes(question.type) ? 6 : 2}" placeholder="${isObjective ? "例如：A. 正确选项内容" : "输入完整参考答案…"}">${esc(question.answerText || "")}</textarea></label>
 		<div class="editor-field-grid two-grid">
 			<label class="editor-field"><span>解析</span><textarea data-editor-explanation rows="5" placeholder="说明正确答案的依据、干扰项为何错误或解题步骤…">${esc(question.explanation || "")}</textarea></label>
@@ -2492,6 +2539,21 @@ function renderEditor() {
 	refreshIcons(app);
 }
 
+function readingControls(settings) {
+	return `<div class="reading-settings-grid">
+		<div class="font-picks">
+			<span>题目字体</span>
+			${Object.entries(FONT_OPTIONS)
+				.map(
+					([key, font]) => `<button type="button" class="${settings.font === key ? "active" : ""}" data-action="setting-font" data-font="${key}" style="font-family:${attr(font.value)}"><b>知</b><span>${esc(font.label)}</span></button>`,
+				)
+				.join("")}
+		</div>
+		<div class="range-setting"><label><span>题目字号 <b id="font-size-value">${settings.fontSize}px</b></span><input type="range" min="19" max="34" step="1" value="${settings.fontSize}" data-setting-range="fontSize"></label><label><span>行高 <b id="line-height-value">${settings.lineHeight}</b></span><input type="range" min="1.6" max="2.2" step="0.05" value="${settings.lineHeight}" data-setting-range="lineHeight"></label></div>
+	</div>
+	<div class="reading-sample"><div class="q-stem">学而时习之，不亦说乎？</div><span class="option-text">温故而知新，可以为师矣。</span></div>`;
+}
+
 function renderSettings() {
 	const settings = { ...DEFAULT_SETTINGS, ...state.settings };
 	const cloudView = cloudStatusView();
@@ -2536,22 +2598,13 @@ function renderSettings() {
 						<label class="custom-bg-upload ${settings.background === "custom" ? "active" : ""}"><span>${icon("upload", 17)}${settings.customBackground ? "更换自定义背景" : "上传自定义背景（JPG / PNG / WebP，建议 1920px 以上）"}</span><input id="custom-bg-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
 					</section>
 					<section class="settings-section">
-						<div class="settings-section-head"><div><span>${icon("type", 20)}</span><div><h2>阅读体验</h2><p>题干与参考答案同步使用所选字体和字号；选项与工具栏保持清晰的界面字体。</p></div></div></div>
-						<div class="reading-settings-grid">
-							<div class="font-picks">
-								<span>题目字体</span>
-								${Object.entries(FONT_OPTIONS)
-									.map(
-										([key, font]) => `<button type="button" class="${settings.font === key ? "active" : ""}" data-action="setting-font" data-font="${key}" style="font-family:${font.value}"><b>Aa</b><span>${esc(font.label)}</span></button>`,
-									)
-									.join("")}
-							</div>
-							<div class="range-setting"><label><span>题目字号 <b id="font-size-value">${settings.fontSize}px</b></span><input type="range" min="19" max="34" step="1" value="${settings.fontSize}" data-setting-range="fontSize"></label><label><span>行高 <b id="line-height-value">${settings.lineHeight}</b></span><input type="range" min="1.6" max="2.2" step="0.05" value="${settings.lineHeight}" data-setting-range="lineHeight"></label></div>
-						</div>
+						<div class="settings-section-head"><div><span>${icon("type", 20)}</span><div><h2>阅读体验</h2><p>题干、选项、作答和参考答案同步调整。缺少相应字体时使用设备的替代字体。</p></div></div></div>
+						${readingControls(settings)}
 						<div class="preference-switches">
 							${renderSwitch("density", "紧凑布局", "减少留白，一屏显示更多题目", settings.density === "compact", "toggle-density")}
-							${renderSwitch("autoNext", "答对后自动下一题", "仅在有把握的客观题中生效，可在本轮关闭", Boolean(settings.autoNext), "toggle-auto-next")}
-							${renderSwitch("shuffleOptions", "选项随机排序", "练习时打乱单选与多选选项，避免只记字母位置", Boolean(settings.shuffleOptions), "toggle-shuffle-options")}
+							${renderSwitch("manualWritten", "主观题手动自评", "开启后关键词仅供参考，自评不计入正确率。未设关键词的题始终自评。", Boolean(settings.manualWritten), "toggle-manual-written")}
+							${renderSwitch("autoNext", "答对后自动下一题", "答对且无解析和校对说明的客观题自动前进", Boolean(settings.autoNext), "toggle-auto-next")}
+							${renderSwitch("shuffleOptions", "选项随机排序", "背题、刷题时重排单选和多选，考试保留原序", Boolean(settings.shuffleOptions), "toggle-shuffle-options")}
 							${renderSwitch("keyHints", "显示快捷键提示", "在题目下方显示方向键、空格与收藏快捷键", settings.keyHints !== false, "toggle-key-hints")}
 							${renderSwitch("motion", "界面过渡动效", "保留弹窗、抽屉与状态切换的轻量过渡", settings.motion !== false, "toggle-motion")}
 						</div>
@@ -2676,7 +2729,7 @@ function renderRecords() {
 							)
 							.join("")}
 					</div>
-					<div class="weekly-note">${icon("info", 15)}柱高表示当日作答次数，下方百分比显示当日客观题正确率。</div>
+					<div class="weekly-note">${icon("info", 15)}柱高表示当日作答次数，下方百分比显示当日作答正确率。</div>
 				</section>
 				<section class="subject-stats-card">
 					<div class="section-title-row compact"><div><span class="section-icon">${icon("library-big", 18)}</span><div><h2>分科进度</h2><p>各题库掌握情况</p></div></div></div>
@@ -2862,6 +2915,9 @@ function renderModal() {
 			`<div class="note-question-preview">${icon("quote", 18)}<p>${esc(question?.stem || "")}</p></div><label class="modal-textarea-field"><span>我的笔记</span><textarea id="note-textarea" rows="8" maxlength="3000" placeholder="例如：容易把“工人阶级”与“中国工人阶级”混淆；两种表述都判对。">${esc(progress.note || "")}</textarea></label>`,
 			`<button type="button" class="btn btn-ghost" data-action="modal-close">取消</button><button type="button" class="btn btn-primary" data-action="note-save">${icon("save", 16)}保存笔记</button>`,
 		);
+	} else if (type === "study-font") {
+		html = modalShell("阅读设置", "题干、选项和答案同步调整，立即生效", readingControls(state.settings),
+			`<button class="btn btn-primary" type="button" data-action="modal-close">完成</button>`);
 	} else if (type === "confirm") {
 		html = modalShell(
 			payload.title || "确认操作",
@@ -2928,7 +2984,7 @@ function renderModal() {
 			"背题、刷题、考试与数据保存",
 			`<div class="help-grid">
 				<div><h3>${icon("book-open-check", 18)}背题</h3><p>点击填空、选项或“全部显示”查看答案。简答与论述逐条揭晓，底部可标记“待复习”或“已掌握”；自评不计入客观题正确率。</p></div>
-				<div><h3>${icon("square-pen", 18)}刷题</h3><p>选择题提交后即时判分，答错进入错题本；多选需与正确答案完全一致。填空按等价答案忽略空格与标点判分；主观题先写思路再对照参考答案自评。</p></div>
+				<div><h3>${icon("square-pen", 18)}刷题</h3><p>选择题提交后即时判分，答错进入错题本；多选需与正确答案完全一致。填空按等价答案忽略空格与标点判分；简答和论述按关键词覆盖率估分，提交后可改判。未设置关键词时对照答案手动自评。</p></div>
 				<div><h3>${icon("timer", 18)}考试</h3><p>选择内置真题卷或自组模拟卷，剩余时间到会自动交卷。客观题自动计分，主观题交卷后显示参考答案。</p></div>
 				<div><h3>${icon("database", 18)}数据</h3><p>题库正文保存在浏览器 IndexedDB；登录后各科进度、错题、收藏、笔记与考试记录会按科同步到账号，不同设备自动合并。清理站点数据前，仍建议导出完整备份。</p></div>
 				<div><h3>${icon("keyboard", 18)}快捷键</h3><p><kbd>←</kbd><kbd>→</kbd> 切题，<kbd>Space</kbd> 揭晓/提交，<kbd>Enter</kbd> 下一题，<kbd>F</kbd> 收藏，<kbd>A—H</kbd> 选择选项，<kbd>Ctrl K</kbd> 全库搜索。</p></div>
@@ -3049,11 +3105,23 @@ function setStudyMode(mode) {
 	const bank = studyBank();
 	if (!bank) return;
 	if (ui.study.bankId !== bank.id) resetStudyForBank(bank.id);
+	if (ui.activeRoute === "study" && ["study", "practice"].includes(mode) &&
+		["study", "practice"].includes(ui.study.mode) && currentQuestion()) {
+		if (ui.study.mode !== mode) {
+			ui.study.mode = mode;
+			ui.study.reveals = {};
+		}
+		ui.study.leftOpen = ui.study.rightOpen = false;
+		renderStudy();
+		return;
+	}
+	ui.study.filter = { category: "all", type: "all", source: "all", query: "" };
 	ui.study.mode = mode;
 	ui.study.examId = "";
 	ui.study.index = 0;
 	ui.study.drafts = {};
 	ui.study.answers = {};
+	ui.study.optionOrders = {};
 	ui.study.reveals = {};
 	ui.study.leftOpen = false;
 	ui.study.rightOpen = false;
@@ -3068,6 +3136,10 @@ function startMode(mode, bankId = state.activeBankId) {
 	if (state.activeBankId !== bank.id) {
 		state.activeBankId = bank.id;
 		resetStudyForBank(bank.id);
+	}
+	if (mode === "study") {
+		const last = lastStudyQuestion(bank);
+		if (last && questionById(bank, last)) return openQuestionInStudy(bank.id, last);
 	}
 	setStudyMode(mode);
 }
@@ -3107,11 +3179,9 @@ function selectOption(key) {
 		draft.touched = draftHasAnswer(draft);
 		scheduleSave(350);
 	}
-	if (ui.study.mode === "study") {
-		const reveal = revealRecord(question);
-		reveal.options = false;
-	}
+	if (ui.study.mode === "study") revealRecord(question).options = !multi;
 	renderStudy();
+	if (ui.study.mode === "study" && !multi) keepAnswerVisible();
 }
 
 function submitCurrentQuestion() {
@@ -3133,71 +3203,45 @@ function submitCurrentQuestion() {
 		return;
 	}
 	const draft = getDraft(question);
+	if (!draftHasAnswer(draft)) return;
+	let result;
 	if (question.options.length) {
-		if (!draft.selected.length) return;
-		const correct = objectiveCorrectness(question, draft.selected);
-		recordObjectiveAnswer(bank, question, correct, ui.study.mode);
-		ui.study.answers[question.id] = {
-			submitted: true,
-			correct,
-			selected: [...draft.selected],
-		};
-		scheduleSave(80);
-		renderStudy();
-		if (correct && state.settings.autoNext && !question.explanation) {
-			setTimeout(() => {
-				if (ui.activeRoute === "study" && currentQuestion()?.id === question.id) nextQuestion();
-			}, 650);
-		}
-		return;
+		if (question.answerKeys.length) result = { correct: objectiveCorrectness(question, draft.selected) };
+	} else if (question.type === "blank") {
+		const hits = blankGroups(question).map((group, index) => blankMatches(draft.blanks[index], group));
+		if (hits.length) result = { correct: hits.every(Boolean), hits };
+	} else {
+		const grade = gradeWritten(question, draft.text);
+		if (grade) result = state.settings.manualWritten || grade.exact
+			? { correct: null, manual: true, grade }
+			: { correct: grade.correct, grade };
 	}
-	if (question.type === "blank") {
-		const groups = blankGroups(question);
-		const values = draft.blanks || [];
-		if (!values.some((value) => String(value || "").trim())) return;
-		const hits = groups.map((group, index) => blankMatches(values[index] || "", group));
-		const correct = hits.length > 0 && hits.every(Boolean);
-		recordObjectiveAnswer(bank, question, correct, ui.study.mode);
-		ui.study.answers[question.id] = {
-			submitted: true,
-			correct,
-			hits,
-		};
-		scheduleSave(80);
-		renderStudy();
-		return;
-	}
-	ui.study.answers[question.id] = {
-		submitted: true,
-		correct: null,
-		awaitingSelf: true,
-		selfGraded: false,
-		text: draft.text || "",
-	};
-	renderStudy();
+	if (!result) return toast("这道题缺少答案，请先在订正中补充。", "warn");
+	saveAttempt(bank, question, result);
 }
 
-function selfGradeCurrent(correct) {
-	const bank = studyBank();
-	const question = currentQuestion();
-	if (!bank || !question) return;
-	recordSelfAssessment(bank, question, correct, ui.study.mode);
-	ui.study.answers[question.id] = {
-		...(answerRecord(question) || {}),
-		submitted: true,
-		correct,
-		awaitingSelf: false,
-		selfGraded: true,
-	};
+function saveAttempt(bank, question, result) {
+	if (!result.manual) recordObjectiveAnswer(bank, question, result.correct, ui.study.mode);
+	const answer = { submitted: true, day: dayKey(), ...result };
+	ui.study.answers[question.id] = answer;
 	scheduleSave(80);
 	renderStudy();
+	const feedback = $(".reading-area .feedback");
+	if (feedback && feedback.getBoundingClientRect().top > innerHeight - 160)
+		feedback.scrollIntoView({ block: "start", behavior: state.settings.motion ? "smooth" : "instant" });
+	if (answer.correct && state.settings.autoNext && !answer.grade && !question.explanation && !question.note) {
+		setTimeout(() => {
+			if (!modal.open && ui.activeRoute === "study" && state.settings.autoNext && answer.correct &&
+				currentQuestion()?.id === question.id && answerRecord(question) === answer) nextQuestion();
+		}, 800);
+	}
 }
 
 function overrideCurrentObjective() {
 	const bank = studyBank();
 	const question = currentQuestion();
 	const answer = answerRecord(question);
-	if (!bank || !question || !answer?.submitted) return;
+	if (!bank || !question || !answer?.submitted || answer.manual) return;
 	const newCorrect = !answer.correct;
 	const previous = getProgress(state, bank.id, question.id);
 	const now = new Date().toISOString();
@@ -3205,10 +3249,14 @@ function overrideCurrentObjective() {
 		status: newCorrect ? "correct" : "wrong",
 		correct: Math.max(0, (Number(previous.correct) || 0) + (newCorrect ? 1 : -1)),
 		wrong: Math.max(0, (Number(previous.wrong) || 0) + (newCorrect ? -1 : 1)),
+		answerAt: now,
 		lastAt: now,
 		statusAt: now,
 	});
+	const daily = state.daily?.[answer.day]?.[bank.id];
+	if (daily) daily.correct = Math.min(daily.answered, Math.max(0, daily.correct + (newCorrect ? 1 : -1)));
 	answer.correct = newCorrect;
+	answer.changed = !answer.changed;
 	scheduleSave(80);
 	renderStudy();
 	toast(newCorrect ? "已改判为掌握。" : "已改判为未掌握，并加入错题本。", "ok");
@@ -3254,6 +3302,18 @@ function toggleFavoriteCurrent() {
 	toast(progress.favorite ? "已取消收藏。" : "已收藏本题。", "ok");
 }
 
+function keepAnswerVisible() {
+	const line = $(".study-recall .answer-line");
+	const footer = $(".sheet-footer");
+	if (!line || !footer) return;
+	const bounds = line.getBoundingClientRect();
+	const bottom = Math.min(innerHeight, footer.getBoundingClientRect().top) - 12;
+	if (bounds.bottom <= bottom) return;
+	const top = ($("#topbar")?.offsetHeight || 0) + 12;
+	const distance = Math.min(bounds.bottom - bottom, bounds.top - top);
+	if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+}
+
 function revealNext() {
 	const question = currentQuestion();
 	if (!question || ui.study.mode !== "study") return;
@@ -3261,6 +3321,7 @@ function revealNext() {
 	const reveal = revealRecord(question);
 	if (question.options.length) {
 		reveal.options = !reveal.options;
+		if (!reveal.options) getDraft(question).selected = [];
 	} else if (question.type === "blank") {
 		const groups = blankGroups(question);
 		if (reveal.allGaps || reveal.gaps.length >= groups.length) {
@@ -3275,11 +3336,12 @@ function revealNext() {
 		reveal.points = reveal.points >= parts.length ? 0 : reveal.points + 1;
 	}
 	renderStudy();
+	if (reveal.options) keepAnswerVisible();
 	if (isSubjective) {
 		requestAnimationFrame(() => {
 			const target = $(".reference-next") || $(".reference-tip");
 			if (target && target.getBoundingClientRect().bottom > window.innerHeight - 24) {
-				target.scrollIntoView({ block: "end", behavior: "smooth" });
+				target.scrollIntoView({ block: "end", behavior: "auto" });
 			}
 		});
 	}
@@ -3300,7 +3362,7 @@ function revealAll() {
 	if (question.options.length) reveal.options = !reveal.options;
 	else if (question.type === "blank") {
 		const groups = blankGroups(question);
-		reveal.allGaps = !reveal.allGaps;
+		reveal.allGaps = reveal.gaps.length !== groups.length;
 		reveal.gaps = reveal.allGaps ? groups.map((_, index) => index) : [];
 	} else {
 		const parts = referenceParts(question);
@@ -3348,9 +3410,32 @@ function prevQuestion() {
 	scrollSheetTop();
 }
 
-function jumpQuestion(index) {
+function jumpQuestion(index, paletteButton = null) {
 	if (!Number.isFinite(index) || index < 0 || index >= ui.study.orderIds.length) return;
+	const sheet = $("#paper-sheet");
+	const current = $(".palette-btn.current");
+	const next = questionById(studyBank(), ui.study.orderIds[index]);
+	if (!next) return;
+	if (activeExamDraft()?.status === "submitted") ui.study.reviewingExam = true;
 	ui.study.index = index;
+
+	// A desktop jump should not replace either scroller or move the clicked button.
+	if (paletteButton && !ui.study.rightOpen && current && sheet?.querySelector(".reading-area")) {
+		current.classList.remove("current");
+		current.removeAttribute("aria-current");
+		paletteButton.classList.add("current");
+		paletteButton.setAttribute("aria-current", "true");
+		const group = next.type === "multiple" ? "single" : next.type;
+		for (const tab of $$(".palette-types button")) {
+			tab.classList.toggle("active", tab.dataset.type === group);
+			tab.setAttribute("aria-pressed", String(tab.dataset.type === group));
+		}
+		sheet.innerHTML = questionSheet(next);
+		refreshIcons(sheet);
+		rememberStudyQuestion(studyBank(), next);
+		scrollSheetTop();
+		return;
+	}
 	ui.study.leftOpen = false;
 	ui.study.rightOpen = false;
 	renderStudy();
@@ -3360,8 +3445,8 @@ function jumpQuestion(index) {
 function scrollSheetTop() {
 	const sheet = $("#paper-sheet");
 	if (!sheet) return;
-	const top = sheet.getBoundingClientRect().top + window.scrollY - 76;
-	window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+	const top = sheet.getBoundingClientRect().top - ($("#topbar")?.offsetHeight || 0) - 12;
+	if (top < 0) window.scrollTo({ top: Math.max(0, window.scrollY + top), behavior: "instant" });
 }
 
 function confirmExamSubmit() {
@@ -3371,7 +3456,7 @@ function confirmExamSubmit() {
 	openModal("confirm", {
 		title: "提交试卷",
 		subtitle: exam.title,
-		message: `当前已作答 ${answered} / ${exam.questionIds.length} 题。提交后将立即自动判分，未作答题目按错误计入，不能再修改答案。`,
+		message: `当前已作答 ${answered} / ${exam.questionIds.length} 题。交卷后不能修改答案。未作答的客观题不得分，简答与论述单独核对。`,
 		confirmLabel: "确认交卷",
 		onConfirm: () => finishExam(exam, false),
 	});
@@ -3504,12 +3589,26 @@ function prepareBackupRestore(rawState, exportedAt) {
 	});
 }
 
-function loadTemplate(kind) {
+function loadTemplate(kind, confirmed = false) {
 	const text = IMPORT_TEMPLATES[kind];
 	if (!text) return;
+	readImportMeta();
+	const hasContent = kind === "dualQuestions"
+		? ui.import.dualQuestions.trim() || ui.import.dualAnswers.trim()
+		: ui.import.text.trim();
+	if (hasContent && !confirmed) {
+		openModal("confirm", {
+			title: "替换现有内容？",
+			message: "填入示例会替换输入框中的内容，并清除当前预览。已保存的题库不受影响。",
+			confirmLabel: "替换为示例",
+			onConfirm: () => loadTemplate(kind, true),
+		});
+		return;
+	}
 	if (kind === "dualQuestions" || kind === "dualAnswers") {
 		ui.import.tab = "dual";
 		if (kind === "dualQuestions") {
+			ui.import.dualQuestionFile = ui.import.dualAnswerFile = "";
 			ui.import.dualQuestions = text;
 			ui.import.dualAnswers = IMPORT_TEMPLATES.dualAnswers;
 		} else {
@@ -3533,11 +3632,12 @@ function loadTemplate(kind) {
 	}
 	ui.import.preview = null;
 	renderImport();
-	toast("已填入导入模板示例。", "ok");
+	$("#import-text, #import-dual-questions")?.focus();
+	toast("示例已填入，可直接修改或预览。", "ok");
 }
 
 function readImportMeta(form = true) {
-	if (!form) return;
+	if (!form || !$("#import-target")) return;
 	const value = (selector) => $(selector)?.value?.trim() ?? "";
 	ui.import.target = value("#import-target") || "new";
 	ui.import.bankName = value("#import-bank-name");
@@ -3564,6 +3664,7 @@ function setImportPreview(result, fileName = "") {
 		ui.import.bankName = fileName.replace(/\.[^.]+$/, "");
 	}
 	renderImport();
+	$(".import-preview")?.scrollIntoView({ block: "start", behavior: "auto" });
 	const count = ui.import.preview.questions.length;
 	toast(count ? `解析完成：识别到 ${count} 道题，请核对预览。` : "未识别到有效题目，请检查格式。", count ? "ok" : "warn");
 }
@@ -3904,6 +4005,7 @@ function readEditorDom() {
 		options: optionRows.length ? optionRows : form.options || [],
 		answerKeys,
 		answerText: value("[data-editor-answer-text]"),
+		keywords: ["short", "essay"].includes(type) ? parseKeywords(value("[data-editor-keywords]")) : undefined,
 		blanks,
 		explanation: value("[data-editor-explanation]"),
 		note: value("[data-editor-note]"),
@@ -3929,6 +4031,11 @@ function persistEditorForm(options = {}) {
 	const previousOptionCount = ui.editor.form.options?.length || 0;
 	ui.editor.form = next;
 	const index = bank.questions.findIndex((question) => question.id === ui.editor.questionId);
+	if (ui.study.bankId === bank.id) {
+		delete ui.study.answers[next.id];
+		delete ui.study.optionOrders[next.id];
+		delete ui.study.reveals[next.id];
+	}
 	if (index >= 0) bank.questions[index] = structuredClone ? structuredClone(next) : JSON.parse(JSON.stringify(next));
 	else bank.questions.push(next);
 	bank.updatedAt = new Date().toISOString();
@@ -3977,7 +4084,7 @@ function selectEditorQuestion(questionId) {
 	ui.editor.issues = validateQuestion(ui.editor.form, bank);
 	history.replaceState(null, "", `#/editor/${encodeURIComponent(bank.id)}/${encodeURIComponent(question.id)}`);
 	renderEditor();
-	window.scrollTo({ top: 0, behavior: "smooth" });
+	window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 function addEditorQuestion() {
@@ -4011,7 +4118,7 @@ function addEditorQuestion() {
 	scheduleSave(0);
 	renderEditor();
 	const stem = $("[data-editor-stem]");
-	$(".editor-form-card")?.scrollIntoView({ block: "start", behavior: "smooth" });
+	$(".editor-form-card")?.scrollIntoView({ block: "start", behavior: "auto" });
 	setTimeout(() => stem?.focus(), 220);
 }
 
@@ -4146,7 +4253,7 @@ function handleAction(rawAction, element) {
 			prevQuestion();
 			break;
 		case "study-jump":
-			jumpQuestion(Number(element.dataset.index));
+			jumpQuestion(Number(element.dataset.index), element.closest(".palette-btn"));
 			break;
 		case "study-jump-type": {
 			const group = element.dataset.type;
@@ -4185,9 +4292,20 @@ function handleAction(rawAction, element) {
 		case "study-edit":
 			if (currentQuestion()) navigate(`editor/${encodeURIComponent(state.activeBankId)}/${encodeURIComponent(currentQuestion().id)}`);
 			break;
-		case "study-self-grade":
-			selfGradeCurrent(element.dataset.correct === "1");
+		case "study-self-grade": {
+			const question = currentQuestion();
+			const record = question && answerRecord(question);
+			if (!record?.manual) break;
+			const now = new Date().toISOString();
+			record.correct = element.dataset.mark === "correct";
+			updateProgress(state, studyBank().id, question.id, {
+				status: record.correct ? "correct" : "review",
+				lastAt: now, statusAt: now, lastMode: ui.study.mode,
+			});
+			scheduleSave(80);
+			renderStudy();
 			break;
+		}
 		case "study-override":
 			overrideCurrentObjective();
 			break;
@@ -4195,32 +4313,19 @@ function handleAction(rawAction, element) {
 			const question = currentQuestion();
 			if (!question) break;
 			delete ui.study.answers[question.id];
+			delete ui.study.optionOrders[question.id];
 			ui.study.drafts[question.id] = { selected: [], blanks: [], text: "" };
 			ui.study.reveals[question.id] = { options: false, gaps: [], allGaps: false, points: 0 };
 			renderStudy();
 			break;
 		}
 		case "study-dont-know": {
-			const bank = studyBank();
 			const question = currentQuestion();
-			if (!question) break;
-			if (ui.study.mode === "study") {
-				if (question.options.length) revealRecord(question).options = true;
-				else if (question.type === "blank") revealRecord(question).allGaps = true;
-				else revealRecord(question).points = referenceParts(question).length;
-			} else {
-				if (question.options.length || question.type === "blank")
-					recordObjectiveAnswer(bank, question, false, ui.study.mode);
-				ui.study.answers[question.id] = {
-					submitted: true,
-					correct: false,
-					awaitingSelf: false,
-					selfGraded: true,
-					selected: [],
-				};
-				scheduleSave(80);
+			if (question && !answerRecord(question)?.submitted) {
+				const manual = ["short", "essay"].includes(question.type) &&
+					(state.settings.manualWritten || !question.keywords?.flat().length);
+				saveAttempt(studyBank(), question, manual ? { manual: true, correct: null } : { correct: false });
 			}
-			renderStudy();
 			break;
 		}
 		case "study-order":
@@ -4234,6 +4339,14 @@ function handleAction(rawAction, element) {
 			ui.study.filter = { category: "all", type: "all", source: "all", query: "" };
 			ui.study.index = 0;
 			buildStudyOrder();
+			renderStudy();
+			break;
+		case "study-font":
+			openModal("study-font");
+			break;
+		case "toggle-left-rail":
+			state.settings.leftCollapsed = !state.settings.leftCollapsed;
+			scheduleSave(80);
 			renderStudy();
 			break;
 		case "study-focus":
@@ -4272,6 +4385,20 @@ function handleAction(rawAction, element) {
 		case "exam-submit":
 			confirmExamSubmit();
 			break;
+		case "exam-grade": {
+			const exam = activeExamDraft();
+			const question = currentQuestion();
+			const detail = exam?.result?.details.find((item) => item.questionId === question?.id);
+			if (exam?.status !== "submitted" || detail?.correct !== null) break;
+			detail.manualGrade = element.dataset.mark === "correct";
+			const now = new Date().toISOString();
+			updateProgress(state, exam.bankId, question.id, {
+				status: detail.manualGrade ? "correct" : "review", lastAt: now, statusAt: now, lastMode: "exam",
+			});
+			scheduleSave(80);
+			renderStudy();
+			break;
+		}
 		case "exam-review": {
 			const draft = activeExamDraft();
 			if (!draft) break;
@@ -4533,11 +4660,17 @@ function handleAction(rawAction, element) {
 			state.settings.font = element.dataset.font || "serif";
 			applySettings();
 			scheduleSave(100);
-			renderSettings();
+			if (ui.modal.type === "study-font") renderModal();
+			else renderSettings();
 			break;
 		case "toggle-density":
 			state.settings.density = state.settings.density === "compact" ? "comfortable" : "compact";
 			applySettings();
+			scheduleSave(100);
+			renderSettings();
+			break;
+		case "toggle-manual-written":
+			state.settings.manualWritten = !state.settings.manualWritten;
 			scheduleSave(100);
 			renderSettings();
 			break;
@@ -4548,6 +4681,7 @@ function handleAction(rawAction, element) {
 			break;
 		case "toggle-shuffle-options":
 			state.settings.shuffleOptions = !state.settings.shuffleOptions;
+			ui.study.optionOrders = {};
 			scheduleSave(100);
 			renderSettings();
 			break;
@@ -4682,11 +4816,16 @@ function handleAction(rawAction, element) {
 			break;
 		}
 		case "import-clear-text":
+			readImportMeta();
 			ui.import.text = "";
+			ui.import.sourceText = "";
+			ui.import.fileName = "";
 			ui.import.preview = null;
 			renderImport();
 			break;
 		case "import-clear-dual":
+			readImportMeta();
+			ui.import.dualQuestionFile = ui.import.dualAnswerFile = "";
 			ui.import.dualQuestions = "";
 			ui.import.dualAnswers = "";
 			ui.import.preview = null;
@@ -4968,6 +5107,10 @@ function handleDocumentInput(event) {
 		}
 		return;
 	}
+	if (["import-text", "import-dual-questions", "import-dual-answers"].includes(target.id) && ui.import.preview) {
+		ui.import.preview = null;
+		$(".import-preview")?.remove();
+	}
 	if (target.id === "import-text") {
 		ui.import.text = target.value;
 		ui.import.sourceText = target.value;
@@ -5151,7 +5294,7 @@ function handleDocumentChange(event) {
 		scheduleSave(250);
 		return;
 	}
-	if (target.matches("[data-editor-number], [data-editor-category], [data-editor-sources], [data-editor-stem], [data-editor-answer-text], [data-editor-explanation], [data-editor-note], [data-editor-tags], [data-editor-media-alt]")) {
+	if (target.matches("[data-editor-number], [data-editor-category], [data-editor-sources], [data-editor-stem], [data-editor-answer-text], [data-editor-keywords], [data-editor-explanation], [data-editor-note], [data-editor-tags], [data-editor-media-alt]")) {
 		persistEditorForm();
 		return;
 	}
@@ -5225,11 +5368,14 @@ function handleKeydown(event) {
 		(target.matches("input, textarea, select, [contenteditable='true']") || target.isContentEditable);
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
 		event.preventDefault();
-		if (ui.activeRoute === "settings" || ui.activeRoute === "editor") {
-			openModal("search", { query: "" });
-		} else {
-			openModal("search", { query: "" });
-		}
+		if (!modal.open) openModal("search", { query: "" });
+		return;
+	}
+	if (!modal.open && !event.isComposing && event.key === "Enter" && target.matches?.("[data-study-blank]")) {
+		event.preventDefault();
+		const next = $$("[data-study-blank]")[Number(target.dataset.studyBlank) + 1];
+		if (next) next.focus();
+		else submitCurrentQuestion();
 		return;
 	}
 	if (modal.open || typing) {
@@ -5259,6 +5405,14 @@ function handleKeydown(event) {
 		renderStudy();
 		return;
 	}
+	if (event.key === "Escape" && ui.study.focus) {
+		ui.study.focus = false;
+		renderStudy();
+		return;
+	}
+	if (ui.study.leftOpen || ui.study.rightOpen) return;
+	if (!currentQuestion() || (activeExamDraft()?.status === "submitted" && !ui.study.reviewingExam)) return;
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
 	if (event.key === "ArrowLeft") {
 		event.preventDefault();
 		prevQuestion();
@@ -5278,7 +5432,8 @@ function handleKeydown(event) {
 			else if (!answerRecord(currentQuestion())?.submitted) submitCurrentQuestion();
 			else nextQuestion();
 		}
-	} else if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey) {
+	} else if (event.key.toLowerCase() === "f" &&
+		(event.shiftKey || !currentQuestion().options.some((option) => option.key === "F"))) {
 		event.preventDefault();
 		toggleFavoriteCurrent();
 	} else if (/^[a-hA-H1-8]$/.test(event.key)) {
@@ -5287,14 +5442,28 @@ function handleKeydown(event) {
 		const mapped = /^[1-8]$/.test(event.key)
 			? String.fromCharCode(64 + Number(event.key))
 			: event.key.toUpperCase();
-		if (question.options.some((option) => option.key === mapped)) {
+		const choice = studyOptions(question).find((item) => (item.label || item.key) === mapped);
+		if (choice) {
 			event.preventDefault();
-			selectOption(mapped);
+			selectOption(choice.key);
 		}
 	}
 }
 
 function bindEvents() {
+	desktopStudy.addEventListener("change", () => {
+		if (ui.activeRoute !== "study") return;
+		ui.study.leftOpen = ui.study.rightOpen = false;
+		renderStudy();
+	});
+	document.addEventListener("dragover", (event) => {
+		if (event.target.closest?.('label[for="import-file"]')) event.preventDefault();
+	});
+	document.addEventListener("drop", (event) => {
+		if (!event.target.closest?.('label[for="import-file"]')) return;
+		event.preventDefault();
+		void handleImportFileSelected({ target: event.dataTransfer });
+	});
 	document.addEventListener("click", handleDocumentClick);
 	document.addEventListener("input", handleDocumentInput);
 	document.addEventListener("change", handleDocumentChange);
@@ -5373,6 +5542,8 @@ async function initApp() {
 		applySettings();
 		bindEvents();
 		buildStudyOrder();
+		const bank = studyBank();
+		if (bank) ui.study.index = Math.max(0, ui.study.orderIds.indexOf(lastStudyQuestion(bank)));
 		if (seedChanged || loaded.migrated || !loaded.hadStoredState) scheduleSave(0);
 		else setSaveState(loaded.storage === "indexeddb" ? "已保存到本机" : "已保存到浏览器");
 		initializeCloud();

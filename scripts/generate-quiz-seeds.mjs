@@ -6,7 +6,7 @@ import {
 } from "../public/branches/zhiwen-quiz/js/parser.js";
 
 const [partyFile, militaryFile, outputRoot] = process.argv.slice(2);
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
 
 if (!partyFile || !militaryFile || !outputRoot) {
 	console.error(
@@ -126,6 +126,7 @@ function parseParty(source) {
 			options,
 			answerKeys: keys,
 			answerText,
+			...(["s", "e"].includes(item.t) ? { keywords: item.keys } : {}),
 			blanks:
 				item.t === "f"
 					? accepted.map((group) => ({
@@ -153,7 +154,7 @@ function parseParty(source) {
 		id: "party-exam",
 		name: "入党考试题库",
 		description:
-			"党课培训原卷文字版，含填空、选择、判断、简答与论述题，支持逐空背诵、关键词自评和原卷校对说明。",
+			"党课培训原卷文字版，含填空、选择、判断、简答与论述题，支持逐空背诵、关键词判分和原卷校对说明。",
 		subject: "党课学习",
 		icon: "book-open-check",
 		builtIn: true,

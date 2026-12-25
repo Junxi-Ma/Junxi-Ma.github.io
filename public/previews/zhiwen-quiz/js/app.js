@@ -582,6 +582,17 @@ function answerDisplay(question, options = question.options) {
 	return question.answerText || "暂未填写参考答案";
 }
 
+function answerLine(question) {
+	const options = studyOptions(question);
+	const answers = options.filter((option) => question.answerKeys.includes(option.key));
+	const content = answers.length
+		? answers.map(({ key, label, text }) =>
+			question.type === "judge" ? esc(text) : `<b>${esc(label || key)}.</b> ${esc(text)}`
+		).join("；")
+		: esc(answerDisplay(question, options));
+	return `<div class="answer-line"><span>正确答案</span><p>${content}</p></div>`;
+}
+
 function beginExam(bank, config) {
 	const count = Math.min(bank.questions.length, Math.max(1, Number(config.count) || bank.questions.length));
 	let pool = [...bank.questions];
@@ -1384,7 +1395,7 @@ function renderFeedback(question) {
 			if (grade?.terms) return `<div class="feedback neutral"><b>关键词覆盖 ${grade.score}% · 不计入卷面分</b>${keywordFeedback(grade, true)}${assessment}</div>`;
 			return `<div class="feedback neutral"><div class="feedback-head">${icon("notebook-pen", 19)}<div><b>主观题参考答案</b><span>${detail.touched ? "已作答，答题要点如下" : "本题未作答，答题要点如下"}</span></div></div>${assessment}</div>`;
 		}
-		return `<div class="feedback ${detail.correct ? "success" : "error"}"><div class="feedback-head">${icon(detail.correct ? "circle-check" : "circle-x", 19)}<div><b>${detail.correct ? "回答正确" : detail.touched ? "回答错误" : "本题未作答"}</b><span>${detail.correct ? "客观题自动判分" : detail.touched ? "已计入错题本" : "未作答不计入错题本"}</span></div></div><div class="answer-line"><span>正确答案</span><p>${esc(answerDisplay(question, studyOptions(question)))}</p></div>${question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : ""}${question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : ""}</div>`;
+		return `<div class="feedback ${detail.correct ? "success" : "error"}"><div class="feedback-head">${icon(detail.correct ? "circle-check" : "circle-x", 19)}<div><b>${detail.correct ? "回答正确" : detail.touched ? "回答错误" : "本题未作答"}</b><span>${detail.correct ? "客观题自动判分" : detail.touched ? "已计入错题本" : "未作答不计入错题本"}</span></div></div>${answerLine(question)}${question.explanation ? `<div class="explain-box"><b>解析</b><p>${esc(question.explanation)}</p></div>` : ""}${question.note ? `<div class="note-box"><b>校对说明</b><p>${esc(question.note)}</p></div>` : ""}</div>`;
 	}
 
 	const inStudy = ui.study.mode === "study";
@@ -1396,9 +1407,6 @@ function renderFeedback(question) {
 		else if (question.type === "blank") show = reveal.allGaps || reveal.gaps.length === blankGroups(question).length;
 		if (!show) return "";
 		const body = [
-			question.options.length
-				? `<div class="answer-line answer-line-choice"><span>正确答案</span><p>${esc(answerDisplay(question, studyOptions(question)))}</p></div>`
-				: "",
 			question.type === "blank"
 				? `<div class="answer-line answer-line-complete"><span>完整答案</span><p>${esc(answerDisplay(question, studyOptions(question)))}</p></div>`
 				: "",
@@ -1446,7 +1454,7 @@ function renderFeedback(question) {
 				${icon(correct ? "circle-check" : "circle-x", 19)}
 				<div><b>${heading}</b><span>${esc(breakdown)}</span></div>
 			</div>
-			${written ? keywordFeedback(grade) : `<div class="answer-line"><span>正确答案</span><p>${esc(answerDisplay(question, studyOptions(question)))}</p></div>${originalLabels(question)}${referenceTipHtml(question)}`}
+			${written ? keywordFeedback(grade) : `${answerLine(question)}${originalLabels(question)}${referenceTipHtml(question)}`}
 			<div class="feedback-actions">
 				<button type="button" class="btn btn-ghost btn-small" data-action="study-retry">${icon("refresh-cw", 15)}重做本题</button>
 				<button type="button" class="text-action-btn" data-action="study-override">${icon("scale", 15)}${correct ? "改判为未掌握" : "改判为已掌握"}</button>
@@ -1523,7 +1531,7 @@ function renderQuestionCard(question) {
 		${
 			inStudy && question.options.length
 				? `<div class="study-recall">
-					<span>${icon(reveal.options ? "eye-off" : "mouse-pointer-click", 16)}${reveal.options ? "已显示正确答案，可再次隐藏" : "可先试选，不计入成绩"}</span>
+					${reveal.options ? answerLine(question) : `<span>${icon("mouse-pointer-click", 16)}可先试选，不计入成绩</span>`}
 					<button type="button" data-action="study-reveal-next">${icon(reveal.options ? "eye-off" : "eye", 16)}${reveal.options ? "隐藏答案" : "查看答案"}</button>
 				</div>`
 				: ""
@@ -3173,6 +3181,7 @@ function selectOption(key) {
 	}
 	if (ui.study.mode === "study") revealRecord(question).options = !multi;
 	renderStudy();
+	if (ui.study.mode === "study" && !multi) keepAnswerVisible();
 }
 
 function submitCurrentQuestion() {
@@ -3293,6 +3302,18 @@ function toggleFavoriteCurrent() {
 	toast(progress.favorite ? "已取消收藏。" : "已收藏本题。", "ok");
 }
 
+function keepAnswerVisible() {
+	const line = $(".study-recall .answer-line");
+	const footer = $(".sheet-footer");
+	if (!line || !footer) return;
+	const bounds = line.getBoundingClientRect();
+	const bottom = Math.min(innerHeight, footer.getBoundingClientRect().top) - 12;
+	if (bounds.bottom <= bottom) return;
+	const top = ($("#topbar")?.offsetHeight || 0) + 12;
+	const distance = Math.min(bounds.bottom - bottom, bounds.top - top);
+	if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+}
+
 function revealNext() {
 	const question = currentQuestion();
 	if (!question || ui.study.mode !== "study") return;
@@ -3315,6 +3336,7 @@ function revealNext() {
 		reveal.points = reveal.points >= parts.length ? 0 : reveal.points + 1;
 	}
 	renderStudy();
+	if (reveal.options) keepAnswerVisible();
 	if (isSubjective) {
 		requestAnimationFrame(() => {
 			const target = $(".reference-next") || $(".reference-tip");
