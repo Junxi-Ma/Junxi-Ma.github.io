@@ -1,0 +1,5152 @@
+{
+  "id": "party-exam",
+  "name": "入党考试题库",
+  "description": "党课培训原卷文字版，含填空、选择、判断、简答与论述题，支持逐空背诵、关键词判分和原卷校对说明。",
+  "subject": "党课学习",
+  "icon": "book-open-check",
+  "builtIn": true,
+  "createdAt": "2026-12-24T00:00:00.000Z",
+  "updatedAt": "2026-12-24T00:00:00.000Z",
+  "sourceMeta": {
+    "type": "builtin",
+    "sourceName": "入党考试题库 · 知行学堂",
+    "checksum": "fnv1a-24718cfa",
+    "note": "保留原卷题号、页面归属、等价答案与校对说明。"
+  },
+  "questions": [
+    {
+      "id": "party-1",
+      "number": 1,
+      "rawNumber": 1,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "中国共产党是＿的先锋队，是中国人民和＿的先锋队。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "工人阶级；中华民族",
+      "blanks": [
+        {
+          "accepted": [
+            "工人阶级",
+            "中国工人阶级"
+          ]
+        },
+        {
+          "accepted": [
+            "中华民族"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷第一空为“工人阶级”。按党章的完整表述，填写“中国工人阶级”也判对。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-2",
+      "number": 2,
+      "rawNumber": 2,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "中国共产党始终代表＿的发展要求，代表＿的前进方向，代表＿的根本利益。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "中国先进生产力；中国先进文化；中国最广大人民",
+      "blanks": [
+        {
+          "accepted": [
+            "中国先进生产力"
+          ]
+        },
+        {
+          "accepted": [
+            "中国先进文化"
+          ]
+        },
+        {
+          "accepted": [
+            "中国最广大人民"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-3",
+      "number": 3,
+      "rawNumber": 3,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的最高理想和最终目标是＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "实现共产主义",
+      "blanks": [
+        {
+          "accepted": [
+            "实现共产主义"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-4",
+      "number": 4,
+      "rawNumber": 4,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "高举中国特色社会主义伟大旗帜，坚定道路自信、＿、制度自信、＿，发扬斗争精神，增强＿，贯彻党的基本理论、基本路线、基本方略，为实现推进现代化建设、＿、维护世界和平与促进共同发展这三大历史任务，实现第二个百年奋斗目标、实现中华民族伟大复兴的中国梦而奋斗。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "理论自信；文化自信；斗争本领；完成祖国统一",
+      "blanks": [
+        {
+          "accepted": [
+            "理论自信"
+          ]
+        },
+        {
+          "accepted": [
+            "文化自信"
+          ]
+        },
+        {
+          "accepted": [
+            "斗争本领"
+          ]
+        },
+        {
+          "accepted": [
+            "完成祖国统一"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-5",
+      "number": 5,
+      "rawNumber": 5,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "预备党员的预备期，从＿算起。党员的党龄，从＿算起。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "支部大会通过他为预备党员之日；预备期满转为正式党员之日",
+      "blanks": [
+        {
+          "accepted": [
+            "支部大会通过他为预备党员之日",
+            "支部大会通过其成为预备党员",
+            "支部大会通过其为预备党员之日",
+            "支部大会通过他为预备党员",
+            "支部大会通过其为预备党员",
+            "支部大会通过其成为预备党员之日",
+            "支部大会通过接收其为预备党员之日",
+            "支部大会通过他成为预备党员之日"
+          ]
+        },
+        {
+          "accepted": [
+            "预备期满转为正式党员之日",
+            "预备期满转为正式党员的那一天",
+            "预备期满转为正式党员"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷第一空写作“支部大会通过其成为预备党员”，练习同时接受这一写法和党章第七条的表述。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-6",
+      "number": 6,
+      "rawNumber": 6,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是党的根本组织原则和组织制度。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "民主集中制",
+      "blanks": [
+        {
+          "accepted": [
+            "民主集中制"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-7",
+      "number": 7,
+      "rawNumber": 7,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "全面建成社会主义现代化强国，总的战略安排是分两步走。从二〇二〇年到二〇三五年基本实现社会主义现代化，从二〇三五年到本世纪中叶＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "把我国建成富强民主文明和谐美丽的社会主义现代化强国",
+      "blanks": [
+        {
+          "accepted": [
+            "把我国建成富强民主文明和谐美丽的社会主义现代化强国"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-8",
+      "number": 8,
+      "rawNumber": 8,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党组织讨论决定问题，必须执行＿的原则。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "少数服从多数",
+      "blanks": [
+        {
+          "accepted": [
+            "少数服从多数"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-9",
+      "number": 9,
+      "rawNumber": 9,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党支部“三会一课”制度中的“三会”是指＿、＿、＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "支部党员大会；支部委员会；党小组会",
+      "blanks": [
+        {
+          "accepted": [
+            "支部党员大会",
+            "党支部党员大会",
+            "党员大会"
+          ]
+        },
+        {
+          "accepted": [
+            "支部委员会",
+            "党支部委员会会议",
+            "支委会",
+            "支部委员会会议",
+            "党支部委员会"
+          ]
+        },
+        {
+          "accepted": [
+            "党小组会"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-10",
+      "number": 10,
+      "rawNumber": 10,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党史学习的总要求是要做到学史明理、＿、＿、学史力行，教育引导全党同志学党史、＿、办实事、＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "学史增信；学史崇德；悟思想；开新局",
+      "blanks": [
+        {
+          "accepted": [
+            "学史增信"
+          ]
+        },
+        {
+          "accepted": [
+            "学史崇德"
+          ]
+        },
+        {
+          "accepted": [
+            "悟思想"
+          ]
+        },
+        {
+          "accepted": [
+            "开新局"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-11",
+      "number": 11,
+      "rawNumber": 11,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "2021 年 7 月 1 日，习主席在庆祝中国共产党成立 100 周年大会上庄严宣告，经过全党全国各族人民持续奋斗，我们实现了第一个百年奋斗目标，在中华大地上全面建成了＿，历史性地解决了＿，正在意气风发向着全面建成社会主义现代化强国的第二个百年奋斗目标迈进。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "小康社会；绝对贫困问题",
+      "blanks": [
+        {
+          "accepted": [
+            "小康社会"
+          ]
+        },
+        {
+          "accepted": [
+            "绝对贫困问题"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-12",
+      "number": 12,
+      "rawNumber": 12,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "中国共产党的党徽图案是＿和＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "镰刀；锤头",
+      "blanks": [
+        {
+          "accepted": [
+            "镰刀"
+          ]
+        },
+        {
+          "accepted": [
+            "锤头"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第1页"
+      ]
+    },
+    {
+      "id": "party-13",
+      "number": 13,
+      "rawNumber": 13,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "“四史”是＿、新中国史、＿、社会主义发展史。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "党史；改革开放史",
+      "blanks": [
+        {
+          "accepted": [
+            "党史",
+            "中国共产党党史",
+            "中国共产党历史",
+            "党的历史"
+          ]
+        },
+        {
+          "accepted": [
+            "改革开放史"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-14",
+      "number": 14,
+      "rawNumber": 14,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "一百年来，中国共产党团结带领中国人民进行的一切奋斗、一切牺牲、一切创造，归结起来就是一个主题，即＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "实现中华民族伟大复兴",
+      "blanks": [
+        {
+          "accepted": [
+            "实现中华民族伟大复兴"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-15",
+      "number": 15,
+      "rawNumber": 15,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "建党百年以来，党的四个伟大成就是①创造了新民主主义革命的伟大成就，②创造了社会主义革命和建设的伟大成就，③创造了改革开放和社会主义现代化建设的伟大成就，④创造了＿的伟大成就。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "新时代中国特色社会主义",
+      "blanks": [
+        {
+          "accepted": [
+            "新时代中国特色社会主义"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-16",
+      "number": 16,
+      "rawNumber": 16,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "习主席在庆祝中国共产党成立 100 周年大会上的讲话中鲜明地提出了＿，这是中国共产党的精神之源。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "伟大建党精神",
+      "blanks": [
+        {
+          "accepted": [
+            "伟大建党精神"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-17",
+      "number": 17,
+      "rawNumber": 17,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "伟大建党精神是坚持真理、坚守理想，＿、担当使命，不怕牺牲、英勇斗争，＿、不负人民。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "践行初心；对党忠诚",
+      "blanks": [
+        {
+          "accepted": [
+            "践行初心"
+          ]
+        },
+        {
+          "accepted": [
+            "对党忠诚"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-18",
+      "number": 18,
+      "rawNumber": 18,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "马克思主义中国化的第三次“新的飞跃”的成果是＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "习近平新时代中国特色社会主义思想",
+      "blanks": [
+        {
+          "accepted": [
+            "习近平新时代中国特色社会主义思想"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-19",
+      "number": 19,
+      "rawNumber": 19,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的初心和使命是＿、＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "为中国人民谋幸福；为中华民族谋复兴",
+      "blanks": [
+        {
+          "accepted": [
+            "为中国人民谋幸福"
+          ]
+        },
+        {
+          "accepted": [
+            "为中华民族谋复兴"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-20",
+      "number": 20,
+      "rawNumber": 20,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "总结党的百年奋斗重大成就和历史经验的“三个需要”中，一个需要是增强＿、大局意识、＿、看齐意识，坚定＿、理论自信、制度自信、＿，做到坚决维护＿，坚决维护党中央权威和集中统一领导，确保全党步调一致向前进的需要。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "政治意识；核心意识；道路自信；文化自信；习近平同志党中央的核心、全党的核心地位",
+      "blanks": [
+        {
+          "accepted": [
+            "政治意识"
+          ]
+        },
+        {
+          "accepted": [
+            "核心意识"
+          ]
+        },
+        {
+          "accepted": [
+            "道路自信"
+          ]
+        },
+        {
+          "accepted": [
+            "文化自信"
+          ]
+        },
+        {
+          "accepted": [
+            "习近平同志党中央的核心、全党的核心地位",
+            "习近平总书记党中央的核心全党的核心地位"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-21",
+      "number": 21,
+      "rawNumber": 21,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "年满＿岁的中国工人、农民、军人、知识分子和其他社会阶层的先进分子，承认党的纲领和章程，愿意参加党的一个组织并在其中积极工作、执行党的决议和按期交纳党费的，可以申请加入中国共产党。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "18",
+      "blanks": [
+        {
+          "accepted": [
+            "18",
+            "十八",
+            "18周",
+            "十八周",
+            "18岁",
+            "十八岁"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-22",
+      "number": 22,
+      "rawNumber": 22,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "四项基本原则是＿，＿，＿，＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持社会主义道路；坚持人民民主专政；坚持中国共产党的领导；坚持马列主义、毛泽东思想",
+      "blanks": [
+        {
+          "accepted": [
+            "坚持社会主义道路"
+          ]
+        },
+        {
+          "accepted": [
+            "坚持人民民主专政"
+          ]
+        },
+        {
+          "accepted": [
+            "坚持中国共产党的领导",
+            "坚持党的领导"
+          ]
+        },
+        {
+          "accepted": [
+            "坚持马列主义、毛泽东思想",
+            "坚持马克思列宁主义毛泽东思想"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-23",
+      "number": 23,
+      "rawNumber": 23,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是争取入党的首要问题。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "端正入党动机",
+      "blanks": [
+        {
+          "accepted": [
+            "端正入党动机"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-24",
+      "number": 24,
+      "rawNumber": 24,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党员个人服从党的组织，＿，下级组织服从上级组织，全党各个组织和全体党员服从党的全国代表大会和中央委员会。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "少数服从多数",
+      "blanks": [
+        {
+          "accepted": [
+            "少数服从多数"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-25",
+      "number": 25,
+      "rawNumber": 25,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "民主集中制的十六字方针为“集体领导、＿、个别酝酿、＿”。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "民主集中；会议决定",
+      "blanks": [
+        {
+          "accepted": [
+            "民主集中"
+          ]
+        },
+        {
+          "accepted": [
+            "会议决定"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页"
+      ]
+    },
+    {
+      "id": "party-26",
+      "number": 26,
+      "rawNumber": 26,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "中国共产党是＿的先锋队，同时是＿的先锋队，是中国特色社会主义事业的领导核心，代表＿，代表中国先进文化的前进方向，代表＿的根本利益。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "中国工人阶级；中国人民和中华民族；中国先进生产力的发展要求；中国最广大人民",
+      "blanks": [
+        {
+          "accepted": [
+            "中国工人阶级"
+          ]
+        },
+        {
+          "accepted": [
+            "中国人民和中华民族"
+          ]
+        },
+        {
+          "accepted": [
+            "中国先进生产力的发展要求"
+          ]
+        },
+        {
+          "accepted": [
+            "中国最广大人民"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第2页 · 原卷第3页"
+      ]
+    },
+    {
+      "id": "party-27",
+      "number": 27,
+      "rawNumber": 27,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的最高理想和最终目标是＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "实现共产主义",
+      "blanks": [
+        {
+          "accepted": [
+            "实现共产主义"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷第 1 页第 3 题也考查这一内容，两道题均保留。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-28",
+      "number": 28,
+      "rawNumber": 28,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的二十届三中全会最重要的成果是审议通过《中共中央关于＿、＿的决定》。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "进一步全面深化改革；推进中国式现代化",
+      "blanks": [
+        {
+          "accepted": [
+            "进一步全面深化改革"
+          ]
+        },
+        {
+          "accepted": [
+            "推进中国式现代化"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-29",
+      "number": 29,
+      "rawNumber": 29,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是党和人民事业大踏步赶上时代的重要法宝。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "改革开放",
+      "blanks": [
+        {
+          "accepted": [
+            "改革开放"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-30",
+      "number": 30,
+      "rawNumber": 30,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "进一步全面深化改革要以＿、＿为出发点和落脚点。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "促进社会公平正义；增进人民福祉",
+      "blanks": [
+        {
+          "accepted": [
+            "促进社会公平正义"
+          ]
+        },
+        {
+          "accepted": [
+            "增进人民福祉"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-31",
+      "number": 31,
+      "rawNumber": 31,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "《决定》指出，国防和军队现代化是中国式现代化的重要组成部分。必须坚持党对人民军队的绝对领导，深入实施改革强军战略，为如期实现＿、基本实现＿提供有力保障。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "建军一百年奋斗目标；国防和军队现代化",
+      "blanks": [
+        {
+          "accepted": [
+            "建军一百年奋斗目标",
+            "建军100年奋斗目标",
+            "建军百年奋斗目标"
+          ]
+        },
+        {
+          "accepted": [
+            "国防和军队现代化"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-32",
+      "number": 32,
+      "rawNumber": 33,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的三大作风是＿、＿、＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "理论联系实际；密切联系群众；批评与自我批评",
+      "blanks": [
+        {
+          "accepted": [
+            "理论联系实际",
+            "理论与实践相结合",
+            "理论和实践相结合"
+          ]
+        },
+        {
+          "accepted": [
+            "密切联系群众",
+            "紧密联系群众",
+            "和人民群众紧密地联系在一起"
+          ]
+        },
+        {
+          "accepted": [
+            "批评与自我批评",
+            "批评和自我批评"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷此处跳过第 32 题，第二项印作“紧密联系群众”。采用通行表述，也接受原卷写法。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-33",
+      "number": 33,
+      "rawNumber": 34,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的二十大的主题是高举中国特色社会主义伟大旗帜，全面贯彻新时代中国特色社会主义思想，弘扬伟大建党精神，＿、＿、＿、＿，为全面建设社会主义现代化国家、全面推进中华民族伟大复兴而团结奋斗。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "自信自强；守正创新；踔厉奋发；勇毅前行",
+      "blanks": [
+        {
+          "accepted": [
+            "自信自强"
+          ]
+        },
+        {
+          "accepted": [
+            "守正创新"
+          ]
+        },
+        {
+          "accepted": [
+            "踔厉奋发"
+          ]
+        },
+        {
+          "accepted": [
+            "勇毅前行"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-34",
+      "number": 34,
+      "rawNumber": 35,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "要把新兴领域改革作为进一步全面深化改革的一个重点突出出来，构建＿、＿、＿的创新生态，更好推进新兴领域战略能力建设。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "自主自强；开放融合；充满活力",
+      "blanks": [
+        {
+          "accepted": [
+            "自主自强"
+          ]
+        },
+        {
+          "accepted": [
+            "开放融合"
+          ]
+        },
+        {
+          "accepted": [
+            "充满活力"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-35",
+      "number": 35,
+      "rawNumber": 36,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "党的二十大后，党中央从推动高质量发展全局出发，明确提出加快发展新质生产力。这为新兴领域战略能力建设提供了难得机遇。要乘势而上，把握新兴领域发展特点规律，＿、＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "推动新质生产力同新质战斗力高效融合；双向拉动",
+      "blanks": [
+        {
+          "accepted": [
+            "推动新质生产力同新质战斗力高效融合"
+          ]
+        },
+        {
+          "accepted": [
+            "双向拉动"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-36",
+      "number": 36,
+      "rawNumber": 37,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "习主席在视察火箭军某旅时指出，＿，＿，＿，确保部队任何时候任何情况下都坚决听从党中央和中央军委指挥。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "要坚持党对军队绝对领导；深化党的创新理论武装；把思想政治工作做到发射架下",
+      "blanks": [
+        {
+          "accepted": [
+            "要坚持党对军队绝对领导",
+            "坚持党对军队绝对领导",
+            "要坚持党对军队的绝对领导",
+            "坚持党对军队的绝对领导"
+          ]
+        },
+        {
+          "accepted": [
+            "深化党的创新理论武装"
+          ]
+        },
+        {
+          "accepted": [
+            "把思想政治工作做到发射架下"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-37",
+      "number": 37,
+      "rawNumber": 38,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "习主席在视察火箭军某旅时强调，要＿、＿、＿，全面加强练兵备战，把部队作战能力搞扎实，有力维护国家战略安全和核心利益。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "强化忧患意识；危机意识；打仗意识",
+      "blanks": [
+        {
+          "accepted": [
+            "强化忧患意识",
+            "忧患意识"
+          ]
+        },
+        {
+          "accepted": [
+            "危机意识"
+          ]
+        },
+        {
+          "accepted": [
+            "打仗意识"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷末句“有利维护”据新华社报道校为“有力维护”。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-38",
+      "number": 38,
+      "rawNumber": 39,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是中国特色社会主义最本质的特征。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "中国共产党领导",
+      "blanks": [
+        {
+          "accepted": [
+            "中国共产党领导"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-39",
+      "number": 39,
+      "rawNumber": 38,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持＿是党员、干部的终身课题。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "锤炼坚强党性",
+      "blanks": [
+        {
+          "accepted": [
+            "锤炼坚强党性"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷第 3 页再次出现第 38 题，按页面顺序保留。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第3页"
+      ]
+    },
+    {
+      "id": "party-40",
+      "number": 40,
+      "rawNumber": 39,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "衡量党性强弱的根本尺子是＿、＿二字。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "公；私",
+      "blanks": [
+        {
+          "accepted": [
+            "公"
+          ]
+        },
+        {
+          "accepted": [
+            "私"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷第 3 页和第 4 页各有一道第 39 题，题干不同，分别保留。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-41",
+      "number": 41,
+      "rawNumber": 40,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持＿、依规治党是全面从严治党的长远和根本之策。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "制度治党",
+      "blanks": [
+        {
+          "accepted": [
+            "制度治党"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-42",
+      "number": 42,
+      "rawNumber": 41,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持建设堪当民族复兴重任的高素质干部队伍是关系党和国家事业的＿问题。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "关键性",
+      "blanks": [
+        {
+          "accepted": [
+            "关键性"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-43",
+      "number": 43,
+      "rawNumber": 42,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "全面依法治国最广泛、最深厚的基础是＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "人民",
+      "blanks": [
+        {
+          "accepted": [
+            "人民"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-44",
+      "number": 44,
+      "rawNumber": 43,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是党员干部立德、立身、立言、立业的基石，必须在严格的党内生活锻炼中不断增强。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "党性",
+      "blanks": [
+        {
+          "accepted": [
+            "党性"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-45",
+      "number": 45,
+      "rawNumber": 44,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "不忘初心、牢记使命，必须发扬斗争精神，勇于＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "担当作为",
+      "blanks": [
+        {
+          "accepted": [
+            "担当作为"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-46",
+      "number": 46,
+      "rawNumber": 45,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持以＿为统领是新时代党的建设的根本要求。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "党的政治建设",
+      "blanks": [
+        {
+          "accepted": [
+            "党的政治建设"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-47",
+      "number": 47,
+      "rawNumber": 46,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持制度治党、＿是全面从严治党的长远和根本之策。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "依规治党",
+      "blanks": [
+        {
+          "accepted": [
+            "依规治党"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "原卷“是”字错位，按同页第 40 题调整。两题的设空位置不同。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-48",
+      "number": 48,
+      "rawNumber": 47,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "对马克思主义的信仰，对社会主义和共产主义的信念，是共产党人的＿。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "政治灵魂",
+      "blanks": [
+        {
+          "accepted": [
+            "政治灵魂"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-49",
+      "number": 49,
+      "rawNumber": 48,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "深化政绩观教育，引导干部坚持立党为公、为民造福、＿、真抓实干，创造经得起实践、人民、历史检验的实绩。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "科学决策",
+      "blanks": [
+        {
+          "accepted": [
+            "科学决策"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-50",
+      "number": 50,
+      "rawNumber": 49,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "我们党的最大政治优势是＿，＿是我们党执政的最大底气。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "密切联系群众；人民",
+      "blanks": [
+        {
+          "accepted": [
+            "密切联系群众"
+          ]
+        },
+        {
+          "accepted": [
+            "人民"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-51",
+      "number": 51,
+      "rawNumber": 50,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "坚持纠“四风”树新风并举，以优良＿引领社会风气向上向善。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "党风政风",
+      "blanks": [
+        {
+          "accepted": [
+            "党风政风"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-52",
+      "number": 52,
+      "rawNumber": 51,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "推动干部在实践中总结经验、把握规律，增强工作的原则性、＿、预见性、创造性。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "系统性",
+      "blanks": [
+        {
+          "accepted": [
+            "系统性"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-53",
+      "number": 53,
+      "rawNumber": 52,
+      "type": "blank",
+      "originalType": "f",
+      "stem": "＿是全面从严治党的根本性任务。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "增强党性",
+      "blanks": [
+        {
+          "accepted": [
+            "增强党性"
+          ]
+        }
+      ],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-54",
+      "number": 1,
+      "rawNumber": 1,
+      "type": "single",
+      "originalType": "c",
+      "stem": "中国共产党的第一部党章是在（　）制定的。",
+      "options": [
+        {
+          "key": "A",
+          "text": "中共一大"
+        },
+        {
+          "key": "B",
+          "text": "中共二大"
+        },
+        {
+          "key": "C",
+          "text": "中共三大"
+        },
+        {
+          "key": "D",
+          "text": "中共四大"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 中共二大",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-55",
+      "number": 2,
+      "rawNumber": 2,
+      "type": "single",
+      "originalType": "c",
+      "stem": "最先完整提出“中国共产党”这个名称的是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "李大钊"
+        },
+        {
+          "key": "B",
+          "text": "维经斯基"
+        },
+        {
+          "key": "C",
+          "text": "毛泽东"
+        },
+        {
+          "key": "D",
+          "text": "蔡和森"
+        }
+      ],
+      "answerKeys": [
+        "D"
+      ],
+      "answerText": "D. 蔡和森",
+      "blanks": [],
+      "explanation": "",
+      "note": "原题“在中国提出”容易被理解为地点。蔡和森在法国时致信毛泽东，明确提出这一名称。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-56",
+      "number": 3,
+      "rawNumber": 3,
+      "type": "single",
+      "originalType": "c",
+      "stem": "中国共产党第一次全国代表大会于（　）在上海举行。",
+      "options": [
+        {
+          "key": "A",
+          "text": "1920 年 7 月 1 日"
+        },
+        {
+          "key": "B",
+          "text": "1920 年 7 月 23 日"
+        },
+        {
+          "key": "C",
+          "text": "1921 年 7 月 31 日"
+        },
+        {
+          "key": "D",
+          "text": "1921 年 7 月 23 日"
+        }
+      ],
+      "answerKeys": [
+        "D"
+      ],
+      "answerText": "D. 1921 年 7 月 23 日",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页"
+      ]
+    },
+    {
+      "id": "party-57",
+      "number": 4,
+      "rawNumber": 4,
+      "type": "single",
+      "originalType": "c",
+      "stem": "（　）是马克思主义政党的生命所系、力量所在，要靠千千万万高素质党员来体现。",
+      "options": [
+        {
+          "key": "A",
+          "text": "先进性"
+        },
+        {
+          "key": "B",
+          "text": "组织性"
+        },
+        {
+          "key": "C",
+          "text": "纪律性"
+        },
+        {
+          "key": "D",
+          "text": "民主性"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 先进性",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第4页 · 原卷第5页"
+      ]
+    },
+    {
+      "id": "party-58",
+      "number": 5,
+      "rawNumber": 5,
+      "type": "single",
+      "originalType": "c",
+      "stem": "（　）是全面建设社会主义现代化国家的首要任务。",
+      "options": [
+        {
+          "key": "A",
+          "text": "高质量发展"
+        },
+        {
+          "key": "B",
+          "text": "创新发展"
+        },
+        {
+          "key": "C",
+          "text": "科学发展"
+        },
+        {
+          "key": "D",
+          "text": "科教兴国"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 高质量发展",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-59",
+      "number": 6,
+      "rawNumber": 6,
+      "type": "single",
+      "originalType": "c",
+      "stem": "我们党必须坚持把（　）作为一切工作的出发点和归宿。",
+      "options": [
+        {
+          "key": "A",
+          "text": "人民的根本利益"
+        },
+        {
+          "key": "B",
+          "text": "党的群众基础"
+        },
+        {
+          "key": "C",
+          "text": "党的执政能力"
+        },
+        {
+          "key": "D",
+          "text": "工人阶级力量"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 人民的根本利益",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-60",
+      "number": 7,
+      "rawNumber": 7,
+      "type": "single",
+      "originalType": "c",
+      "stem": "共产党员的先进性是由（　）所决定的。",
+      "options": [
+        {
+          "key": "A",
+          "text": "党的性质"
+        },
+        {
+          "key": "B",
+          "text": "党员所处的时代"
+        },
+        {
+          "key": "C",
+          "text": "党员的现实表现"
+        },
+        {
+          "key": "D",
+          "text": "党的宗旨"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 党的性质",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-61",
+      "number": 8,
+      "rawNumber": 8,
+      "type": "single",
+      "originalType": "c",
+      "stem": "除村、社区外，其他基层单位党支部委员会一般每届任期（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "五年"
+        },
+        {
+          "key": "B",
+          "text": "四年"
+        },
+        {
+          "key": "C",
+          "text": "三年"
+        },
+        {
+          "key": "D",
+          "text": "二年"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 三年",
+      "blanks": [],
+      "explanation": "",
+      "note": "原题未限定支部类型。按《中国共产党支部工作条例（试行）》第二十一条，村、社区为五年，其他基层单位一般为三年。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-62",
+      "number": 9,
+      "rawNumber": 9,
+      "type": "single",
+      "originalType": "c",
+      "stem": "中国共产党是中国特色社会主义事业的（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "领导核心"
+        },
+        {
+          "key": "B",
+          "text": "忠实代表"
+        },
+        {
+          "key": "C",
+          "text": "先锋队"
+        },
+        {
+          "key": "D",
+          "text": "中坚力量"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 领导核心",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-63",
+      "number": 10,
+      "rawNumber": 10,
+      "type": "single",
+      "originalType": "c",
+      "stem": "建设有中国特色社会主义事业的关键在于（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "中国工人阶级"
+        },
+        {
+          "key": "B",
+          "text": "中国科技知识分子"
+        },
+        {
+          "key": "C",
+          "text": "中国共产党"
+        },
+        {
+          "key": "D",
+          "text": "中国国家领导人"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 中国共产党",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页"
+      ]
+    },
+    {
+      "id": "party-64",
+      "number": 11,
+      "rawNumber": 11,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "下列哪些建设属于“五位一体”总体布局？",
+      "options": [
+        {
+          "key": "A",
+          "text": "经济建设"
+        },
+        {
+          "key": "B",
+          "text": "政治建设"
+        },
+        {
+          "key": "C",
+          "text": "文化建设"
+        },
+        {
+          "key": "D",
+          "text": "社会建设"
+        },
+        {
+          "key": "E",
+          "text": "生态文明建设"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "answerText": "A. 经济建设；B. 政治建设；C. 文化建设；D. 社会建设；E. 生态文明建设",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-65",
+      "number": 12,
+      "rawNumber": 12,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "下列哪些选项属于“四个伟大”？",
+      "options": [
+        {
+          "key": "A",
+          "text": "伟大斗争"
+        },
+        {
+          "key": "B",
+          "text": "伟大工程"
+        },
+        {
+          "key": "C",
+          "text": "伟大理想"
+        },
+        {
+          "key": "D",
+          "text": "伟大梦想"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "D"
+      ],
+      "answerText": "A. 伟大斗争；B. 伟大工程；D. 伟大梦想",
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷只列出了四项中的三项，故按现有选项选 A、B、D。完整内容为伟大斗争、伟大工程、伟大事业、伟大梦想。注意区分“伟大事业”和“伟大理想”。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第5页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-66",
+      "number": 13,
+      "rawNumber": 13,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "“四个全面”是指（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "全面建设社会主义现代化国家"
+        },
+        {
+          "key": "B",
+          "text": "全面深化改革"
+        },
+        {
+          "key": "C",
+          "text": "全面依法治国"
+        },
+        {
+          "key": "D",
+          "text": "全面从严治党"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "answerText": "A. 全面建设社会主义现代化国家；B. 全面深化改革；C. 全面依法治国；D. 全面从严治党",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-67",
+      "number": 14,
+      "rawNumber": 14,
+      "type": "single",
+      "originalType": "c",
+      "stem": "党的宗旨是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "为中国人民谋幸福，为中华民族谋复兴"
+        },
+        {
+          "key": "B",
+          "text": "全心全意为人民服务"
+        },
+        {
+          "key": "C",
+          "text": "实现中华民族伟大复兴"
+        },
+        {
+          "key": "D",
+          "text": "马列主义"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 全心全意为人民服务",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页"
+      ]
+    },
+    {
+      "id": "party-68",
+      "number": 15,
+      "rawNumber": 15,
+      "type": "single",
+      "originalType": "c",
+      "stem": "党执政兴国的第一要务是什么？",
+      "options": [
+        {
+          "key": "A",
+          "text": "立党为公、执政为民"
+        },
+        {
+          "key": "B",
+          "text": "改革开放"
+        },
+        {
+          "key": "C",
+          "text": "发展"
+        },
+        {
+          "key": "D",
+          "text": "体制创新"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 发展",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页"
+      ]
+    },
+    {
+      "id": "party-69",
+      "number": 16,
+      "rawNumber": 16,
+      "type": "single",
+      "originalType": "c",
+      "stem": "一切为了群众，一切依靠群众，是群众路线的（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "核心内容"
+        },
+        {
+          "key": "B",
+          "text": "主要内容"
+        },
+        {
+          "key": "C",
+          "text": "工作方法"
+        },
+        {
+          "key": "D",
+          "text": "活动重点"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 核心内容",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页"
+      ]
+    },
+    {
+      "id": "party-70",
+      "number": 17,
+      "rawNumber": 17,
+      "type": "single",
+      "originalType": "c",
+      "stem": "反对腐败、建设廉洁政治，是党一贯坚持的鲜明政治立场，是人民关注的重大（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "政治课题"
+        },
+        {
+          "key": "B",
+          "text": "政治命题"
+        },
+        {
+          "key": "C",
+          "text": "政治问题"
+        },
+        {
+          "key": "D",
+          "text": "政治主题"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 政治问题",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页"
+      ]
+    },
+    {
+      "id": "party-71",
+      "number": 18,
+      "rawNumber": 18,
+      "type": "single",
+      "originalType": "c",
+      "stem": "中国共产党第十九次全国代表大会，是在全面建成小康社会决胜阶段、中国特色社会主义进入（　）的关键时期召开的一次十分重要的大会。",
+      "options": [
+        {
+          "key": "A",
+          "text": "新时期"
+        },
+        {
+          "key": "B",
+          "text": "新阶段"
+        },
+        {
+          "key": "C",
+          "text": "新征程"
+        },
+        {
+          "key": "D",
+          "text": "新时代"
+        }
+      ],
+      "answerKeys": [
+        "D"
+      ],
+      "answerText": "D. 新时代",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第6页 · 原卷第7页"
+      ]
+    },
+    {
+      "id": "party-72",
+      "number": 19,
+      "rawNumber": 19,
+      "type": "single",
+      "originalType": "c",
+      "stem": "中国共产党成立之初就把不断解放和发展社会生产力作为自己的（　）和根本任务。",
+      "options": [
+        {
+          "key": "A",
+          "text": "历史责任"
+        },
+        {
+          "key": "B",
+          "text": "历史使命"
+        },
+        {
+          "key": "C",
+          "text": "历史担当"
+        },
+        {
+          "key": "D",
+          "text": "历史任务"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 历史使命",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第7页"
+      ]
+    },
+    {
+      "id": "party-73",
+      "number": 20,
+      "rawNumber": 20,
+      "type": "single",
+      "originalType": "c",
+      "stem": "以人为本、执政为民是弘扬党的（　）、发挥党的政治优势的必然要求。",
+      "options": [
+        {
+          "key": "A",
+          "text": "优良作风"
+        },
+        {
+          "key": "B",
+          "text": "优良传统"
+        },
+        {
+          "key": "C",
+          "text": "优良品质"
+        },
+        {
+          "key": "D",
+          "text": "优良风范"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 优良传统",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第7页"
+      ]
+    },
+    {
+      "id": "party-74",
+      "number": 21,
+      "rawNumber": 21,
+      "type": "single",
+      "originalType": "c",
+      "stem": "（　）是国家战略体系和能力的重要组成部分，关系我国经济社会高质量发展，关系国家安全和军事斗争主动，对以中国式现代化全面推进强国建设、民族复兴伟业具有重要意义。",
+      "options": [
+        {
+          "key": "A",
+          "text": "新兴领域战略能力"
+        },
+        {
+          "key": "B",
+          "text": "一体化国家战略体系和能力"
+        },
+        {
+          "key": "C",
+          "text": "捍卫国家主权、安全、发展利益战略能力"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 新兴领域战略能力",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第7页"
+      ]
+    },
+    {
+      "id": "party-75",
+      "number": 22,
+      "rawNumber": 22,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "构建中国特色军事法治体系，形成系统完备、严密高效的（　）、（　）、（　）、（　），提高国防和军队建设法治化水平，为推进强军事业提供重要引领和保障。",
+      "options": [
+        {
+          "key": "A",
+          "text": "军事政策制度体系"
+        },
+        {
+          "key": "B",
+          "text": "军事法规制度体系"
+        },
+        {
+          "key": "C",
+          "text": "军事法治实施体系"
+        },
+        {
+          "key": "D",
+          "text": "军事法治监督体系"
+        },
+        {
+          "key": "E",
+          "text": "军事法治保障体系"
+        }
+      ],
+      "answerKeys": [
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "answerText": "B. 军事法规制度体系；C. 军事法治实施体系；D. 军事法治监督体系；E. 军事法治保障体系",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第7页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-76",
+      "number": 23,
+      "rawNumber": 23,
+      "type": "single",
+      "originalType": "c",
+      "stem": "依法治军关键是（　）、（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "有法可依、执法必严"
+        },
+        {
+          "key": "B",
+          "text": "法治实施、法治监督"
+        },
+        {
+          "key": "C",
+          "text": "依法治官、依法治权"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 依法治官、依法治权",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第7页 · 原卷第8页"
+      ]
+    },
+    {
+      "id": "party-77",
+      "number": 24,
+      "rawNumber": 24,
+      "type": "single",
+      "originalType": "c",
+      "stem": "要按照法治要求转变治军方式，努力实现从单纯依靠行政命令的做法向（　）的根本性转变，从单纯依靠习惯和经验开展工作的方式向依靠（　）开展工作的根本性转变，从突击式、运动式抓工作的方式向按（　）办事的根本性转变，在全军形成党委依法决策、机关依法指导、部队依法行动、官兵依法履职的良好局面。",
+      "options": [
+        {
+          "key": "A",
+          "text": "依法行政、法律和经验、经验做法"
+        },
+        {
+          "key": "B",
+          "text": "依法行政、法规和制度、条令条例"
+        },
+        {
+          "key": "C",
+          "text": "依法行政、条令和条例、法规制度"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 依法行政、法规和制度、条令条例",
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷选项中的三个短语连在一起，已据第 14 页简答第 11 题分隔。每个选项依次对应三处空缺。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第8页"
+      ]
+    },
+    {
+      "id": "party-78",
+      "number": 25,
+      "rawNumber": 25,
+      "type": "single",
+      "originalType": "c",
+      "stem": "关系到党的事业兴衰成败的第一位问题是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "道路问题"
+        },
+        {
+          "key": "B",
+          "text": "认识问题"
+        },
+        {
+          "key": "C",
+          "text": "策略问题"
+        },
+        {
+          "key": "D",
+          "text": "本领问题"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 道路问题",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第8页"
+      ]
+    },
+    {
+      "id": "party-79",
+      "number": 26,
+      "rawNumber": 26,
+      "type": "single",
+      "originalType": "c",
+      "stem": "（　）是我们党建军治军的基本方式，是实现党在新时代的强军目标的必然要求。",
+      "options": [
+        {
+          "key": "A",
+          "text": "依法治军"
+        },
+        {
+          "key": "B",
+          "text": "政治建军"
+        },
+        {
+          "key": "C",
+          "text": "改革强军"
+        },
+        {
+          "key": "D",
+          "text": "人才强军"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 依法治军",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第8页"
+      ]
+    },
+    {
+      "id": "party-80",
+      "number": 27,
+      "rawNumber": 27,
+      "type": "single",
+      "originalType": "c",
+      "stem": "要把（　）领域改革作为进一步全面深化改革的一个重点突出出来，构建自主自强、开放融合、充满活力的创新生态，更好推进新兴领域战略能力建设。",
+      "options": [
+        {
+          "key": "A",
+          "text": "新质"
+        },
+        {
+          "key": "B",
+          "text": "新域"
+        },
+        {
+          "key": "C",
+          "text": "新兴"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 新兴",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第8页"
+      ]
+    },
+    {
+      "id": "party-81",
+      "number": 28,
+      "rawNumber": 28,
+      "type": "single",
+      "originalType": "c",
+      "stem": "党的作风建设的核心问题是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "理论联系实际"
+        },
+        {
+          "key": "B",
+          "text": "开展批评与自我批评"
+        },
+        {
+          "key": "C",
+          "text": "保持党和人民的血肉联系"
+        },
+        {
+          "key": "D",
+          "text": "立党为公、执政为民"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 保持党和人民的血肉联系",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第8页 · 原卷第9页"
+      ]
+    },
+    {
+      "id": "party-82",
+      "number": 29,
+      "rawNumber": 29,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "关于延安精神的内涵，说法正确的是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "全心全意为人民服务的精神"
+        },
+        {
+          "key": "B",
+          "text": "解放思想、与时俱进的思想路线"
+        },
+        {
+          "key": "C",
+          "text": "理论联系实际、不断开拓创新的精神"
+        },
+        {
+          "key": "D",
+          "text": "自力更生、艰苦奋斗的创业精神"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "D"
+      ],
+      "answerText": "A. 全心全意为人民服务的精神；D. 自力更生、艰苦奋斗的创业精神",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第9页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-83",
+      "number": 30,
+      "rawNumber": 30,
+      "type": "single",
+      "originalType": "c",
+      "stem": "增强政治判断力、政治领悟力、政治执行力，提高抓备战打仗能力，把（　）贯穿到备战打仗各领域和全过程。",
+      "options": [
+        {
+          "key": "A",
+          "text": "党的领导"
+        },
+        {
+          "key": "B",
+          "text": "政治领导"
+        },
+        {
+          "key": "C",
+          "text": "思想政治"
+        },
+        {
+          "key": "D",
+          "text": "政治建设"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 党的领导",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第9页"
+      ]
+    },
+    {
+      "id": "party-84",
+      "number": 31,
+      "rawNumber": 31,
+      "type": "single",
+      "originalType": "c",
+      "stem": "党的二十大的主题是高举中国特色社会主义伟大旗帜，全面贯彻新时代中国特色社会主义思想，弘扬伟大建党精神，（　）、（　），踔厉奋发、勇毅前行，为全面建设社会主义现代化国家、全面推进中华民族伟大复兴而团结奋斗。",
+      "options": [
+        {
+          "key": "A",
+          "text": "自强自立、开放创新"
+        },
+        {
+          "key": "B",
+          "text": "自信自强、开放包容"
+        },
+        {
+          "key": "C",
+          "text": "自信自强、守正创新"
+        },
+        {
+          "key": "D",
+          "text": "自强自立、改革创新"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 自信自强、守正创新",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第9页"
+      ]
+    },
+    {
+      "id": "party-85",
+      "number": 32,
+      "rawNumber": 32,
+      "type": "single",
+      "originalType": "c",
+      "stem": "习主席在中央军委政治工作会议上强调，（　）是全军共同的责任。",
+      "options": [
+        {
+          "key": "A",
+          "text": "推进政治建军"
+        },
+        {
+          "key": "B",
+          "text": "推进改革强军"
+        },
+        {
+          "key": "C",
+          "text": "推进科技强军"
+        },
+        {
+          "key": "D",
+          "text": "推进人才强军"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 推进政治建军",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第9页"
+      ]
+    },
+    {
+      "id": "party-86",
+      "number": 33,
+      "rawNumber": 33,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "习主席深刻剖析当前政治建军需要解决的深层次矛盾和问题。他强调，这些问题表现在政治、思想、组织、作风、纪律等方面，根子在（　）、（　）、（　）上。",
+      "options": [
+        {
+          "key": "A",
+          "text": "理想信念"
+        },
+        {
+          "key": "B",
+          "text": "党性修养"
+        },
+        {
+          "key": "C",
+          "text": "官德人品"
+        },
+        {
+          "key": "D",
+          "text": "精神追求"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C"
+      ],
+      "answerText": "A. 理想信念；B. 党性修养；C. 官德人品",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第9页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-87",
+      "number": 34,
+      "rawNumber": 34,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "坚持健全（　）、（　）的组织体系是党的优势所在、力量所在。",
+      "options": [
+        {
+          "key": "A",
+          "text": "执行有力"
+        },
+        {
+          "key": "B",
+          "text": "各自为政"
+        },
+        {
+          "key": "C",
+          "text": "自由分散"
+        },
+        {
+          "key": "D",
+          "text": "上下贯通"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "D"
+      ],
+      "answerText": "A. 执行有力；D. 上下贯通",
+      "blanks": [],
+      "explanation": "",
+      "note": "按选项选择 A 和 D。背诵时注意常用顺序为“上下贯通、执行有力”。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-88",
+      "number": 35,
+      "rawNumber": 35,
+      "type": "single",
+      "originalType": "c",
+      "stem": "（　）是全面从严治党需要牢牢牵住的“牛鼻子”。",
+      "options": [
+        {
+          "key": "A",
+          "text": "坚持用党的创新理论凝心铸魂"
+        },
+        {
+          "key": "B",
+          "text": "坚持落实管党治党政治责任"
+        },
+        {
+          "key": "C",
+          "text": "坚持锤炼坚强党性"
+        },
+        {
+          "key": "D",
+          "text": "坚持推进作风建设常态化长效化"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 坚持落实管党治党政治责任",
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷 D 项“常态化有效化”校为“常态化长效化”，不影响本题答案。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页"
+      ]
+    },
+    {
+      "id": "party-89",
+      "number": 36,
+      "rawNumber": 36,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "2025 年 12 月 8 日，中共中央政治局召开会议强调，要坚持和加强党的领导，把党（　）落到实处，提高依法治国、依法执政水平。",
+      "options": [
+        {
+          "key": "A",
+          "text": "领导立法"
+        },
+        {
+          "key": "B",
+          "text": "保证执法"
+        },
+        {
+          "key": "C",
+          "text": "支持司法"
+        },
+        {
+          "key": "D",
+          "text": "带头守法"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "answerText": "A. 领导立法；B. 保证执法；C. 支持司法；D. 带头守法",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-90",
+      "number": 37,
+      "rawNumber": 37,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "要重视发挥文化（　）、（　）作用，涵养全民族昂扬奋发的精神气质。",
+      "options": [
+        {
+          "key": "A",
+          "text": "养心智"
+        },
+        {
+          "key": "B",
+          "text": "强保障"
+        },
+        {
+          "key": "C",
+          "text": "促发展"
+        },
+        {
+          "key": "D",
+          "text": "育情操"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "D"
+      ],
+      "answerText": "A. 养心智；D. 育情操",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-91",
+      "number": 38,
+      "rawNumber": 38,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "宪法集中体现了党和人民的统一意志和共同愿望，是国家意志的最高表现形式，具有（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "根本性"
+        },
+        {
+          "key": "B",
+          "text": "全局性"
+        },
+        {
+          "key": "C",
+          "text": "稳定性"
+        },
+        {
+          "key": "D",
+          "text": "长期性"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "answerText": "A. 根本性；B. 全局性；C. 稳定性；D. 长期性",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-92",
+      "number": 39,
+      "rawNumber": 39,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "2026 年 3 月 5 日，习主席在参加江苏代表团审议时指出，经济大省要在（　）、（　）上下功夫、出经验。",
+      "options": [
+        {
+          "key": "A",
+          "text": "研究新情况"
+        },
+        {
+          "key": "B",
+          "text": "规模扩张发展"
+        },
+        {
+          "key": "C",
+          "text": "投资拉动发展"
+        },
+        {
+          "key": "D",
+          "text": "解决新问题"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "D"
+      ],
+      "answerText": "A. 研究新情况；D. 解决新问题",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-93",
+      "number": 40,
+      "rawNumber": 40,
+      "type": "single",
+      "originalType": "c",
+      "stem": "2026 年 3 月 7 日，习主席在出席十四届全国人大四次会议解放军和武警部队代表团全体会议时指出，要大力传承和弘扬我党我军优良传统，推进新时代（　）建设，加强先进典型培养和激励，让红色基因代代相传，让新风正气更加充盈。",
+      "options": [
+        {
+          "key": "A",
+          "text": "政治建军"
+        },
+        {
+          "key": "B",
+          "text": "文化生态"
+        },
+        {
+          "key": "C",
+          "text": "强军文化"
+        },
+        {
+          "key": "D",
+          "text": "基层组织"
+        }
+      ],
+      "answerKeys": [
+        "C"
+      ],
+      "answerText": "C. 强军文化",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第10页"
+      ]
+    },
+    {
+      "id": "party-94",
+      "number": 41,
+      "rawNumber": 41,
+      "type": "single",
+      "originalType": "c",
+      "stem": "1935 年 8 月，红军过草地后打的第一场大仗是（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "腊子口战役"
+        },
+        {
+          "key": "B",
+          "text": "山城堡战役"
+        },
+        {
+          "key": "C",
+          "text": "直罗镇战役"
+        },
+        {
+          "key": "D",
+          "text": "包座战斗"
+        }
+      ],
+      "answerKeys": [
+        "D"
+      ],
+      "answerText": "D. 包座战斗",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-95",
+      "number": 42,
+      "rawNumber": 42,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "丰富党的组织生活内容和形式，提高民主生活会和组织生活会、党支部党员大会、（　）等质量。",
+      "options": [
+        {
+          "key": "A",
+          "text": "党支部委员会会议"
+        },
+        {
+          "key": "B",
+          "text": "党课"
+        },
+        {
+          "key": "C",
+          "text": "主题党日"
+        },
+        {
+          "key": "D",
+          "text": "党小组会"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "answerText": "A. 党支部委员会会议；B. 党课；C. 主题党日；D. 党小组会",
+      "blanks": [],
+      "explanation": "",
+      "note": "对应的组织生活有党支部委员会会议、党小组会、党课、主题党日等。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-96",
+      "number": 43,
+      "rawNumber": 43,
+      "type": "multiple",
+      "originalType": "c",
+      "stem": "把党性作为干部考察和党员民主评议的重要内容，重点了解和评议党员、干部的境界格局和（　）。",
+      "options": [
+        {
+          "key": "A",
+          "text": "忠诚度"
+        },
+        {
+          "key": "B",
+          "text": "认同度"
+        },
+        {
+          "key": "C",
+          "text": "廉洁度"
+        },
+        {
+          "key": "D",
+          "text": "自律度"
+        }
+      ],
+      "answerKeys": [
+        "A",
+        "C"
+      ],
+      "answerText": "A. 忠诚度；C. 廉洁度",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页",
+        "多选"
+      ]
+    },
+    {
+      "id": "party-97",
+      "number": 1,
+      "rawNumber": 1,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "预备党员和正式党员的权利是一样的。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 错误",
+      "blanks": [],
+      "explanation": "",
+      "note": "预备党员没有表决权、选举权和被选举权，其他权利同正式党员一样。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-98",
+      "number": 2,
+      "rawNumber": 2,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "劝退党员退党时，不必经过支部讨论，可以直接除名。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 错误",
+      "blanks": [],
+      "explanation": "",
+      "note": "劝党员退党须经支部大会讨论决定并报上级党组织批准。被劝告后仍坚持不退的，还须提交支部大会讨论，作出除名决定并报批。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-99",
+      "number": 3,
+      "rawNumber": 3,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "预备党员没有选举权和被选举权。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "还要记住，预备党员也没有表决权。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-100",
+      "number": 4,
+      "rawNumber": 4,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "党政军民学，东西南北中，党是领导一切的。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-101",
+      "number": 5,
+      "rawNumber": 5,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "经过不懈努力，党找到了自我革命这一跳出治乱兴衰历史周期率的第一个答案。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "B"
+      ],
+      "answerText": "B. 错误",
+      "blanks": [],
+      "explanation": "",
+      "note": "题眼在“第一个”。第一个答案是让人民来监督政府，第二个答案是自我革命。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-102",
+      "number": 6,
+      "rawNumber": 6,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "看一个地方党的领导和党的建设水平高不高，一个重要的方面就是看政治生态好不好。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-103",
+      "number": 7,
+      "rawNumber": 7,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "我党我军是在同各种错误思想作风的斗争中不断发展壮大的。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷“错误思想作风斗争中”漏字，补为“错误思想作风的斗争中”。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-104",
+      "number": 8,
+      "rawNumber": 8,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "共同富裕是中国特色社会主义的本质要求，集中体现了我们党全心全意为人民服务的根本宗旨。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-105",
+      "number": 9,
+      "rawNumber": 9,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "坚持不忘初心、牢记使命是党的宗旨立场和价值取向。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-106",
+      "number": 10,
+      "rawNumber": 10,
+      "type": "judge",
+      "originalType": "j",
+      "stem": "坚持全面从严治党是新时代党的建设的战略方针。",
+      "options": [
+        {
+          "key": "A",
+          "text": "正确"
+        },
+        {
+          "key": "B",
+          "text": "错误"
+        }
+      ],
+      "answerKeys": [
+        "A"
+      ],
+      "answerText": "A. 正确",
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页"
+      ]
+    },
+    {
+      "id": "party-107",
+      "number": 1,
+      "rawNumber": 1,
+      "type": "short",
+      "originalType": "s",
+      "stem": "二十大报告中，“十年来经历了对党和人民事业具有重大现实意义和深远历史意义的三件大事”，是指哪三件事？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "迎来中国共产党成立一百周年。\n中国特色社会主义进入新时代。\n完成脱贫攻坚、全面建成小康社会的历史任务，实现第一个百年奋斗目标。",
+      "keywords": [
+        [
+          [
+            "中国共产党成立一百周年",
+            "建党一百周年",
+            "建党百年",
+            "建党100周年",
+            "中国共产党成立100周年",
+            "党成立一百周年",
+            "中国共产党百年华诞",
+            "党的百年华诞"
+          ]
+        ],
+        [
+          [
+            "中国特色社会主义"
+          ],
+          [
+            "新时代"
+          ]
+        ],
+        [
+          [
+            "脱贫攻坚",
+            "脱贫攻坚战"
+          ],
+          [
+            "全面建成小康社会",
+            "建成小康社会"
+          ],
+          [
+            "第一个百年",
+            "第1个百年",
+            "首个百年"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第11页 · 原卷第12页"
+      ]
+    },
+    {
+      "id": "party-108",
+      "number": 2,
+      "rawNumber": 2,
+      "type": "short",
+      "originalType": "s",
+      "stem": "中国共产党的入党誓词是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "我志愿加入中国共产党，\n拥护党的纲领，遵守党的章程，\n履行党员义务，执行党的决定，\n严守党的纪律，保守党的秘密，\n对党忠诚，积极工作，\n为共产主义奋斗终身，\n随时准备为党和人民牺牲一切，\n永不叛党。",
+      "keywords": [
+        [
+          [
+            "志愿加入中国共产党"
+          ]
+        ],
+        [
+          [
+            "拥护党的纲领"
+          ],
+          [
+            "遵守党的章程",
+            "遵守党章"
+          ]
+        ],
+        [
+          [
+            "履行党员义务"
+          ],
+          [
+            "执行党的决定"
+          ]
+        ],
+        [
+          [
+            "严守党的纪律"
+          ],
+          [
+            "保守党的秘密"
+          ]
+        ],
+        [
+          [
+            "对党忠诚"
+          ],
+          [
+            "积极工作"
+          ]
+        ],
+        [
+          [
+            "为共产主义奋斗终身"
+          ]
+        ],
+        [
+          [
+            "随时准备"
+          ],
+          [
+            "为党和人民牺牲一切"
+          ]
+        ],
+        [
+          [
+            "永不叛党"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第12页"
+      ]
+    },
+    {
+      "id": "party-109",
+      "number": 3,
+      "rawNumber": 3,
+      "type": "short",
+      "originalType": "s",
+      "stem": "“两个确立”和“两个维护”是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "确立习近平同志党中央的核心、全党的核心地位。\n确立习近平新时代中国特色社会主义思想的指导地位。\n坚决维护习近平总书记党中央的核心、全党的核心地位。\n坚决维护党中央权威和集中统一领导。",
+      "keywords": [
+        [
+          [
+            "确立习近平同志",
+            "确立习近平总书记",
+            "确立习近平在"
+          ],
+          [
+            "党中央的核心",
+            "党中央核心"
+          ],
+          [
+            "全党的核心",
+            "全党核心"
+          ]
+        ],
+        [
+          [
+            "习近平新时代中国特色社会主义思想"
+          ],
+          [
+            "指导地位"
+          ]
+        ],
+        [
+          [
+            "维护习近平总书记",
+            "维护习近平同志",
+            "维护习近平在"
+          ],
+          [
+            "党中央的核心",
+            "党中央核心"
+          ],
+          [
+            "全党的核心",
+            "全党核心"
+          ]
+        ],
+        [
+          [
+            "维护党中央权威",
+            "维护党中央的权威"
+          ],
+          [
+            "集中统一领导"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第12页"
+      ]
+    },
+    {
+      "id": "party-110",
+      "number": 4,
+      "rawNumber": 1,
+      "type": "short",
+      "originalType": "s",
+      "stem": "从申请入党到成为一名共产党员必须经过哪些程序？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "被确定为入党积极分子。\n被确定为发展对象。\n进行政治审查。\n预备党员的培养与转正。",
+      "keywords": [
+        [
+          [
+            "入党积极分子"
+          ]
+        ],
+        [
+          [
+            "发展对象"
+          ]
+        ],
+        [
+          [
+            "政治审查",
+            "政审"
+          ]
+        ],
+        [
+          [
+            "预备党员",
+            "预备期"
+          ],
+          [
+            "培养",
+            "教育",
+            "考察"
+          ],
+          [
+            "转正",
+            "转为正式党员"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "此问在原卷误标为第 1 题，按顺序排为第 4 题。原卷列出下列四点，另需注意政治审查后还有培训、预审、接收预备党员和上级党组织审批等环节。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第12页"
+      ]
+    },
+    {
+      "id": "party-111",
+      "number": 5,
+      "rawNumber": 5,
+      "type": "short",
+      "originalType": "s",
+      "stem": "习近平新时代中国特色社会主义思想的基本方略中有哪“十四个坚持”？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持党对一切工作的领导。\n坚持以人民为中心。\n坚持全面深化改革。\n坚持新发展理念。\n坚持人民当家作主。\n坚持全面依法治国。\n坚持社会主义核心价值体系。\n坚持在发展中保障和改善民生。\n坚持人与自然和谐共生。\n坚持总体国家安全观。\n坚持党对人民军队的绝对领导。\n坚持“一国两制”和推进祖国统一。\n坚持推动构建人类命运共同体。\n坚持全面从严治党。",
+      "keywords": [
+        [
+          [
+            "党对一切工作的领导",
+            "党对一切的领导",
+            "党领导一切",
+            "党对所有工作的领导"
+          ]
+        ],
+        [
+          [
+            "人民为中心"
+          ]
+        ],
+        [
+          [
+            "全面深化改革"
+          ]
+        ],
+        [
+          [
+            "新发展理念"
+          ]
+        ],
+        [
+          [
+            "人民当家作主"
+          ]
+        ],
+        [
+          [
+            "全面依法治国"
+          ]
+        ],
+        [
+          [
+            "社会主义核心价值体系"
+          ]
+        ],
+        [
+          [
+            "发展中"
+          ],
+          [
+            "保障和改善民生",
+            "保障与改善民生",
+            "保障改善民生"
+          ]
+        ],
+        [
+          [
+            "人与自然"
+          ],
+          [
+            "和谐共生"
+          ]
+        ],
+        [
+          [
+            "总体国家安全观"
+          ]
+        ],
+        [
+          [
+            "党对人民军队",
+            "党对军队"
+          ],
+          [
+            "绝对领导"
+          ]
+        ],
+        [
+          [
+            "一国两制"
+          ],
+          [
+            "祖国统一"
+          ]
+        ],
+        [
+          [
+            "人类命运共同体"
+          ]
+        ],
+        [
+          [
+            "全面从严治党"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷使用了“核心要义”一词。此处所列十四项对应新时代坚持和发展中国特色社会主义的基本方略。第一条据报告补上“工作”二字。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第12页 · 原卷第13页"
+      ]
+    },
+    {
+      "id": "party-112",
+      "number": 6,
+      "rawNumber": 6,
+      "type": "short",
+      "originalType": "s",
+      "stem": "党的二十届三中全会《决定》中进一步全面深化改革的原则是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持党的全面领导。\n坚持以人民为中心。\n坚持守正创新。\n坚持以制度建设为主线。\n坚持全面依法治国。\n坚持系统观念。",
+      "keywords": [
+        [
+          [
+            "党的全面领导",
+            "党全面领导"
+          ]
+        ],
+        [
+          [
+            "人民为中心"
+          ]
+        ],
+        [
+          [
+            "守正创新"
+          ]
+        ],
+        [
+          [
+            "制度建设"
+          ],
+          [
+            "主线"
+          ]
+        ],
+        [
+          [
+            "全面依法治国"
+          ]
+        ],
+        [
+          [
+            "系统观念"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第13页"
+      ]
+    },
+    {
+      "id": "party-113",
+      "number": 7,
+      "rawNumber": 7,
+      "type": "short",
+      "originalType": "s",
+      "stem": "中国共产党的性质是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "中国共产党是中国工人阶级的先锋队，\n同时是中国人民和中华民族的先锋队，\n是中国特色社会主义事业的领导核心，\n代表中国先进生产力的发展要求，\n代表中国先进文化的前进方向，\n代表中国最广大人民的根本利益。",
+      "keywords": [
+        [
+          [
+            "工人阶级"
+          ],
+          [
+            "先锋队"
+          ]
+        ],
+        [
+          [
+            "中国人民"
+          ],
+          [
+            "中华民族"
+          ],
+          [
+            "先锋队"
+          ]
+        ],
+        [
+          [
+            "中国特色社会主义"
+          ],
+          [
+            "领导核心"
+          ]
+        ],
+        [
+          [
+            "先进生产力"
+          ],
+          [
+            "发展要求"
+          ]
+        ],
+        [
+          [
+            "先进文化"
+          ],
+          [
+            "前进方向"
+          ]
+        ],
+        [
+          [
+            "最广大人民"
+          ],
+          [
+            "根本利益"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第13页"
+      ]
+    },
+    {
+      "id": "party-114",
+      "number": 8,
+      "rawNumber": 8,
+      "type": "short",
+      "originalType": "s",
+      "stem": "党的百年奋斗积累的“十个宝贵历史经验”是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持党的领导。\n坚持人民至上。\n坚持理论创新。\n坚持独立自主。\n坚持中国道路。\n坚持胸怀天下。\n坚持开拓创新。\n坚持敢于斗争。\n坚持统一战线。\n坚持自我革命。",
+      "keywords": [
+        [
+          [
+            "党的领导",
+            "党领导"
+          ]
+        ],
+        [
+          [
+            "人民至上"
+          ]
+        ],
+        [
+          [
+            "理论创新"
+          ]
+        ],
+        [
+          [
+            "独立自主"
+          ]
+        ],
+        [
+          [
+            "中国道路",
+            "中国特色社会主义道路"
+          ]
+        ],
+        [
+          [
+            "胸怀天下"
+          ]
+        ],
+        [
+          [
+            "开拓创新"
+          ]
+        ],
+        [
+          [
+            "敢于斗争"
+          ]
+        ],
+        [
+          [
+            "统一战线"
+          ]
+        ],
+        [
+          [
+            "自我革命"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第13页 · 原卷第14页"
+      ]
+    },
+    {
+      "id": "party-115",
+      "number": 9,
+      "rawNumber": 9,
+      "type": "short",
+      "originalType": "s",
+      "stem": "中国共产党的行动指南是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "马克思列宁主义。\n毛泽东思想。\n邓小平理论。\n“三个代表”重要思想。\n科学发展观。\n习近平新时代中国特色社会主义思想。",
+      "keywords": [
+        [
+          [
+            "马克思列宁主义",
+            "马列主义"
+          ]
+        ],
+        [
+          [
+            "毛泽东思想"
+          ]
+        ],
+        [
+          [
+            "邓小平理论"
+          ]
+        ],
+        [
+          [
+            "三个代表重要思想",
+            "三个代表"
+          ]
+        ],
+        [
+          [
+            "科学发展观"
+          ]
+        ],
+        [
+          [
+            "习近平新时代中国特色社会主义思想"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第14页"
+      ]
+    },
+    {
+      "id": "party-116",
+      "number": 10,
+      "rawNumber": 10,
+      "type": "short",
+      "originalType": "s",
+      "stem": "伟大建党精神是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持真理、坚守理想。\n践行初心、担当使命。\n不怕牺牲、英勇斗争。\n对党忠诚、不负人民。",
+      "keywords": [
+        [
+          [
+            "坚持真理"
+          ],
+          [
+            "坚守理想"
+          ]
+        ],
+        [
+          [
+            "践行初心"
+          ],
+          [
+            "担当使命"
+          ]
+        ],
+        [
+          [
+            "不怕牺牲"
+          ],
+          [
+            "英勇斗争"
+          ]
+        ],
+        [
+          [
+            "对党忠诚"
+          ],
+          [
+            "不负人民"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第14页"
+      ]
+    },
+    {
+      "id": "party-117",
+      "number": 11,
+      "rawNumber": 11,
+      "type": "short",
+      "originalType": "s",
+      "stem": "要按照法治要求转变治军方式，在全军形成党委依法决策、机关依法指导、部队依法行动、官兵依法履职的良好局面，要努力实现哪三个根本性转变？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "从单纯依靠行政命令的做法向依法行政的根本性转变。\n从单纯依靠习惯和经验开展工作的方式向依靠法规和制度开展工作的根本性转变。\n从突击式、运动式抓工作的方式向按条令条例办事的根本性转变。",
+      "keywords": [
+        [
+          [
+            "行政命令"
+          ],
+          [
+            "依法行政"
+          ]
+        ],
+        [
+          [
+            "习惯"
+          ],
+          [
+            "经验"
+          ],
+          [
+            "法规和制度",
+            "法规制度",
+            "法规与制度"
+          ]
+        ],
+        [
+          [
+            "突击式",
+            "突击"
+          ],
+          [
+            "运动式",
+            "运动"
+          ],
+          [
+            "条令条例"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第14页"
+      ]
+    },
+    {
+      "id": "party-118",
+      "number": 12,
+      "rawNumber": 12,
+      "type": "short",
+      "originalType": "s",
+      "stem": "党的二十届三中全会提出，如何提高党对进一步全面深化改革、推进中国式现代化的领导水平？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "坚持党中央对进一步全面深化改革的集中统一领导。\n深化党的建设制度改革。\n深入推进党风廉政建设和反腐败斗争。\n以钉钉子精神抓好改革落实。",
+      "keywords": [
+        [
+          [
+            "党中央"
+          ],
+          [
+            "集中统一领导"
+          ]
+        ],
+        [
+          [
+            "党的建设制度改革",
+            "党建制度改革"
+          ]
+        ],
+        [
+          [
+            "党风廉政建设",
+            "党风廉政"
+          ],
+          [
+            "反腐败",
+            "反腐斗争"
+          ]
+        ],
+        [
+          [
+            "钉钉子"
+          ],
+          [
+            "改革落实",
+            "落实改革",
+            "抓落实"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷“全会会”重字，已删去。首条按《决定》补上“的”。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第14页 · 原卷第15页"
+      ]
+    },
+    {
+      "id": "party-119",
+      "number": 13,
+      "rawNumber": 13,
+      "type": "short",
+      "originalType": "s",
+      "stem": "二十大报告中提出，“中国式现代化，是中国共产党领导的社会主义现代化，既有各国现代化的共同特征，更有基于自己国情的中国特色。”中国式现代化的五个中国特色是什么？",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "人口规模巨大的现代化。\n全体人民共同富裕的现代化。\n物质文明和精神文明相协调的现代化。\n人与自然和谐共生的现代化。\n走和平发展道路的现代化。",
+      "keywords": [
+        [
+          [
+            "人口规模巨大",
+            "人口规模庞大",
+            "人口众多"
+          ]
+        ],
+        [
+          [
+            "全体人民",
+            "全民",
+            "全体国民"
+          ],
+          [
+            "共同富裕",
+            "共富"
+          ]
+        ],
+        [
+          [
+            "物质文明"
+          ],
+          [
+            "精神文明"
+          ],
+          [
+            "协调"
+          ]
+        ],
+        [
+          [
+            "人与自然"
+          ],
+          [
+            "和谐共生"
+          ]
+        ],
+        [
+          [
+            "和平发展道路",
+            "和平发展之路",
+            "走和平发展"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第15页"
+      ]
+    },
+    {
+      "id": "party-120",
+      "number": 1,
+      "rawNumber": 1,
+      "type": "essay",
+      "originalType": "e",
+      "stem": "结合自身谈谈如何端正入党动机，成为一个合格的共产党员。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "入党动机指一个人要求入党的内在原因和真实目的，是推动其争取入党的精神力量。\n入党动机的表现类型包括崇拜信仰型、追求上进型、功利自私型、虚荣被动或盲目从众型、家庭熏陶型、投机取巧型。\n正确的入党动机，是在长期的学习、实践及不断地进行自我修养锻炼的过程中逐渐形成的，来自对共产主义科学理论和党的认识，并且是在斗争中逐步树立起来的。因此，树立正确的入党动机需要较长时间的努力。\n要认真学习马克思主义理论，确立正确的入党动机。\n要通过实践锻炼，不断端正入党动机。\n要加强主观世界改造，加强党性修养，克服不正确的入党动机。\n要主动靠拢党组织，争取党组织的帮助、培养、教育。\n端正入党动机不是入党前一时的问题，而是一辈子的事，要活到老、学到老、改造到老。\n总之，我们应带头做到认认真真学习，堂堂正正做人，勤勤恳恳奉献，以实际行动争取入党。把入党作为继续前进的起点，争取一辈子做一名合格的共产党员。",
+      "keywords": [
+        [
+          [
+            "内在原因",
+            "内在动因",
+            "内在动力"
+          ],
+          [
+            "真实目的",
+            "真正目的",
+            "精神力量"
+          ]
+        ],
+        [
+          [
+            "崇拜信仰",
+            "信仰型"
+          ],
+          [
+            "追求上进",
+            "上进型"
+          ],
+          [
+            "功利自私",
+            "功利型"
+          ],
+          [
+            "虚荣被动",
+            "盲目从众",
+            "从众型"
+          ],
+          [
+            "家庭熏陶",
+            "家庭影响"
+          ],
+          [
+            "投机取巧",
+            "投机型"
+          ]
+        ],
+        [
+          [
+            "长期",
+            "逐步",
+            "逐渐",
+            "不断"
+          ],
+          [
+            "学习",
+            "理论"
+          ],
+          [
+            "实践",
+            "自我修养",
+            "修养锻炼"
+          ]
+        ],
+        [
+          [
+            "学习",
+            "学好",
+            "学深",
+            "研读"
+          ],
+          [
+            "马克思主义",
+            "马列主义",
+            "党的创新理论",
+            "党的理论"
+          ]
+        ],
+        [
+          [
+            "实践锻炼",
+            "社会实践",
+            "在实践中",
+            "志愿服务",
+            "实践磨炼",
+            "实践检验",
+            "实践活动"
+          ],
+          [
+            "端正",
+            "校正",
+            "检验",
+            "树立",
+            "锻炼",
+            "磨炼"
+          ]
+        ],
+        [
+          [
+            "主观世界",
+            "改造思想",
+            "思想改造",
+            "反思",
+            "自我批评",
+            "克服不正确"
+          ],
+          [
+            "党性修养",
+            "党性锻炼",
+            "增强党性",
+            "锤炼党性"
+          ]
+        ],
+        [
+          [
+            "靠拢党组织",
+            "向党组织靠拢",
+            "向党组织汇报",
+            "党组织的帮助",
+            "党组织的培养",
+            "接受组织",
+            "接受党组织",
+            "党组织教育"
+          ]
+        ],
+        [
+          [
+            "一辈子",
+            "终身",
+            "一生",
+            "活到老",
+            "长期坚持",
+            "持续改造",
+            "始终坚持",
+            "持之以恒",
+            "终其一生"
+          ]
+        ],
+        [
+          [
+            "实际行动",
+            "立足本职",
+            "身体力行",
+            "以身作则",
+            "志愿服务",
+            "服务群众",
+            "为人民服务",
+            "服务同学",
+            "带头",
+            "先锋模范"
+          ],
+          [
+            "争取入党",
+            "奉献",
+            "合格",
+            "先锋模范",
+            "起点",
+            "担当",
+            "责任"
+          ]
+        ]
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第15页 · 原卷第16页"
+      ]
+    },
+    {
+      "id": "party-121",
+      "number": 2,
+      "rawNumber": 2,
+      "type": "essay",
+      "originalType": "e",
+      "stem": "联系自身经验体会，谈谈如何以实际行动增强“四个意识”、坚定“四个自信”、做到“两个维护”。",
+      "options": [],
+      "answerKeys": [],
+      "answerText": "“四个自信”即中国特色社会主义道路自信、理论自信、制度自信、文化自信。习近平总书记在庆祝中国共产党成立 95 周年大会上提出“四个自信”，这是对党的十八大提出的中国特色社会主义“三个自信”的创造性拓展和完善。\n“四个意识”指政治意识、大局意识、核心意识、看齐意识。2016 年 1 月 29 日中共中央政治局会议提出“四个意识”。习近平总书记在庆祝中国共产党成立 95 周年大会上的讲话中强调，全党同志要增强政治意识、大局意识、核心意识、看齐意识，切实做到对党忠诚、为党分忧、为党担责、为党尽责。\n“两个维护”是指坚决维护习近平总书记党中央的核心、全党的核心地位，坚决维护党中央权威和集中统一领导。带头做到“两个维护”，是加强中央和国家机关党的建设的首要任务。\n举一个亲身经历的例子，交代当时遇到什么事、你采取了哪些行动、结果如何，再说明它与以上要点的联系和下一步改进计划。",
+      "keywords": [
+        [
+          [
+            "道路自信",
+            "道路理论制度文化"
+          ],
+          [
+            "理论自信",
+            "道路理论制度文化"
+          ],
+          [
+            "制度自信",
+            "道路理论制度文化"
+          ],
+          [
+            "文化自信"
+          ]
+        ],
+        [
+          [
+            "政治意识",
+            "政治大局核心看齐"
+          ],
+          [
+            "大局意识",
+            "政治大局核心看齐"
+          ],
+          [
+            "核心意识",
+            "政治大局核心看齐"
+          ],
+          [
+            "看齐意识"
+          ]
+        ],
+        [
+          [
+            "习近平总书记",
+            "习近平同志"
+          ],
+          [
+            "党中央的核心",
+            "党中央核心"
+          ],
+          [
+            "全党的核心",
+            "全党核心"
+          ],
+          [
+            "党中央权威",
+            "党中央的权威"
+          ],
+          [
+            "集中统一领导"
+          ]
+        ],
+        []
+      ],
+      "blanks": [],
+      "explanation": "",
+      "note": "原卷末尾仅写“展开论述”。前三条为原卷参考内容，最后一条是写作提示，供结合个人经历展开，不计入关键词覆盖率。",
+      "category": "党课培训试题库",
+      "categoryNo": null,
+      "sources": [
+        "原卷文字版"
+      ],
+      "media": [],
+      "tags": [
+        "原卷第16页"
+      ]
+    }
+  ],
+  "papers": []
+}
