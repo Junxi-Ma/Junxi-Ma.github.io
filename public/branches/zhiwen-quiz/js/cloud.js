@@ -363,59 +363,66 @@ export function createCloudController(options = {}) {
 		}, syncDueIn());
 	}
 
-	async function initialize() {
-		if (runtime.initialized) return controller.getStatus();
+	let initializePromise = null;
+
+	function initialize() {
+		if (initializePromise) return initializePromise;
+		if (runtime.initialized) return Promise.resolve(controller.getStatus());
 		runtime.initialized = true;
-		if (!runtime.configured) {
-			emit({ reason: "local-only", applied: false });
-			return controller.getStatus();
-		}
-		try {
-			const sb = auth?.client || (await supabaseProvider());
-			if (!sb) {
-				runtime.lastError = "云端客户端加载失败，本机记录仍可离线使用。";
-				emit({ reason: "client-error", applied: false });
+		initializePromise = (async () => {
+			if (!runtime.configured) {
+				emit({ reason: "local-only", applied: false });
 				return controller.getStatus();
 			}
-			runtime.sb = sb;
-			if (sb.auth?.onAuthStateChange) {
-				sb.auth.onAuthStateChange((event, session) => {
-					if (event === "INITIAL_SESSION") return;
-					const user = session?.user || null;
-					if (!user) {
-						if (runtime.user || runtime.activeFor) void deactivate({ announce: false });
-						return;
-					}
-					if (runtime.activeFor !== user.id) {
-						void activateUser(user, { reason: event.toLowerCase() });
-					}
-				});
+			try {
+				const sb = auth?.client || (await supabaseProvider());
+				if (!sb) {
+					runtime.lastError = "云端客户端加载失败，本机记录仍可离线使用。";
+					emit({ reason: "client-error", applied: false });
+					return controller.getStatus();
+				}
+				runtime.sb = sb;
+				if (sb.auth?.onAuthStateChange) {
+					sb.auth.onAuthStateChange((event, session) => {
+						if (event === "INITIAL_SESSION") return;
+						const user = session?.user || null;
+						if (!user) {
+							if (runtime.user || runtime.activeFor) void deactivate({ announce: false });
+							return;
+						}
+						if (runtime.activeFor !== user.id) {
+							void activateUser(user, { reason: event.toLowerCase() });
+						}
+					});
+				}
+				const { data, error } = await sb.auth.getSession();
+				if (error) throw error;
+				const user = data?.session?.user || null;
+				if (user) await activateUser(user, { reason: "session", initial: true });
+				else emit({ reason: "signed-out", applied: false });
+				if (globalThis.window && !runtime.intervalTimer) {
+					runtime.intervalTimer = globalThis.setInterval?.(() => {
+						if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
+							void runCloudSync({ reason: "poll" });
+						}
+					}, autoSyncIntervalMs);
+					globalThis.window.addEventListener?.("focus", () => {
+						if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
+							void runCloudSync({ reason: "focus" });
+						}
+					});
+				}
+			} catch (error) {
+				runtime.lastError = friendlyAuthError(error);
+				emit({ reason: "init-error", applied: false });
 			}
-			const { data, error } = await sb.auth.getSession();
-			if (error) throw error;
-			const user = data?.session?.user || null;
-			if (user) await activateUser(user, { reason: "session", initial: true });
-			else emit({ reason: "signed-out", applied: false });
-			if (globalThis.window && !runtime.intervalTimer) {
-				runtime.intervalTimer = globalThis.setInterval?.(() => {
-					if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
-						void runCloudSync({ reason: "poll" });
-					}
-				}, autoSyncIntervalMs);
-				globalThis.window.addEventListener?.("focus", () => {
-					if (runtime.user && !runtime.syncing && syncDueIn() <= 0) {
-						void runCloudSync({ reason: "focus" });
-					}
-				});
-			}
-		} catch (error) {
-			runtime.lastError = friendlyAuthError(error);
-			emit({ reason: "init-error", applied: false });
-		}
-		return controller.getStatus();
+			return controller.getStatus();
+		})();
+		return initializePromise;
 	}
 
 	async function signIn(email, password) {
+		await initialize();
 		if (!runtime.sb) return { ok: false, error: "云端客户端暂不可用。" };
 		const { data, error } = await runtime.sb.auth.signInWithPassword({
 			email: String(email || "").trim(),
@@ -433,6 +440,7 @@ export function createCloudController(options = {}) {
 	}
 
 	async function signUp({ email, password, displayName = "" }) {
+		await initialize();
 		if (!runtime.sb) return { ok: false, error: "云端客户端暂不可用。" };
 		const { data, error } = await runtime.sb.auth.signUp({
 			email: String(email || "").trim(),
@@ -456,6 +464,7 @@ export function createCloudController(options = {}) {
 	}
 
 	async function signOut() {
+		await initialize();
 		if (!runtime.sb) return { ok: false, error: "云端客户端暂不可用。" };
 		const { error } = await runtime.sb.auth.signOut();
 		if (error) return { ok: false, error: friendlyAuthError(error) };
@@ -465,6 +474,7 @@ export function createCloudController(options = {}) {
 	}
 
 	async function syncNow(reason = "manual") {
+		await initialize();
 		if (!runtime.user) return { ok: false, reason: "signed-out" };
 		return runCloudSync({ reason, wait: true, force: true });
 	}

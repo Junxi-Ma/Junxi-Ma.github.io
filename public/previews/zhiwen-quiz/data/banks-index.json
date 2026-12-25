@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "banks": [
     {
       "id": "party-exam",
@@ -7,15 +7,8 @@
       "name": "入党考试题库",
       "subject": "党课学习",
       "icon": "book-open-check",
+      "color": "#aa3027",
       "questionCount": 121
-    },
-    {
-      "id": "military-topography",
-      "file": "./military-topography.json",
-      "name": "军事地形学",
-      "subject": "军事地形学",
-      "icon": "map",
-      "questionCount": 1192
     }
   ]
 }

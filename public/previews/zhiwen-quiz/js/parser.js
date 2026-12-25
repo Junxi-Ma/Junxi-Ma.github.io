@@ -1,5 +1,3 @@
-import { strFromU8, unzipSync } from "/branches/zhiwen-quiz/vendor/fflate.mjs";
-
 export const TYPE_LABELS = {
 	single: "单选题",
 	multiple: "多选题",
@@ -10,6 +8,41 @@ export const TYPE_LABELS = {
 };
 
 export const TYPE_ORDER = ["single", "multiple", "judge", "blank", "short", "essay"];
+
+export const BANK_ICON_NAMES = [
+	"book-open-check",
+	"graduation-cap",
+	"landmark",
+	"scale",
+	"map",
+	"languages",
+	"calculator",
+	"microscope",
+	"flask-conical",
+	"code-2",
+	"briefcase-business",
+	"globe-2",
+	"activity",
+	"shield-check",
+	"palette",
+	"music",
+];
+
+const BANK_ICON_SET = new Set(BANK_ICON_NAMES);
+
+function normalizeBankIcon(value, fallback = "book-open-check") {
+	const icon = cleanText(value);
+	if (BANK_ICON_SET.has(icon)) return icon;
+	const fallbackIcon = cleanText(fallback);
+	return BANK_ICON_SET.has(fallbackIcon) ? fallbackIcon : "book-open-check";
+}
+
+function normalizeBankColor(value, fallback = "") {
+	const color = cleanText(value).toLowerCase();
+	if (/^#[0-9a-f]{6}$/.test(color)) return color;
+	const fallbackColor = cleanText(fallback).toLowerCase();
+	return /^#[0-9a-f]{6}$/.test(fallbackColor) ? fallbackColor : "";
+}
 
 export const MILITARY_UNIT_LABELS = [
 	"一、绪论",
@@ -592,7 +625,8 @@ export function normalizeBank(rawInput, defaults = {}) {
 			raw.description ?? meta.description ?? meta.sourceNote ?? defaults.description ?? "",
 		),
 		subject: cleanText(raw.subject ?? raw.groupName ?? meta.subject ?? defaults.subject ?? ""),
-		icon: cleanText(raw.icon ?? defaults.icon ?? "book-open-check"),
+		icon: normalizeBankIcon(raw.icon ?? defaults.icon, defaults.icon),
+		color: normalizeBankColor(raw.color ?? defaults.color, defaults.color),
 		builtIn: Boolean(raw.builtIn),
 		createdAt: raw.createdAt || now,
 		updatedAt: raw.updatedAt || now,
@@ -1580,6 +1614,7 @@ function localName(element) {
 }
 
 export async function extractDocxText(file) {
+	const { strFromU8, unzipSync } = await import("../vendor/fflate.mjs");
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	const archive = unzipSync(bytes);
 	const documentBytes = archive["word/document.xml"];
@@ -1654,6 +1689,7 @@ function columnNumber(reference) {
 }
 
 export async function extractXlsxRows(file) {
+	const { strFromU8, unzipSync } = await import("../vendor/fflate.mjs");
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	const archive = unzipSync(bytes);
 	const sheetEntry =

@@ -1,26 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import {
-	MILITARY_UNIT_LABELS,
-	normalizeMilitarySources,
-} from "../public/branches/zhiwen-quiz/js/parser.js";
+import sharp from "sharp";
 
-const [partyFile, militaryFile, outputRoot] = process.argv.slice(2);
-const SEED_VERSION = 3;
+const [partyFile, outputRoot] = process.argv.slice(2);
+const SEED_VERSION = 4;
 
-if (!partyFile || !militaryFile || !outputRoot) {
+if (!partyFile || !outputRoot) {
 	console.error(
-		"Usage: node scripts/generate-quiz-seeds.mjs <party.html> <military.html> <branch-output-dir>",
+		"Usage: node scripts/generate-quiz-seeds.mjs <party.html> <branch-output-dir>",
 	);
 	process.exit(1);
 }
 
 const dataDir = path.join(outputRoot, "data");
 const assetDir = path.join(outputRoot, "assets");
-const figureDir = path.join(assetDir, "figures");
 
 fs.mkdirSync(dataDir, { recursive: true });
-fs.mkdirSync(figureDir, { recursive: true });
+fs.mkdirSync(assetDir, { recursive: true });
 
 function extractBalanced(source, startChar, open = "[", close = "]") {
 	const start = source.indexOf(open, startChar);
@@ -157,6 +153,7 @@ function parseParty(source) {
 			"党课培训原卷文字版，含填空、选择、判断、简答与论述题，支持逐空背诵、关键词判分和原卷校对说明。",
 		subject: "党课学习",
 		icon: "book-open-check",
+		color: "#aa3027",
 		builtIn: true,
 		createdAt: "2026-12-24T00:00:00.000Z",
 		updatedAt: "2026-12-24T00:00:00.000Z",
@@ -171,139 +168,24 @@ function parseParty(source) {
 	};
 }
 
-function parseMilitary(source) {
-	const match = source.match(
-		/<script id="bank-data" type="application\/json">([\s\S]*?)<\/script>/i,
-	);
-	if (!match) throw new Error("Military seed: #bank-data not found");
-	const raw = JSON.parse(match[1]);
-
-	for (const [name, dataUri] of Object.entries(raw.figures ?? {})) {
-		const comma = String(dataUri).indexOf(",");
-		if (comma < 0) continue;
-		const bytes = Buffer.from(String(dataUri).slice(comma + 1), "base64");
-		fs.writeFileSync(path.join(figureDir, name), bytes);
-	}
-
-	const unitByNo = new Map(
-		(raw.units ?? []).map((unit) => [Number(unit.no), compactText(unit.label)]),
-	);
-	const questions = raw.questions.map((item) => {
-		const keys = toChoiceKeys(item.answer);
-		const options = (item.options ?? []).map(([key, text]) => ({
-			key: String(key),
-			text: compactText(text),
-		}));
-
-		let type = "short";
-		if (item.kind === "single") type = "single";
-		else if (item.kind === "multi") type = "multiple";
-		else if (item.type === "填空题") type = "blank";
-		else if (item.type === "综合题" || item.type === "综合计算") type = "essay";
-
-		const answerText = compactText(item.answer_text || item.answer || "");
-		const acceptedParts = answerText
-			.split(/[；;\n]+/)
-			.map(compactText)
-			.filter(Boolean);
-		const rawUnit = compactText(item.unit ?? "");
-		const numericUnit = /^\d+$/.test(rawUnit) ? Number(rawUnit) : Number(item.unit_no);
-		const unitNo = Number(item.unit_no ?? numericUnit);
-		const unitLabel =
-			rawUnit && !/^\d+$/.test(rawUnit)
-				? rawUnit
-				: unitByNo.get(unitNo) || MILITARY_UNIT_LABELS[unitNo - 1] || rawUnit || "未分类";
-
-		return {
-			id: `mil-${item.id}`,
-			number: item.id,
-			rawNumber: item.id,
-			type,
-			originalType: item.type,
-			stem: compactText(item.stem),
-			options,
-			answerKeys: options.length ? keys : [],
-			answerText,
-			blanks:
-				type === "blank" && acceptedParts.length
-					? acceptedParts.map((answer) => ({ accepted: [answer] }))
-					: [],
-			explanation: compactText(item.explanation ?? ""),
-			note: compactText(item.note ?? ""),
-			category: unitLabel,
-			categoryNo: Number.isFinite(unitNo) && unitNo > 0 ? unitNo : null,
-			sources: normalizeMilitarySources(item.sources),
-			media: item.figure
-				? [
-						{
-							type: "image",
-							src: `./assets/figures/${item.figure}`,
-							alt: `${item.type}配图`,
-						},
-					]
-				: [],
-			tags: [
-				...(item.needs_map ? ["需地图"] : []),
-				...(item.corrected ? ["已订正"] : []),
-				...(item.origin ? [String(item.origin)] : []),
-			],
-			needsMap: Boolean(item.needs_map),
-			corrected: Boolean(item.corrected),
-			origin: item.origin ?? "",
-			examRefs: Array.isArray(item.exam_refs) ? item.exam_refs : [],
-		};
-	});
-
-	const papers = (raw.meta?.papers ?? []).map((paper, index) => ({
-		id: `mil-paper-${index + 1}`,
-		title: paper.title,
-		description: [paper.subtitle, paper.note].filter(Boolean).join(" · "),
-		durationMin: index === 0 ? 60 : paper.title.includes("2023") ? 100 : 90,
-		fullScore: Number(paper.full_score) || 100,
-		questionIds: (paper.ids ?? []).map((id) => `mil-${id}`),
-	}));
-
-	return {
-		id: "military-topography",
-		name: "军事地形学",
-		description:
-			"整合历年试卷、教材题库、MOOC 题库与课堂习题，覆盖 14 个章节、8 类题型、5 套真题卷，并保留题图、解析与订正依据。",
-		subject: "军事地形学",
-		icon: "map",
-		builtIn: true,
-		createdAt: "2026-12-24T00:00:00.000Z",
-		updatedAt: "2026-12-24T00:00:00.000Z",
-		sourceMeta: {
-			type: "builtin",
-			sourceName: "军事地形学 · 综合刷题",
-			note: "保留章节、题型、来源、真题卷、题图与解析；部分主观题支持自评。",
-		},
-		questions,
-		papers,
-	};
-}
-
 const partySource = fs.readFileSync(partyFile, "utf8");
-const militarySource = fs.readFileSync(militaryFile, "utf8");
 
 const landscapeMatch = partySource.match(
 	/\.scene\{[^}]*background-image:url\((['"]?)(data:image\/webp;base64,[^)'"]+)\1\)/,
 );
 if (landscapeMatch) {
 	const bytes = Buffer.from(landscapeMatch[2].split(",")[1], "base64");
-	fs.writeFileSync(path.join(assetDir, "ink-landscape.webp"), bytes);
+	await sharp(bytes)
+		.resize({ width: 2200, withoutEnlargement: true })
+		.webp({ quality: 82, effort: 6 })
+		.toFile(path.join(assetDir, "ink-landscape.webp"));
 }
 
 const party = parseParty(partySource);
-const military = parseMilitary(militarySource);
 
 fs.writeFileSync(
 	path.join(dataDir, "party-exam.json"),
 	`${JSON.stringify(party, null, 2)}\n`,
-);
-fs.writeFileSync(
-	path.join(dataDir, "military-topography.json"),
-	`${JSON.stringify(military, null, 2)}\n`,
 );
 fs.writeFileSync(
 	path.join(dataDir, "banks-index.json"),
@@ -317,15 +199,8 @@ fs.writeFileSync(
 					name: party.name,
 					subject: party.subject,
 					icon: party.icon,
+					color: party.color,
 					questionCount: party.questions.length,
-				},
-				{
-					id: military.id,
-					file: "./military-topography.json",
-					name: military.name,
-					subject: military.subject,
-					icon: military.icon,
-					questionCount: military.questions.length,
 				},
 			],
 		},
@@ -338,9 +213,6 @@ console.log(
 	JSON.stringify(
 		{
 			party: party.questions.length,
-			military: military.questions.length,
-			papers: military.papers.length,
-			figures: fs.readdirSync(figureDir).length,
 			landscape: Boolean(landscapeMatch),
 		},
 		null,

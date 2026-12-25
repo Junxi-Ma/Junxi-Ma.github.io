@@ -57,31 +57,33 @@ async function fetchSetting(sb) {
 }
 
 /* ---------- 裁决 ---------- */
-let deciding = false;
-async function decide(sb) {
-  if (deciding) return;
-  deciding = true;
-  try {
-    let force = null;
-    try { force = localStorage.getItem(FORCE_KEY); } catch {}
+let decidePromise = null;
+function decide(sb) {
+  if (decidePromise) return decidePromise;
+  decidePromise = (async () => {
+    try {
+      let force = null;
+      try { force = localStorage.getItem(FORCE_KEY); } catch {}
 
-    const [user, setting] = await Promise.all([
-      sb.auth.getSession().then((r) => r.data?.session?.user ?? null).catch(() => null),
-      fetchSetting(sb),
-    ]);
+      const [user, setting] = await Promise.all([
+        sb.auth.getSession().then((r) => r.data?.session?.user ?? null).catch(() => null),
+        fetchSetting(sb),
+      ]);
 
-    let allow;
-    if (force === 'login') allow = Boolean(user);
-    else if (force === 'open') allow = true;
-    else allow = Boolean(user) || setting === 'open';
+      let allow;
+      if (force === 'login') allow = Boolean(user);
+      else if (force === 'open') allow = true;
+      else allow = Boolean(user) || setting === 'open';
 
-    if (allow) setGateOpen();
-    else showGate(sb);
-  } catch {
-    setGateOpen(); // 任何意外错误宁可放行，不把站锁死
-  } finally {
-    deciding = false;
-  }
+      if (allow) setGateOpen();
+      else showGate(sb);
+    } catch {
+      setGateOpen(); // 任何意外错误宁可放行，不把站锁死
+    }
+  })().finally(() => {
+    decidePromise = null;
+  });
+  return decidePromise;
 }
 
 /* ---------- 门禁遮罩（自带登录 / 注册表单） ---------- */
@@ -189,20 +191,45 @@ function showGate(sb) {
 }
 
 /* ---------- 启动 ---------- */
-async function init() {
-  // 快速通道：上次判定为 open 时先放行内容，本次加载内还会重新裁决
-  //（后台切换开关后，访客下次刷新/跳页立即按新规则执行）
-  if (readCache() === 'open') setGateOpen();
+function scheduleBackgroundCheck(task) {
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(task, { timeout: 2200 });
+  } else {
+    window.setTimeout(task, 900);
+  }
+}
 
-  if (!isConfigured()) return setGateOpen(); // 未配置后端：没有登录能力，保持放行
-  const sb = await getSupabase();
-  if (!sb) return setGateOpen();             // 客户端加载失败：放行，不把站锁死
-
+function startGate(sb) {
   sb.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_IN') setGateOpen();
     else if (event === 'SIGNED_OUT') decide(sb);
   });
-  await decide(sb);
+  return decide(sb);
+}
+
+async function init() {
+  // 快速通道：上次判定为 open 时先放行内容，本次加载内还会重新裁决
+  //（后台切换开关后，访客下次刷新/跳页立即按新规则执行）
+  const cached = readCache();
+  if (cached === 'open') setGateOpen();
+
+  if (!isConfigured()) return setGateOpen(); // 未配置后端：没有登录能力，保持放行
+  if (cached === 'open') {
+    const run = () => {
+      scheduleBackgroundCheck(() => {
+        getSupabase()
+          .then((sb) => (sb ? startGate(sb) : setGateOpen()))
+          .catch(() => setGateOpen());
+      });
+    };
+    if (document.readyState === 'complete') run();
+    else window.addEventListener('load', run, { once: true });
+    return;
+  }
+
+  const sb = await getSupabase();
+  if (!sb) return setGateOpen();             // 客户端加载失败：放行，不把站锁死
+  await startGate(sb);
 }
 
 init().catch(() => setGateOpen()); // 任何意外错误一律放行，不把站锁死

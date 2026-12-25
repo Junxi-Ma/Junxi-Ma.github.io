@@ -1,5 +1,6 @@
 import { blankMatches, displayOptions, gradeWritten, shuffledKeys } from "./study.js";
 import {
+	BANK_ICON_NAMES,
 	formatKeywords,
 	parseKeywords,
 	IMPORT_TEMPLATES,
@@ -32,6 +33,7 @@ import {
 	loadState,
 	persistState,
 	restoreSeedBank,
+	shouldCheckSeedBanks,
 	todayStats,
 	updateProgress,
 } from "./store.js";
@@ -120,6 +122,44 @@ const FONT_OPTIONS = {
 		value: '"Cascadia Code","JetBrains Mono","SFMono-Regular",Consolas,"Microsoft YaHei",monospace',
 	},
 };
+
+const BANK_ICON_LABELS = {
+	"book-open-check": "学习",
+	"graduation-cap": "考试",
+	landmark: "政治",
+	scale: "法规",
+	map: "地理",
+	languages: "语言",
+	calculator: "数学",
+	microscope: "科学",
+	"flask-conical": "化学",
+	"code-2": "编程",
+	"briefcase-business": "职业",
+	"globe-2": "综合",
+	activity: "医学",
+	"shield-check": "安全",
+	palette: "艺术",
+	music: "音乐",
+};
+
+const BANK_ICON_OPTIONS = BANK_ICON_NAMES.map((name) => ({
+	id: name,
+	label: BANK_ICON_LABELS[name] || "题库",
+}));
+
+const BANK_COLORS = [
+	{ id: "cinnabar", name: "朱砂", value: "#aa3027" },
+	{ id: "amber", name: "琥珀", value: "#a36a1c" },
+	{ id: "pine", name: "松绿", value: "#2f6b59" },
+	{ id: "ocean", name: "海蓝", value: "#2f68a3" },
+	{ id: "plum", name: "梅红", value: "#8a476b" },
+	{ id: "clay", name: "赭石", value: "#9a5332" },
+	{ id: "teal", name: "青黛", value: "#2f7479" },
+	{ id: "ink", name: "墨灰", value: "#505a65" },
+];
+
+const DEFAULT_BANK_ICON = "book-open-check";
+const DEFAULT_BANK_COLOR = BANK_COLORS[0].value;
 
 let state = null;
 let ui = null;
@@ -220,9 +260,69 @@ function icon(name, size = 18, extra = "") {
 	return `<i data-lucide="${esc(name)}" class="icon icon-${px} ${extra}" aria-hidden="true"></i>`;
 }
 
+function normalizeBankIconChoice(value) {
+	return BANK_ICON_NAMES.includes(value) ? value : DEFAULT_BANK_ICON;
+}
+
+function normalizeBankColorChoice(value) {
+	const color = String(value || "").toLowerCase();
+	return /^#[0-9a-f]{6}$/.test(color) ? color : DEFAULT_BANK_COLOR;
+}
+
+function selectedBankColor(bank) {
+	const color = String(bank?.color || "").toLowerCase();
+	return BANK_COLORS.some((item) => item.value === color) ? color : DEFAULT_BANK_COLOR;
+}
+
+function bankAccentValue(bank) {
+	const color = String(bank?.color || "").toLowerCase();
+	return /^#[0-9a-f]{6}$/.test(color) ? color : "var(--accent)";
+}
+
+function bankStylePickerHtml(bank, { title = "新题库" } = {}) {
+	const selectedIcon = normalizeBankIconChoice(bank?.icon);
+	const selectedColor = selectedBankColor(bank);
+	const selectedColorLabel =
+		BANK_COLORS.find((item) => item.value === selectedColor)?.name || "朱砂";
+	return `
+		<div class="bank-style-picker" data-bank-style-picker style="--bank-accent:${attr(selectedColor)}">
+			<input type="hidden" data-bank-style-icon value="${attr(selectedIcon)}">
+			<input type="hidden" data-bank-style-color value="${attr(selectedColor)}">
+			<div class="bank-style-preview">
+				<span class="bank-style-preview-icon" data-bank-style-preview>${icon(selectedIcon, 27)}</span>
+				<div>
+					<b data-bank-style-preview-name>${esc(bank?.name || title)}</b>
+					<small>图标与颜色会显示在题库卡片和首页。</small>
+				</div>
+			</div>
+			<div class="bank-style-section">
+				<div class="bank-style-label"><span>题库图标</span><small>选择适合科目的识别符号</small></div>
+				<div class="bank-icon-picker" role="group" aria-label="选择题库图标">
+					${BANK_ICON_OPTIONS.map(
+						(item) => `<button type="button" class="${item.id === selectedIcon ? "active" : ""}" data-action="bank-pick-icon" data-icon="${attr(item.id)}" aria-pressed="${item.id === selectedIcon}" title="${attr(item.label)}">
+							${icon(item.id, 18)}<span>${esc(item.label)}</span>
+						</button>`,
+					).join("")}
+				</div>
+			</div>
+			<div class="bank-style-section">
+				<div class="bank-style-label"><span>主题色</span><small data-bank-color-label>${esc(selectedColorLabel)}</small></div>
+				<div class="bank-color-picker" role="group" aria-label="选择题库颜色">
+					${BANK_COLORS.map(
+						(item) => `<button type="button" class="${item.value === selectedColor ? "active" : ""}" data-action="bank-pick-color" data-color="${attr(item.value)}" aria-pressed="${item.value === selectedColor}" title="${esc(item.name)}" style="--swatch:${attr(item.value)}">
+							<i></i><span>${esc(item.name)}</span>
+						</button>`,
+					).join("")}
+				</div>
+			</div>
+		</div>
+	`;
+}
+
 function refreshIcons(root = document) {
 	if (window.lucide?.createIcons) {
 		window.lucide.createIcons({
+			root,
 			attrs: { "stroke-width": 1.8, "aria-hidden": "true" },
 		});
 	}
@@ -848,6 +948,7 @@ function openAccountModal(options = {}) {
 	accountUi.busy = false;
 	accountUi.message = "";
 	accountUi.messageKind = "";
+	void cloud?.initialize();
 	if (accountUi.mode === "login") accountUi.nickname = "";
 	openModal("account");
 }
@@ -868,20 +969,23 @@ function topbarHtml() {
 	];
 	const current = parseHash().name;
 	const cloudView = cloudStatusView();
+	const darkBrand = state.settings.theme === "night";
+	const brandWide = darkBrand
+		? "./assets/brand/zhiwen-dark.webp"
+		: "./assets/brand/zhiwen-light.webp";
+	const brandCompact = darkBrand
+		? "./assets/brand/zhiwen-mark-dark.webp"
+		: "./assets/brand/zhiwen-mark-light.webp";
 	const resolveNav = (key) => {
 		if (key === "study" && ["study", "review"].includes(current)) return true;
 		return current === key;
 	};
 	return `
 		<a class="brand" href="#/dashboard" aria-label="知问题库首页">
-			<svg class="brand-mark" viewBox="0 0 52 46" aria-hidden="true" fill="currentColor">
-				<circle cx="26" cy="10" r="6.4"/>
-				<path d="M6 10Q16 12 24.7 21.8V36Q17 28 6 27ZM46 10Q36 12 27.3 21.8V36Q35 28 46 27Z"/>
-				<path d="M1.5 16 4 17v12Q16 30 23 38 13 34 1.5 34ZM50.5 16 48 17v12Q36 30 29 38 39 34 50.5 34Z"/>
-				<path d="M1 37Q16 35 26 40 36 35 51 37 37 38 26 43 15 38 1 37Z"/>
-				<path d="m8 23 6-5 9 10-9-6Zm36 0-6-5-9 10 9-6Z" fill="var(--surface)"/>
-			</svg>
-			<span class="brand-copy">知问题库</span>
+			<picture class="brand-picture">
+				<source media="(max-width: 560px)" srcset="${attr(brandCompact)}">
+				<img class="brand-image" src="${attr(brandWide)}" width="196" height="44" alt="知问题库" draggable="false">
+			</picture>
 		</a>
 		<nav class="main-nav" aria-label="主导航">
 			${navItems
@@ -934,12 +1038,13 @@ function renderTopbar() {
 
 function dashHeroHtml(bank, stats) {
 	const pct = percent(stats.mastered, stats.total);
+	const bankIcon = normalizeBankIconChoice(bank.icon);
 	return `
-		<section class="dash-hero">
-			<img class="dash-hero-art" src="./assets/ink-landscape.webp" alt="" aria-hidden="true">
+		<section class="dash-hero" style="--bank-accent:${attr(bankAccentValue(bank))}">
+			<img class="dash-hero-art" src="./assets/ink-landscape.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high">
 			<div class="dash-hero-copy">
 				<div class="hero-context">
-					<span>${icon(bank.icon || "book-open-check", 16)} ${esc(bank.subject || "综合学习")}</span>
+					<span>${icon(bankIcon, 16)} ${esc(bank.subject || "综合学习")}</span>
 					<i></i>
 					<span>${bank.builtIn ? "内置题库" : "自建题库"}</span>
 				</div>
@@ -2049,14 +2154,16 @@ function renderBankCard(bank) {
 	const isActive = state.activeBankId === bank.id;
 	const pct = percent(stats.mastered, stats.total);
 	const typeCounts = typeList(bank).slice(0, 4);
+	const bankIcon = normalizeBankIconChoice(bank.icon);
 	return `
-		<article class="bank-card ${isActive ? "active-bank" : ""}" data-bank-card="${attr(bank.id)}">
+		<article class="bank-card ${isActive ? "active-bank" : ""}" data-bank-card="${attr(bank.id)}" style="--bank-accent:${attr(bankAccentValue(bank))}">
 			<div class="bank-card-top">
-				<span class="bank-icon">${icon(bank.icon || "book-open-check", 23)}</span>
+				<span class="bank-icon">${icon(bankIcon, 23)}</span>
 				<div class="bank-card-title">
 					<div><h2>${esc(bank.name)}</h2>${isActive ? `<span class="current-bank-tag">当前题库</span>` : ""}</div>
 					<p>${esc(bank.subject || "综合科目")} · ${isBuiltIn ? "内置题库" : "我的题库"}</p>
 				</div>
+				<button class="icon-link" type="button" data-action="bank-appearance" data-bank-id="${attr(bank.id)}" title="题库图标与配色" aria-label="题库图标与配色">${icon("palette", 17)}</button>
 				<button class="icon-link" type="button" data-action="bank-info" data-bank-id="${attr(bank.id)}" title="题库详情" aria-label="题库详情">${icon("info", 17)}</button>
 			</div>
 			<p class="bank-desc">${esc(bank.description || "尚未填写题库简介。可在编辑器中逐题修订，也可以继续追加导入。")}</p>
@@ -2514,6 +2621,7 @@ function renderEditor() {
 				</div>
 				<div class="page-head-actions">
 					<span class="editor-count">${bank.questions.length} 题</span>
+					<button class="btn btn-ghost" type="button" data-action="bank-appearance" data-bank-id="${attr(bank.id)}">${icon("palette", 17)}题库外观</button>
 					<button class="btn btn-secondary" type="button" data-action="editor-add-question">${icon("file-plus-2", 17)}新增题目</button>
 					<button class="btn btn-primary" type="button" data-action="editor-save">${icon("save", 17)}保存</button>
 				</div>
@@ -2942,9 +3050,20 @@ function renderModal() {
 		html = modalShell(
 			"新建空白题库",
 			"创建后直接进入题目编辑器，可以逐题添加或继续导入",
-			`<div class="stack-form"><label><span>题库名称</span><input id="new-bank-name" placeholder="例如：安全规程月度考试"></label><label><span>科目 / 分组</span><input id="new-bank-subject" placeholder="例如：安全培训"></label><label><span>简介</span><textarea id="new-bank-description" rows="3" placeholder="说明题库范围与适用考试"></textarea></label></div>`,
+			`<div class="stack-form"><label><span>题库名称</span><input id="new-bank-name" placeholder="例如：安全规程月度考试"></label><label><span>科目 / 分组</span><input id="new-bank-subject" placeholder="例如：安全培训"></label><label><span>简介</span><textarea id="new-bank-description" rows="3" placeholder="说明题库范围与适用考试"></textarea></label></div>
+			${bankStylePickerHtml({}, { title: "新题库" })}`,
 			`<button type="button" class="btn btn-ghost" data-action="modal-close">取消</button><button type="button" class="btn btn-primary" data-action="new-bank-create">${icon("folder-plus", 16)}创建并编辑</button>`,
 		);
+	} else if (type === "bank-appearance") {
+		const bank = state.banks.find((item) => item.id === payload.bankId);
+		html = bank
+			? modalShell(
+					"题库外观",
+					"选择题库图标与主题色，题库卡片、编辑器与首页会同步更新",
+					bankStylePickerHtml(bank),
+					`<button type="button" class="btn btn-ghost" data-action="modal-close">取消</button><button type="button" class="btn btn-primary" data-action="bank-appearance-save" data-bank-id="${attr(bank.id)}">${icon("check", 16)}应用外观</button>`,
+				)
+			: modalShell("题库外观", "", "<p>题库不存在。</p>");
 	} else if (type === "bank-info") {
 		const bank = state.banks.find((item) => item.id === payload.bankId);
 		if (!bank) {
@@ -2960,7 +3079,7 @@ function renderModal() {
 				<div class="bank-info-meta"><p><b>来源说明</b><span>${esc(bank.sourceMeta?.sourceName || (bank.builtIn ? "站点内置" : "本地导入"))}</span></p><p><b>更新时间</b><span>${formatDate(bank.updatedAt, true)}</span></p><p><b>题目 ID</b><span>${esc(bank.id)}</span></p></div>
 				<h3 class="modal-section-title">章节分布</h3>
 				<div class="category-distribution">${categories.map(([name, count]) => `<span><b>${esc(name)}</b><em>${count}</em></span>`).join("")}</div>`,
-				`<button type="button" class="btn btn-ghost" data-action="modal-close">关闭</button><button type="button" class="btn btn-primary" data-action="bank-info-edit" data-bank-id="${attr(bank.id)}">${icon("pencil-line", 16)}进入编辑</button>`,
+				`<button type="button" class="btn btn-ghost" data-action="modal-close">关闭</button><button type="button" class="btn btn-secondary" data-action="bank-appearance" data-bank-id="${attr(bank.id)}">${icon("palette", 16)}题库外观</button><button type="button" class="btn btn-primary" data-action="bank-info-edit" data-bank-id="${attr(bank.id)}">${icon("pencil-line", 16)}进入编辑</button>`,
 			);
 		}
 	} else if (type === "image") {
@@ -4158,7 +4277,8 @@ function createBlankBank(data) {
 			name: data.name,
 			subject: data.subject,
 			description: data.description,
-			icon: "book-open-check",
+			icon: normalizeBankIconChoice(data.icon),
+			color: normalizeBankColorChoice(data.color),
 			builtIn: false,
 			createdAt: now,
 			updatedAt: now,
@@ -4221,6 +4341,41 @@ async function restoreDeletedSeedBank(bankId) {
 	} catch (error) {
 		render();
 		toast(error.message || "内置题库恢复失败，请检查网络后重试。", "danger");
+	}
+}
+
+function updateBankStylePicker(kind, element) {
+	const picker = element.closest("[data-bank-style-picker]");
+	if (!picker) return;
+	const preview = picker.querySelector("[data-bank-style-preview]");
+	if (kind === "icon") {
+		const nextIcon = normalizeBankIconChoice(element.dataset.icon);
+		picker.querySelector("[data-bank-style-icon]").value = nextIcon;
+		for (const button of picker.querySelectorAll('[data-action="bank-pick-icon"]')) {
+			const active = button.dataset.icon === nextIcon;
+			button.classList.toggle("active", active);
+			button.setAttribute("aria-pressed", String(active));
+		}
+		if (preview) {
+			preview.innerHTML = icon(nextIcon, 27);
+			refreshIcons(preview);
+		}
+		return;
+	}
+	if (kind === "color") {
+		const nextColor = normalizeBankColorChoice(element.dataset.color);
+		picker.querySelector("[data-bank-style-color]").value = nextColor;
+		picker.style.setProperty("--bank-accent", nextColor);
+		for (const button of picker.querySelectorAll('[data-action="bank-pick-color"]')) {
+			const active = button.dataset.color === nextColor;
+			button.classList.toggle("active", active);
+			button.setAttribute("aria-pressed", String(active));
+		}
+		const label = picker.querySelector("[data-bank-color-label]");
+		if (label) {
+			label.textContent =
+				BANK_COLORS.find((item) => item.value === nextColor)?.name || "朱砂";
+		}
 	}
 }
 
@@ -4422,6 +4577,39 @@ function handleAction(rawAction, element) {
 			ui.library.filter = element.dataset.filter || "all";
 			renderLibrary();
 			break;
+		case "bank-pick-icon":
+			updateBankStylePicker("icon", element);
+			break;
+		case "bank-pick-color":
+			updateBankStylePicker("color", element);
+			break;
+		case "bank-appearance":
+			openModal("bank-appearance", {
+				bankId: element.dataset.bankId || state.activeBankId,
+			});
+			break;
+		case "bank-appearance-save": {
+			const bank = state.banks.find((item) => item.id === element.dataset.bankId);
+			const picker = element.closest(".modal-card")?.querySelector("[data-bank-style-picker]");
+			if (!bank || !picker) break;
+			bank.icon = normalizeBankIconChoice(
+				picker.querySelector("[data-bank-style-icon]")?.value,
+			);
+			bank.color = normalizeBankColorChoice(
+				picker.querySelector("[data-bank-style-color]")?.value,
+			);
+			bank.updatedAt = new Date().toISOString();
+			const scrollY = window.scrollY;
+			closeModal();
+			scheduleSave(0);
+			applySettings();
+			renderTopbar();
+			if (ui.activeRoute === "editor") renderEditor();
+			else if (!["import"].includes(ui.activeRoute)) renderCurrentView();
+			window.scrollTo({ top: scrollY, behavior: "instant" });
+			toast("题库外观已更新。", "ok");
+			break;
+		}
 		case "bank-info":
 			openModal("bank-info", { bankId: element.dataset.bankId });
 			break;
@@ -4625,6 +4813,8 @@ function handleAction(rawAction, element) {
 				name,
 				subject: $("#new-bank-subject")?.value?.trim() || "综合学习",
 				description: $("#new-bank-description")?.value?.trim() || "",
+					icon: $("[data-bank-style-icon]")?.value,
+					color: $("[data-bank-style-color]")?.value,
 			};
 			closeModal();
 			createBlankBank(data);
@@ -4642,7 +4832,10 @@ function handleAction(rawAction, element) {
 			state.settings.theme = element.dataset.theme || "cinnabar";
 			applySettings();
 			scheduleSave(100);
-			if (ui.activeRoute === "settings") renderSettings();
+			if (ui.activeRoute === "settings") {
+				renderSettings();
+				renderTopbar();
+			}
 			else render();
 			if (modal.open && ui.modal.type === "theme") renderModal();
 			toast(`已切换主题：${THEMES.find((item) => item.id === state.settings.theme)?.name || ""}`, "ok");
@@ -5085,6 +5278,11 @@ function handleDocumentClick(event) {
 
 function handleDocumentInput(event) {
 	const target = event.target;
+	if (target.id === "new-bank-name") {
+		const previewName = $("[data-bank-style-preview-name]");
+		if (previewName) previewName.textContent = target.value.trim() || "新题库";
+		return;
+	}
 	if (target.id === "account-email") {
 		accountUi.email = target.value;
 		accountUi.message = "";
@@ -5516,7 +5714,50 @@ function initializeCloud() {
 		},
 		notify: (message, type) => toast(message, type),
 	});
-	void cloud.initialize();
+}
+
+function scheduleIdle(task, timeout = 1200) {
+	if (typeof window.requestIdleCallback === "function") {
+		window.requestIdleCallback(() => task(), { timeout });
+		return;
+	}
+	window.setTimeout(task, Math.min(timeout, 600));
+}
+
+function registerServiceWorker() {
+	if (!("serviceWorker" in navigator)) return;
+	const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+	if (location.protocol !== "https:" && !(location.protocol === "http:" && localHost)) return;
+	const register = () => {
+		navigator.serviceWorker
+			.register("./sw.js", { scope: "./" })
+			.catch((error) => console.warn("[知问] 离线缓存注册失败：", error));
+	};
+	if (document.readyState === "complete") scheduleIdle(register, 1500);
+	else window.addEventListener("load", () => scheduleIdle(register, 1500), { once: true });
+}
+
+async function refreshSeedsInBackground() {
+	const checkedBefore = state.seedCheckedAt;
+	try {
+		const changed = await ensureSeedBanks(state, "./data/banks-index.json", {
+			timeoutMs: 12_000,
+		});
+		if (!changed && state.seedCheckedAt === checkedBefore) return;
+		if (changed) {
+			const scrollY = window.scrollY;
+			applySettings();
+			buildStudyOrder({ keepCurrent: true });
+			renderTopbar();
+			if (!modal.open && !["editor", "import"].includes(ui.activeRoute)) {
+				renderCurrentView();
+				window.scrollTo({ top: scrollY, behavior: "instant" });
+			}
+		}
+		scheduleSave(0);
+	} catch (error) {
+		console.warn("[知问] 后台题库同步失败，继续使用本地副本：", error);
+	}
 }
 
 async function initApp() {
@@ -5533,14 +5774,19 @@ async function initApp() {
 		const loaded = await loadState();
 		state = loaded.state;
 		ui = createUi();
-		let seedChanged = false;
-		try {
-			seedChanged = await ensureSeedBanks(state);
-		} catch (error) {
-			console.warn("[知问] 无法载入内置题库：", error);
-		}
 		applySettings();
 		bindEvents();
+		let seedChanged = false;
+		const hadLocalBanks = state.banks.length > 0;
+		if (!hadLocalBanks) {
+			try {
+				seedChanged = await ensureSeedBanks(state, "./data/banks-index.json", {
+					timeoutMs: 10_000,
+				});
+			} catch (error) {
+				console.warn("[知问] 无法载入内置题库：", error);
+			}
+		}
 		buildStudyOrder();
 		const bank = studyBank();
 		if (bank) ui.study.index = Math.max(0, ui.study.orderIds.indexOf(lastStudyQuestion(bank)));
@@ -5548,6 +5794,11 @@ async function initApp() {
 		else setSaveState(loaded.storage === "indexeddb" ? "已保存到本机" : "已保存到浏览器");
 		initializeCloud();
 		render();
+		registerServiceWorker();
+		scheduleIdle(() => void cloud?.initialize(), 1200);
+		if (hadLocalBanks && shouldCheckSeedBanks(state)) {
+			scheduleIdle(() => void refreshSeedsInBackground(), 1800);
+		}
 	} catch (error) {
 		console.error(error);
 		app.innerHTML = `

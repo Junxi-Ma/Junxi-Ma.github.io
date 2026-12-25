@@ -7,6 +7,11 @@ const STATE_KEY = "app-state";
 const LOCAL_KEY = "zhiwen-quiz-state-v1";
 const SNAPSHOT_PREFIX = "snapshot:";
 const SNAPSHOT_LOCAL_PREFIX = "zhiwen-quiz-snapshot:";
+const SEED_FETCH_TIMEOUT_MS = 12_000;
+
+export const SEED_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const RETIRED_SEED_BANK_IDS = ["military-topography"];
+const RETIRED_SEED_ID_SET = new Set(RETIRED_SEED_BANK_IDS);
 
 export const DEFAULT_SETTINGS = {
 	theme: "cinnabar",
@@ -42,6 +47,7 @@ export function createDefaultState() {
 		},
 		settings: { ...DEFAULT_SETTINGS },
 		seedVersion: 0,
+		seedCheckedAt: 0,
 	};
 }
 
@@ -120,9 +126,78 @@ function writeLocalState(state) {
 	return false;
 }
 
+function isRetiredSeedBank(bank) {
+	if (!bank) return false;
+	const builtIn = Boolean(bank.builtIn || bank.sourceMeta?.type === "builtin");
+	if (!builtIn) return false;
+	const id = String(bank.id || "");
+	const seedFile = String(bank.sourceMeta?.seedFile || "");
+	return RETIRED_SEED_ID_SET.has(id) || /military-topography\.json$/i.test(seedFile);
+}
+
+export function retireObsoleteSeedBanks(state) {
+	if (!state || typeof state !== "object") return false;
+	let changed = false;
+	const retiredBanks = Array.isArray(state.banks) ? state.banks.filter(isRetiredSeedBank) : [];
+	const retiredIds = new Set(retiredBanks.map((bank) => bank.id));
+
+	if (retiredBanks.length) {
+		state.banks = state.banks.filter((bank) => !retiredIds.has(bank.id));
+		changed = true;
+	}
+
+	if (state.deletedSeedBanks && typeof state.deletedSeedBanks === "object") {
+		for (const [key, entry] of Object.entries(state.deletedSeedBanks)) {
+			const id = String(entry?.id || key || "");
+			const seedFile = String(entry?.seedFile || "");
+			if (
+				retiredIds.has(id) ||
+				RETIRED_SEED_ID_SET.has(id) ||
+				/military-topography\.json$/i.test(seedFile)
+			) {
+				delete state.deletedSeedBanks[key];
+				changed = true;
+			}
+		}
+	}
+
+	if (!retiredIds.size) return changed;
+
+	for (const id of retiredIds) {
+		for (const key of Object.keys(state.progress || {})) {
+			if (key.startsWith(`${id}::`)) delete state.progress[key];
+		}
+		for (const day of Object.values(state.daily || {})) {
+			if (!day || typeof day !== "object") continue;
+			for (const key of Object.keys(day)) {
+				if (key === id || key.startsWith(`${id}::`)) delete day[key];
+			}
+		}
+		for (const draftId of Object.keys(state.examDrafts || {})) {
+			if (state.examDrafts[draftId]?.bankId === id) delete state.examDrafts[draftId];
+		}
+		if (Array.isArray(state.history)) {
+			const next = state.history.filter((item) => item?.bankId !== id);
+			if (next.length !== state.history.length) {
+				state.history = next;
+				changed = true;
+			}
+		}
+		if (state.cloudMeta?.bankResetAt) delete state.cloudMeta.bankResetAt[id];
+		if (state.cloudMeta?.bankHistoryResetAt) delete state.cloudMeta.bankHistoryResetAt[id];
+	}
+
+	if (!state.activeBankId || retiredIds.has(state.activeBankId)) {
+		state.activeBankId = state.banks[0]?.id || "";
+		changed = true;
+	}
+	return changed;
+}
+
 function migrateState(input) {
 	const defaults = createDefaultState();
 	const state = input && typeof input === "object" ? input : {};
+	const legacyDeleted = Boolean(state.deletedBanks && typeof state.deletedBanks === "object");
 	const deletedSeedBanks =
 		state.deletedSeedBanks && typeof state.deletedSeedBanks === "object"
 			? { ...state.deletedSeedBanks }
@@ -172,6 +247,7 @@ function migrateState(input) {
 		banks: Array.isArray(state.banks)
 			? state.banks.map((bank) => normalizeBank(bank, { id: bank.id }))
 			: [],
+		seedCheckedAt: Number(state.seedCheckedAt) || 0,
 	};
 
 	if (!merged.activeBankId && merged.banks[0]) merged.activeBankId = merged.banks[0].id;
@@ -182,7 +258,11 @@ function migrateState(input) {
 	) {
 		merged.activeBankId = merged.banks[0].id;
 	}
-	return merged;
+	const retiredChanged = retireObsoleteSeedBanks(merged);
+	return {
+		state: merged,
+		migrated: legacyDeleted || retiredChanged,
+	};
 }
 
 export async function loadState() {
@@ -194,15 +274,12 @@ export async function loadState() {
 		storage = "localstorage";
 		stored = readLocalState();
 	}
+	const migrated = migrateState(stored);
 	return {
-		state: migrateState(stored),
+		state: migrated.state,
 		storage,
 		hadStoredState: Boolean(stored),
-		migrated: Boolean(
-			stored &&
-				typeof stored === "object" &&
-				Object.hasOwn(stored, "deletedBanks"),
-		),
+		migrated: Boolean(stored && migrated.migrated),
 	};
 }
 
@@ -338,14 +415,38 @@ function mergeSeedQuestionMetadata(existing, incoming, previousVersion) {
 	return merged;
 }
 
-export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.json") {
+export function shouldCheckSeedBanks(state, now = Date.now()) {
+	if (!state?.banks?.length) return true;
+	const checkedAt = Number(state.seedCheckedAt) || 0;
+	return !checkedAt || now < checkedAt || now - checkedAt >= SEED_CHECK_INTERVAL_MS;
+}
+
+export async function ensureSeedBanks(
+	state,
+	manifestUrl = "./data/banks-index.json",
+	options = {},
+) {
 	let changed = false;
+	const requestedTimeout = Number(options.timeoutMs ?? SEED_FETCH_TIMEOUT_MS);
+	const timeoutMs = Number.isFinite(requestedTimeout)
+		? Math.max(0, requestedTimeout)
+		: SEED_FETCH_TIMEOUT_MS;
+	const abortController =
+		timeoutMs > 0 && typeof AbortController !== "undefined" ? new AbortController() : null;
+	const timeoutId = abortController
+		? setTimeout(() => abortController.abort(), timeoutMs)
+		: 0;
+	const requestInit = {
+		cache: "no-cache",
+		...(abortController ? { signal: abortController.signal } : {}),
+	};
 	try {
-		const response = await fetch(manifestUrl, { cache: "no-cache" });
+		const response = await fetch(manifestUrl, requestInit);
 		if (!response.ok) throw new Error(`HTTP ${response.status}`);
 		const manifest = await response.json();
 		const version = Number(manifest.version) || 1;
 		const entries = Array.isArray(manifest.banks) ? manifest.banks : [];
+		if (retireObsoleteSeedBanks(state)) changed = true;
 		for (const entry of entries) {
 			const fileUrl = new URL(entry.file, new URL(manifestUrl, location.href)).href;
 			const deletedSeed = Object.values(state.deletedSeedBanks || {}).find(
@@ -367,7 +468,7 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 			) {
 				continue;
 			}
-			const rawResponse = await fetch(fileUrl, { cache: "no-cache" });
+			const rawResponse = await fetch(fileUrl, requestInit);
 			if (!rawResponse.ok) throw new Error(`题库文件载入失败：HTTP ${rawResponse.status}`);
 			const raw = await rawResponse.json();
 			const rawId = raw.id || `seed-${entry.file.replace(/\W+/g, "-")}`;
@@ -394,6 +495,8 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 				const updated = {
 					...existing,
 					builtIn: true,
+					icon: existing.icon || incoming.icon,
+					color: existing.color || incoming.color,
 					questions,
 					sourceMeta: {
 						...(existing.sourceMeta || {}),
@@ -414,9 +517,17 @@ export async function ensureSeedBanks(state, manifestUrl = "./data/banks-index.j
 			state.activeBankId = state.banks[0]?.id || "";
 			changed = true;
 		}
+		state.seedCheckedAt = Date.now();
 	} catch (error) {
-		if (!state.banks.length) throw error;
+		if (!state.banks.length) {
+			if (error?.name === "AbortError") {
+				throw new Error("内置题库载入超时，请检查网络后重试。");
+			}
+			throw error;
+		}
 		console.warn("[知问] 内置题库同步失败，继续使用本地副本：", error);
+	} finally {
+		if (timeoutId) clearTimeout(timeoutId);
 	}
 	return changed;
 }
@@ -425,6 +536,7 @@ export async function restoreSeedBank(
 	state,
 	bankId,
 	manifestUrl = "./data/banks-index.json",
+	options = {},
 ) {
 	const deleted = state.deletedSeedBanks?.[bankId];
 	if (!deleted) throw new Error("未找到已删除的内置题库记录。");
@@ -437,7 +549,7 @@ export async function restoreSeedBank(
 	const backup = { ...deleted };
 	delete state.deletedSeedBanks[bankId];
 	try {
-		await ensureSeedBanks(state, manifestUrl);
+		await ensureSeedBanks(state, manifestUrl, options);
 		const restored = state.banks.find((bank) => bank.id === targetId);
 		if (!restored) throw new Error("未找到可恢复的内置题库文件。");
 		return restored;

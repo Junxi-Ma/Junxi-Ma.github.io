@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+	BANK_ICON_NAMES,
 	IMPORT_TEMPLATES,
 	mergeAnswerSheet,
 	normalizeBank,
@@ -137,14 +138,11 @@ assert.equal(dualMerged.questions[2].answerText, "民主集中制");
 const party = normalizeBank(
 	JSON.parse(fs.readFileSync(path.join(branchRoot, "data/party-exam.json"), "utf8")),
 );
-const military = normalizeBank(
-	JSON.parse(fs.readFileSync(path.join(branchRoot, "data/military-topography.json"), "utf8")),
-);
 
 assert.equal(party.questions.length, 121);
-assert.equal(military.questions.length, 1192);
-assert.equal(military.papers.length, 5);
-assert.equal(military.questions.filter((question) => question.media.length).length, 21);
+assert.equal(party.icon, "book-open-check");
+assert.equal(party.color, "#aa3027");
+assert.ok(BANK_ICON_NAMES.includes(party.icon));
 assert.ok(
 	party.questions.every(
 		(question) =>
@@ -152,35 +150,33 @@ assert.ok(
 			JSON.stringify(question.sources) === JSON.stringify(["原卷文字版"]),
 	),
 );
-assert.equal(new Set(military.questions.map((question) => question.category)).size, 14);
-assert.equal(
-	military.questions.filter((question) => /^\d+$/.test(question.category)).length,
-	0,
-);
-assert.ok(military.questions.every((question) => Number.isInteger(question.categoryNo)));
-assert.deepEqual(military.questions[0].sources, ["辅导书", "刷题版"]);
-const rawMilitarySourceLabels = new Set([
-	"平台",
-	"MOOC",
-	"王奇胜题库",
-	"王奇胜题库系统",
-	"2020-2021 A卷",
-	"2022-2023 A卷",
-	"2022-2023 B卷",
-	"2023-2024 A卷",
-	"2023-2024 B卷",
-]);
-assert.ok(
-	military.questions.every((question) =>
-		question.sources.every((source) => !rawMilitarySourceLabels.has(source)),
-	),
-);
+const appearanceBank = normalizeBank({
+	id: "appearance-test",
+	name: "外观测试",
+	icon: "scale",
+	color: "#2F68A3",
+	questions: [],
+});
+assert.equal(appearanceBank.icon, "scale");
+assert.equal(appearanceBank.color, "#2f68a3");
+const safeAppearanceBank = normalizeBank({
+	id: "appearance-fallback",
+	name: "外观回退",
+	icon: "not-a-lucide-icon",
+	color: "url(javascript:alert(1))",
+	questions: [],
+});
+assert.equal(safeAppearanceBank.icon, "book-open-check");
+assert.equal(safeAppearanceBank.color, "");
 const manifest = JSON.parse(
 	fs.readFileSync(path.join(branchRoot, "data/banks-index.json"), "utf8"),
 );
-assert.equal(manifest.version, 3);
+assert.equal(manifest.version, 4);
+assert.deepEqual(manifest.banks.map((bank) => bank.id), ["party-exam"]);
+assert.equal(manifest.banks[0].color, "#aa3027");
+assert.equal(fs.existsSync(path.join(branchRoot, "data/military-topography.json")), false);
 
-for (const bank of [party, military]) {
+for (const bank of [party]) {
 	assert.equal(new Set(bank.questions.map((question) => question.id)).size, bank.questions.length);
 	const ids = new Set(bank.questions.map((question) => question.id));
 	for (const paper of bank.papers) {
@@ -205,7 +201,7 @@ for (const q of written) {
 	assert.equal(gradeWritten(q, q.answerText).score, 100);
 	assert.deepEqual(roundTrip.questions.find((item) => item.stem === q.stem).keywords, q.keywords);
 }
-for (const q of [...military.questions, ...party.questions].filter((q) => q.type === "blank")) {
+for (const q of party.questions.filter((q) => q.type === "blank")) {
 	assert.equal(q.blanks.length, q.stem.match(/_{2,}|＿+/g)?.length, q.id);
 }
 assert.equal(roundTrip.warnings.length, 0);
@@ -288,130 +284,210 @@ const historyResult = mergeBankPayload(
 assert.equal(historyResult.payload.historyResetAt, "2026-12-24T04:00:00.000Z");
 assert.equal(Object.keys(historyResult.payload.daily).length, 0);
 
-const oldSeedState = {
-	activeBankId: "military-topography",
-	seedVersion: 1,
-	banks: [
-		{
-			id: "military-topography",
-			name: "军事地形学",
-			subject: "军事地形学",
-			builtIn: true,
-			sourceMeta: { type: "builtin", seedFile: "./military.json", seedVersion: 1 },
-			questions: [
-				{
-					id: "q1",
-					stem: "用户修改后的题干",
-					category: "3",
-					categoryNo: null,
-					sources: ["平台", "原卷第2页"],
-				},
-			],
-			papers: [],
-		},
-	],
-	progress: { "military-topography::q1": { note: "保留我的笔记" } },
-};
 const originalFetch = globalThis.fetch;
 const originalLocation = globalThis.location;
 globalThis.location = { href: "https://seed.test/branches/zhiwen-quiz/" };
-globalThis.fetch = async (url) => {
-	const body = String(url).includes("banks-index")
-		? {
-				version: 2,
-				banks: [
-					{
-						id: "military-topography",
-						file: "./military.json",
-					},
-				],
-			}
-		: {
-				id: "military-topography",
-				name: "军事地形学",
-				subject: "军事地形学",
-				questions: [
-					{
-						id: "q1",
-						number: 1,
-						type: "single",
-						stem: "题库新版题干",
-						options: [
-							{ key: "A", text: "甲" },
-							{ key: "B", text: "乙" },
-						],
-						answerKeys: ["A"],
-						categoryNo: 3,
-						category: "3",
-						sources: ["平台"],
-					},
-					{
-						id: "q2",
-						number: 2,
-						type: "short",
-						stem: "新增题目",
-						answerText: "新增答案",
-						categoryNo: 3,
-						category: "三、坐标网及其应用",
-						sources: ["MOOC"],
-					},
-				],
-				papers: [],
-			};
-	return new Response(JSON.stringify(body), {
-		status: 200,
-		headers: { "Content-Type": "application/json" },
-	});
-};
 try {
-	assert.equal(
-		await ensureSeedBanks(
-			oldSeedState,
-			"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
-		),
-		true,
-	);
-	const migrated = oldSeedState.banks[0];
-	assert.equal(migrated.sourceMeta.seedVersion, 2);
-	assert.equal(migrated.questions.length, 2);
-	assert.equal(migrated.questions[0].stem, "用户修改后的题干");
-	assert.equal(migrated.questions[0].category, "三、坐标网及其应用");
-	assert.equal(migrated.questions[0].categoryNo, 3);
-	assert.deepEqual(migrated.questions[0].sources, ["平台题库"]);
-	assert.deepEqual(migrated.questions[1].sources, ["MOOC题库"]);
-	assert.equal(oldSeedState.progress["military-topography::q1"].note, "保留我的笔记");
-	assert.equal(oldSeedState.seedVersion, 2);
-
 	const prior = structuredClone(party);
 	prior.sourceMeta.seedVersion = 2;
 	prior.questions = prior.questions.filter((q) => q.id !== "party-1");
 	for (const q of prior.questions) delete q.keywords;
 	prior.questions.at(-1).answerText = "自定义答案";
-	const local = { banks: [prior], activeBankId: prior.id, seedVersion: 2 };
-	globalThis.fetch = async (url) => ({
-		ok: true,
-		json: async () => String(url).includes("banks-index")
-			? { version: 3, banks: [{ id: prior.id, file: "./party-exam.json" }] }
-			: party,
-	});
-	await ensureSeedBanks(local);
+	const local = {
+		banks: [prior],
+		activeBankId: prior.id,
+		seedVersion: 2,
+		deletedSeedBanks: {},
+		progress: {},
+		daily: {},
+		history: [],
+		examDrafts: {},
+		cloudMeta: {},
+	};
+	globalThis.fetch = async (url) =>
+		new Response(
+			JSON.stringify(
+				String(url).includes("banks-index")
+					? { version: 4, banks: [{ id: prior.id, file: "./party-exam.json" }] }
+					: party,
+			),
+			{ status: 200, headers: { "Content-Type": "application/json" } },
+		);
+	assert.equal(
+		await ensureSeedBanks(
+			local,
+			"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+		),
+		true,
+	);
 	const updated = local.banks[0].questions;
 	assert.equal(updated.length, 120);
 	assert.equal(updated.at(-1).answerText, "自定义答案");
 	assert.equal(updated.at(-1).keywords, undefined);
 	assert.deepEqual(updated.at(-2).keywords, party.questions.at(-2).keywords);
+	assert.equal(local.seedVersion, 4);
+	assert.equal(local.banks[0].sourceMeta.seedVersion, 4);
+	assert.equal(local.banks[0].color, "#aa3027");
+	assert.ok(local.seedCheckedAt > 0);
+
+	const retiredMilitary = normalizeBank({
+		id: "military-topography",
+		name: "军事地形学",
+		subject: "军事地形学",
+		builtIn: true,
+		sourceMeta: {
+			type: "builtin",
+			seedFile: "./military-topography.json",
+			seedVersion: 3,
+		},
+		questions: [
+			{
+				id: "mil-1",
+				number: 1,
+				type: "single",
+				stem: "旧军事内置题",
+				options: [
+					{ key: "A", text: "甲" },
+					{ key: "B", text: "乙" },
+				],
+				answerKeys: ["A"],
+			},
+		],
+		papers: [],
+	});
+	const customBank = normalizeBank({
+		id: "custom-bank",
+		name: "自建题库",
+		builtIn: false,
+		sourceMeta: { type: "manual" },
+		questions: [
+			{
+				id: "custom-q1",
+				number: 1,
+				type: "judge",
+				stem: "保留自建题库",
+				options: [
+					{ key: "A", text: "正确" },
+					{ key: "B", text: "错误" },
+				],
+				answerKeys: ["A"],
+			},
+		],
+		papers: [],
+	});
+	const retirableState = {
+		banks: [retiredMilitary, customBank],
+		activeBankId: "military-topography",
+		seedVersion: 3,
+		deletedSeedBanks: {
+			"military-topography": {
+				id: "military-topography",
+				seedFile: "./military-topography.json",
+				deletedAt: "2026-12-24T05:00:00.000Z",
+			},
+		},
+		progress: {
+			"military-topography::mil-1": { note: "将被清理" },
+			"custom-bank::custom-q1": { note: "保留自建进度" },
+		},
+		daily: {
+			"2026-12-24": {
+				"military-topography": { answered: 1, correct: 1 },
+				"military-topography::mil-1": { answered: 1, correct: 0 },
+				"custom-bank": { answered: 2, correct: 2 },
+			},
+		},
+		history: [
+			{ bankId: "military-topography", title: "旧记录" },
+			{ bankId: "custom-bank", title: "保留记录" },
+		],
+		examDrafts: {
+			retired: { bankId: "military-topography" },
+			custom: { bankId: "custom-bank" },
+		},
+		cloudMeta: {
+			bankResetAt: {
+				"military-topography": "2026-12-24T05:00:00.000Z",
+				"custom-bank": "keep",
+			},
+			bankHistoryResetAt: {
+				"military-topography": "2026-12-24T05:00:00.000Z",
+				"custom-bank": "keep",
+			},
+		},
+	};
+	globalThis.fetch = async (url) =>
+		new Response(
+			JSON.stringify(
+				String(url).includes("banks-index")
+					? { version: 4, banks: [{ id: party.id, file: "./party-exam.json" }] }
+					: party,
+			),
+			{ status: 200, headers: { "Content-Type": "application/json" } },
+		);
+	await ensureSeedBanks(
+		retirableState,
+		"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+	);
+	assert.deepEqual(
+		retirableState.banks.map((bank) => bank.id).sort(),
+		["custom-bank", "party-exam"],
+	);
+	assert.equal(retirableState.activeBankId, "custom-bank");
+	assert.equal(retirableState.seedVersion, 4);
+	assert.equal(retirableState.progress["military-topography::mil-1"], undefined);
+	assert.ok(retirableState.progress["custom-bank::custom-q1"]);
+	assert.deepEqual(retirableState.daily["2026-12-24"], {
+		"custom-bank": { answered: 2, correct: 2 },
+	});
+	assert.deepEqual(retirableState.history, [
+		{ bankId: "custom-bank", title: "保留记录" },
+	]);
+	assert.equal(retirableState.examDrafts.retired, undefined);
+	assert.ok(retirableState.examDrafts.custom);
+	assert.equal(Object.keys(retirableState.deletedSeedBanks).length, 0);
+	assert.equal(retirableState.cloudMeta.bankResetAt["military-topography"], undefined);
+	assert.equal(retirableState.cloudMeta.bankResetAt["custom-bank"], "keep");
+
+	const customSameId = normalizeBank({
+		...customBank,
+		id: "military-topography",
+		name: "我的军事笔记",
+		builtIn: false,
+		sourceMeta: { type: "manual" },
+	});
+	const customSameIdState = {
+		banks: [customSameId],
+		activeBankId: customSameId.id,
+		seedVersion: 4,
+		deletedSeedBanks: {},
+		progress: {},
+		daily: {},
+		history: [],
+		examDrafts: {},
+		cloudMeta: {},
+	};
+	await ensureSeedBanks(
+		customSameIdState,
+		"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+	);
+	assert.ok(
+		customSameIdState.banks.some(
+			(bank) => bank.id === "military-topography" && !bank.builtIn,
+		),
+	);
 
 	let archivedSeedFetched = false;
 	let serveArchivedSeed = false;
 	const archivedState = {
 		activeBankId: "",
-		seedVersion: 2,
+		seedVersion: 4,
 		banks: [],
 		deletedSeedBanks: {
 			"party-exam": {
 				id: "party-exam",
 				name: "入党考试题库",
-				seedFile: "./party.json",
+				seedFile: "./party-exam.json",
 				deletedAt: "2026-12-24T05:00:00.000Z",
 			},
 		},
@@ -420,8 +496,8 @@ try {
 		if (String(url).includes("banks-index")) {
 			return new Response(
 				JSON.stringify({
-					version: 2,
-					banks: [{ id: "party-exam", file: "./party.json" }],
+					version: 4,
+					banks: [{ id: "party-exam", file: "./party-exam.json" }],
 				}),
 				{ status: 200, headers: { "Content-Type": "application/json" } },
 			);
@@ -465,6 +541,37 @@ try {
 	assert.equal(restoredSeed.id, "party-exam");
 	assert.equal(archivedState.banks.length, 1);
 	assert.equal(Object.keys(archivedState.deletedSeedBanks).length, 0);
+
+	const noBankState = {
+		banks: [],
+		activeBankId: "",
+		seedVersion: 0,
+		deletedSeedBanks: {},
+		progress: {},
+		daily: {},
+		history: [],
+		examDrafts: {},
+		cloudMeta: {},
+	};
+	globalThis.fetch = (_url, init) =>
+		new Promise((_resolve, reject) => {
+			const abort = () => {
+				const error = new Error("aborted");
+				error.name = "AbortError";
+				reject(error);
+			};
+			if (init?.signal?.aborted) abort();
+			else init?.signal?.addEventListener("abort", abort, { once: true });
+		});
+	await assert.rejects(
+		() =>
+			ensureSeedBanks(
+				noBankState,
+				"https://seed.test/branches/zhiwen-quiz/data/banks-index.json",
+				{ timeoutMs: 20 },
+			),
+		/超时/,
+	);
 } finally {
 	globalThis.fetch = originalFetch;
 	if (originalLocation === undefined) delete globalThis.location;
@@ -472,5 +579,5 @@ try {
 }
 
 console.log(
-	`知问题库测试通过：${standard.questions.length + compact.questions.length + subjective.questions.length + csv.questions.length + json.questions.length + html.questions.length} 道模板样本，${party.questions.length + military.questions.length} 道内置题，${military.papers.length} 套整卷，HTML 与同步合并校验通过。`,
+	`知问题库测试通过：${standard.questions.length + compact.questions.length + subjective.questions.length + csv.questions.length + json.questions.length + html.questions.length} 道模板样本，${party.questions.length} 道内置题，题库外观、旧内置库清理与同步合并校验通过。`,
 );
