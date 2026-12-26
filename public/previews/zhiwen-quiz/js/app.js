@@ -2193,7 +2193,7 @@ function renderBankCard(bank) {
 const IMPORT_SIDEBAR_TEMPLATES = [
 	{
 		key: "standard",
-		title: "标准文本模板（带完整注释）",
+		title: "标准文本模板",
 		note: "包含六种题型，逐项说明题干、选项、答案、解析、关键词、分类、来源、标签和备注怎么写。",
 		tag: "TXT",
 	},
