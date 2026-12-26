@@ -1133,6 +1133,12 @@ html[data-bg="grid"] .dash-hero-art {
 	transform: rotate(3deg);
 }
 
+.hero-seal span {
+	display: block;
+	font-weight: 400;
+	font-synthesis: none;
+}
+
 .stat-band {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));

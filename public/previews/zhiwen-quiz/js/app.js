@@ -1060,7 +1060,7 @@ function dashHeroHtml(bank, stats) {
 					<div class="progress-track"><i style="width:${pct}%"></i></div>
 				</div>
 			</div>
-			<div class="hero-seal" aria-hidden="true"><b>知</b><span>问</span></div>
+			<div class="hero-seal" aria-hidden="true"><span>知</span><span>问</span></div>
 		</section>
 	`;
 }
