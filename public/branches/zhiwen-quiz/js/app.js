@@ -2193,39 +2193,39 @@ function renderBankCard(bank) {
 const IMPORT_SIDEBAR_TEMPLATES = [
 	{
 		key: "standard",
-		title: "通用文本模板",
-		note: "单选、多选、判断、填空、简答和论述可放在一起。用 Word 或记事本整理时，选这份就行。",
+		title: "标准文本模板（带完整注释）",
+		note: "包含六种题型，逐项说明题干、选项、答案、解析、关键词、分类、来源、标签和备注怎么写。",
 		tag: "TXT",
 	},
 	{
 		key: "compact",
 		title: "紧凑题库模板",
-		note: "题干紧接选项，适合从聊天记录、笔记或短文本快速整理。",
+		note: "只保留题号、题型、题干、选项、答案和可选分类，适合从聊天记录或短文本快速整理。",
 		tag: "TXT",
 	},
 	{
 		key: "subjective",
 		title: "简答与论述",
-		note: "按要点背诵，另写关键词和同义词用于判分。",
+		note: "演示多行参考答案，以及“| 分要点、顿号并列、/ 分隔同义词”的关键词写法。",
 		tag: "TXT",
 	},
 	{
 		key: "dualQuestions",
 		title: "题目卷 + 答案卷",
-		note: "题目与答案分放两份文件；系统按题号、再按顺序匹配。",
+		note: "题目与答案分成两份文件，按题号匹配；题目文件也可以写解析、分类和来源。",
 		tag: "双文件",
 		dualPair: ["dualQuestions", "dualAnswers"],
 	},
 	{
 		key: "csv",
 		title: "Excel / CSV 表头模板",
-		note: "一行一题，标准列含题干、题型、A—D、答案、解析、分类。",
+		note: "一行一题，列名对应题干、题型、选项、答案、解析、分类、来源、标签、关键词和备注。",
 		tag: "CSV",
 	},
 	{
 		key: "json",
 		title: "规范 JSON 模板",
-		note: "保留多空等价答案、来源、解析、配图、章节与整卷，适合批量迁移。",
+		note: "附字段说明，覆盖单题分类、多空等价答案、关键词、标签、备注、配图和整卷。",
 		tag: "JSON",
 	},
 	{
@@ -2247,25 +2247,101 @@ function templateCard(item) {
 	</div>`;
 }
 
+const IMPORT_FIELD_GUIDE = [
+	{
+		field: "题号 + [题型] + 题干",
+		required: "必填",
+		help: "每题从“1. [单选题] 题干”开始，题与题之间空一行。",
+	},
+	{
+		field: "选项",
+		required: "选择 / 判断题",
+		help: "A. 内容、B. 内容……；判断题可省略，答案直接写“正确 / 错误”。",
+	},
+	{
+		field: "答案",
+		required: "必填",
+		help: "单选写 A；多选写 ABC；多个空用 | 分隔；简答、论述可换行分点。",
+	},
+	{
+		field: "关键词",
+		required: "主观题可选",
+		help: "| 分隔不同要点，顿号表示并列必答词，/ 分隔同义词。",
+	},
+	{
+		field: "分类",
+		required: "可选",
+		help: "单题写“分类：xxx”；批量写“## 分类：xxx”。单题优先级最高。",
+	},
+	{
+		field: "来源 / 标签",
+		required: "可选",
+		help: "多个值用顿号隔开，例如“来源：期末试卷”“标签：基础、易错”。",
+	},
+	{
+		field: "解析 / 备注",
+		required: "可选",
+		help: "可写多行；“解析”说明答案依据，“备注”适合校对说明或记忆提示。",
+	},
+];
+
 function importGuide(tab) {
 	if (tab === "backup") return "";
 	const mainKey = tab === "dual" ? "dualQuestions" : "standard";
 	const main = IMPORT_SIDEBAR_TEMPLATES.find((item) => item.key === mainKey);
-	return `<aside class="template-side">
-		<div class="template-side-head"><h2>${tab === "dual" ? "按题号合并" : "第一次导入"}</h2>
-			<p>${tab === "dual" ? "两份资料的题号要一一对应。" : "已有文件可直接上传。自己整理时，推荐用下面这份。"} </p>
-		</div>
-		${templateCard(main)}
-		${tab !== "dual" ? `<div class="format-cheatsheet">
-			<b>${icon("file-text", 16)}一题这样写</b>
-			<pre>1. [单选题] 一周有几天？
+	const fieldRows = IMPORT_FIELD_GUIDE.map(
+		(item) =>
+			`<tr><td>${esc(item.field)}</td><td>${esc(item.required)}</td><td>${esc(item.help)}</td></tr>`,
+	).join("");
+	const quickGuide =
+		tab === "dual"
+			? `<pre># 题目卷
+1. 一周有几天？
 A. 五天
 B. 七天
-答案：B</pre>
-			<p>每题另起一行并编号。多选写 ABC，多空用 | 分隔，解析和分类可以省略。</p>
-			<p>主观题可加一行“关键词：计划、复盘/回顾”。斜杠表示同义词。</p>
+分类：生活常识
+
+# 答案卷
+1. B
+2. ABC
+3. 民主集中制</pre>
+		<ul>
+			<li>题目卷按题号编号，可写题干、选项、解析、分类、来源和标签。</li>
+			<li>答案卷一行一题，写 B、ABC 或“民主集中制”等答案。</li>
+			<li>题号优先匹配；没有题号时按先后顺序合并。</li>
+		</ul>`
+			: `<pre># 以 # 开头的行是注释，导入时忽略
+1. [单选题] 一周有几天？
+A. 五天
+B. 七天
+答案：B
+解析：按题意判断（可选）
+分类：生活常识
+来源：课程讲义（可选）
+标签：基础、必背（可选）</pre>
+		<ul>
+			<li>单选写 A，多选写 ABC；判断题可写 A/B 或“正确 / 错误”。</li>
+			<li>多空填空用 | 分隔；简答、论述参考答案可换行分点。</li>
+			<li>分类优先级：单题“分类：” &gt; 批量“## 分类：” &gt; 页面“默认分类”。</li>
+			<li>主观题关键词格式：“目标、计划|复盘/回顾”。</li>
+		</ul>`;
+	return `<aside class="template-side">
+		<div class="template-side-head"><h2>${tab === "dual" ? "按题号合并" : "第一次导入"}</h2>
+			<p>${tab === "dual" ? "题目与答案分成两份文件，题号要一一对应。" : "已有文件可直接上传；自己整理时，建议先下载带注释的标准模板。"} </p>
 		</div>
-		<details class="more-templates"><summary>其他格式与分卷模板</summary>
+		${templateCard(main)}
+		<div class="format-cheatsheet">
+			<b>${icon(tab === "dual" ? "files" : "file-text", 16)}${tab === "dual" ? "双文件这样写" : "一题这样写"}</b>
+			${quickGuide}
+			<details class="field-reference" open>
+				<summary>完整字段说明</summary>
+				<table class="field-table">
+					<thead><tr><th>字段</th><th>是否必填</th><th>填写方法</th></tr></thead>
+					<tbody>${fieldRows}</tbody>
+				</table>
+			</details>
+		</div>
+		${tab !== "dual" ? `<details class="more-templates"><summary>其他格式与分卷模板</summary>
 			<div class="template-list">${IMPORT_SIDEBAR_TEMPLATES.slice(1).map(templateCard).join("")}</div>
 		</details>` : ""}
 	</aside>`;
@@ -2353,7 +2429,7 @@ function renderImport() {
 									<label><span>入库方式</span><select id="import-target"><option value="new" ${imp.target === "new" ? "selected" : ""}>创建新题库</option>${existingOptions}</select></label>
 									<label><span>题库名称</span><input id="import-bank-name" value="${attr(imp.bankName)}" placeholder="例如：党务知识强化题库" ${imp.target !== "new" ? "disabled" : ""}></label>
 									<label><span>科目 / 分组（可选）</span><input id="import-subject" value="${attr(imp.subject)}" placeholder="例如：党课学习" ${imp.target !== "new" ? "disabled" : ""}></label>
-									<label><span>默认分类</span><input id="import-category" value="${attr(imp.category)}" placeholder="未写分类的题目将归入此项"></label>
+									<label><span>默认分类（可选）</span><input id="import-category" value="${attr(imp.category)}" placeholder="只给未写分类的题兜底，可留空"></label>
 								</div>
 								<label class="full-field"><span>题库简介</span><input id="import-description" value="${attr(imp.description)}" placeholder="说明资料来源、适用考试或复习范围" ${imp.target !== "new" ? "disabled" : ""}></label>
 							</div>`
@@ -2381,6 +2457,16 @@ function renderImportPreview() {
 	const questions = preview.questions || [];
 	const typeCounts = {};
 	for (const question of questions) typeCounts[question.type] = (typeCounts[question.type] || 0) + 1;
+	const categoryCounts = {};
+	for (const question of questions) {
+		const name = question.category || "未分类";
+		categoryCounts[name] = (categoryCounts[name] || 0) + 1;
+	}
+	const categories = Object.entries(categoryCounts).sort(
+		(a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"),
+	);
+	const visibleCategories = categories.slice(0, 24);
+	const remainingCategories = categories.length - visibleCategories.length;
 	const targetBank =
 		ui.import.target === "new" ? null : state.banks.find((bank) => bank.id === ui.import.target);
 	const candidateBankId = ui.import.target === "new" ? candidateImportBankId() : "";
@@ -2415,6 +2501,22 @@ function renderImportPreview() {
 				${duplicateCount ? `<span class="warning-stat">${icon("copy", 15)}目标题库已有重复题干 <b>${duplicateCount}</b></span>` : ""}
 				${sameSourceBank ? `<span class="warning-stat">${icon("cloud-check", 15)}同源题库已存在，导入会更新内容并保留稳定 ID 与云端进度</span>` : ""}
 			</div>
+				${
+					categories.length
+						? `<div class="preview-category-band">
+							<b>${icon("book-marked", 14)}分类分布</b>
+							<div class="preview-category-chips">
+								${visibleCategories
+									.map(
+										([name, count]) =>
+											`<span class="${name === "未分类" ? "warning" : ""}">${esc(name)} <b>${count}</b></span>`,
+									)
+									.join("")}
+								${remainingCategories ? `<span class="more">另 ${remainingCategories} 类</span>` : ""}
+							</div>
+						</div>`
+						: ""
+				}
 			${
 				preview.warnings?.length
 					? `<details class="preview-warnings" open><summary>${icon("triangle-alert", 16)}查看解析提示（${preview.warnings.length}）</summary><ul>${preview.warnings.map((warning) => `<li>${esc(warning)}</li>`).join("")}</ul></details>`
@@ -2432,6 +2534,16 @@ function renderImportPreview() {
 							${question.options?.length ? `<div class="preview-options">${question.options.map((option) => `<span class="${question.answerKeys.includes(option.key) ? "correct" : ""}"><b>${esc(option.key)}</b>${esc(option.text)}</span>`).join("")}</div>` : ""}
 							${question.answerText || question.answerKeys.length ? `<div class="preview-answer"><span>答案</span><p>${esc(answerDisplay(question))}</p></div>` : ""}
 							${question.explanation ? `<p class="preview-explanation"><b>解析</b>${esc(question.explanation)}</p>` : ""}
+								${question.keywords?.length ? `<p class="preview-explanation"><b>关键词</b>${esc(formatKeywords(question.keywords))}</p>` : ""}
+								${question.note ? `<p class="preview-explanation"><b>备注</b>${esc(question.note)}</p>` : ""}
+								${
+									question.sources?.length || question.tags?.length
+										? `<div class="preview-meta-row">
+											${question.sources?.length ? `<span><b>来源</b>${esc(question.sources.join("、"))}</span>` : ""}
+											${question.tags?.length ? `<span><b>标签</b>${esc(question.tags.join("、"))}</span>` : ""}
+										</div>`
+										: ""
+								}
 						</article>`,
 					)
 					.join("")}

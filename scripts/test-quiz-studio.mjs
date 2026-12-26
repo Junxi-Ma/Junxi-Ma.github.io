@@ -33,6 +33,13 @@ assert.deepEqual(
 	standard.questions.map((question) => question.type),
 	["single", "multiple", "blank", "judge", "short", "essay"],
 );
+assert.deepEqual(
+	standard.questions.map((question) => question.category),
+	["党史基础", "政治理论", "党章基础", "学习方法", "学习方法", "综合应用"],
+);
+assert.deepEqual(standard.questions[0].sources, ["示例题库"]);
+assert.deepEqual(standard.questions[0].tags, ["基础", "必背"]);
+assert.equal(standard.questions[2].blanks.length, 2);
 assert.deepEqual(standard.questions[1].answerKeys, ["A", "B", "C"]);
 assert.equal(standard.warnings.length, 0);
 const choice = standard.questions[0];
@@ -56,6 +63,10 @@ assert.equal(blankMatches("中国工人阶级。", { accepted: ["工人阶级", 
 
 const compact = parseTextQuestions(IMPORT_TEMPLATES.compact);
 assert.equal(compact.questions.length, 4);
+assert.deepEqual(
+	compact.questions.slice(0, 3).map((question) => question.category),
+	["党政基础", "政治理论", "党章基础"],
+);
 assert.deepEqual(compact.questions[2].blanks[0].accepted, ["实现共产主义"]);
 
 const subjective = parseTextQuestions(IMPORT_TEMPLATES.subjective);
@@ -64,16 +75,92 @@ assert.deepEqual(
 	["short", "essay"],
 );
 assert.match(subjective.questions[1].answerText, /\n/);
+assert.deepEqual(
+	subjective.questions.map((question) => question.category),
+	["学习方法", "综合应用"],
+);
+
+const categoryRegression = parseTextQuestions(
+	`# 注释行应被忽略
+1. [单选题] 第一题
+A. 选项一
+B. 选项二
+答案：A
+分类：大气探测发展史
+
+2. [单选题] 第二题
+A. 选项一
+B. 选项二
+答案：B
+分类：云的观测
+
+## 分类：综合章节
+3. [单选题] 第三题
+A. 选项一
+B. 选项二
+答案：A
+
+4. [单选题] 第四题
+A. 选项一
+B. 选项二
+答案：B
+分类：高空探测`,
+	{ category: "页面默认分类" },
+);
+assert.deepEqual(
+	categoryRegression.questions.map((question) => question.category),
+	["大气探测发展史", "云的观测", "综合章节", "高空探测"],
+);
+const defaultCategoryFallback = parseTextQuestions(
+	"1. [单选题] 未写分类的题目\nA. 甲\nB. 乙\n答案：A",
+	{ category: "页面默认分类" },
+);
+assert.equal(defaultCategoryFallback.questions[0].category, "页面默认分类");
 
 const csv = parseCsvQuestions(IMPORT_TEMPLATES.csv);
-assert.equal(csv.questions.length, 4);
+assert.equal(csv.questions.length, 5);
 assert.equal(csv.questions[2].type, "judge");
 assert.deepEqual(csv.questions[2].answerKeys, ["A"]);
 assert.equal(csv.questions[3].type, "blank");
+assert.equal(csv.questions[0].category, "党史基础");
+assert.deepEqual(csv.questions[0].tags, ["基础", "必背"]);
+assert.equal(csv.questions[4].type, "short");
+assert.equal(csv.questions[4].category, "学习方法");
+assert.equal(csv.questions[4].keywords.length, 2);
+assert.match(csv.questions[4].note, /示例备注/);
 
 const json = parseJsonQuestions(IMPORT_TEMPLATES.json);
-assert.equal(json.questions.length, 2);
+assert.equal(json.questions.length, 3);
 assert.equal(json.questions[1].blanks.length, 2);
+assert.deepEqual(json.questions[1].blanks[0].accepted, ["下划线", "空格线"]);
+assert.equal(json.questions[2].category, "学习方法");
+assert.equal(json.questions[2].keywords.length, 4);
+assert.deepEqual(json.questions[2].tags, ["主观题", "示例"]);
+assert.match(json.questions[2].note, /keywords/);
+
+const pastedCategorySample = parseTextQuestions(
+	`1. [单选题] 第一题
+A. 甲
+B. 乙
+答案：A
+分类：大气探测发展史
+
+2. [单选题] 第二题
+A. 甲
+B. 乙
+答案：B
+分类：云的观测
+
+3. [单选题] 第三题
+A. 甲
+B. 乙
+答案：A
+分类：高空探测`,
+);
+assert.deepEqual(
+	pastedCategorySample.questions.map((question) => question.category),
+	["大气探测发展史", "云的观测", "高空探测"],
+);
 
 const html = parseHtmlQuestions(IMPORT_TEMPLATES.html, { fileName: "demo.html" });
 assert.equal(html.questions.length, 3);

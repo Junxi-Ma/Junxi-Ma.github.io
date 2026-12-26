@@ -1,6 +1,6 @@
 /* 知问题库离线壳缓存。发布新版本时同步更新 CACHE_NAME。 */
 
-const CACHE_NAME = "zhiwen-quiz-shell-v4-2026-12-26";
+const CACHE_NAME = "zhiwen-quiz-shell-v5-2026-12-26";
 const SHELL_URL = new URL("./index.html", self.location.href).href;
 const PRECACHE_URLS = [
 	"./index.html",

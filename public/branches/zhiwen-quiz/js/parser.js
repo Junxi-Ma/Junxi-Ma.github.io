@@ -496,7 +496,13 @@ export function normalizeQuestion(rawInput, index = 0, defaults = {}) {
 				.split(/[、,，;；]+/)
 				.map(cleanText)
 				.filter(Boolean);
-	const tags = normalizeStringList(raw.tags ?? raw["标签"]);
+	const tagsValue = raw.tags ?? raw["标签"];
+	const tags = Array.isArray(tagsValue)
+		? tagsValue.map(cleanText).filter(Boolean)
+		: cleanText(tagsValue)
+				.split(/[、,，;；|｜\n]+/)
+				.map(cleanText)
+				.filter(Boolean);
 
 	return {
 		id: raw.id !== undefined && raw.id !== null ? String(raw.id) : makeId("q"),
@@ -820,7 +826,15 @@ export function parseTextQuestions(source, options = {}) {
 	for (const rawLine of lines) {
 		const line = rawLine.trimEnd();
 		const trimmed = line.trim();
-		if (/^#\s+/.test(trimmed)) continue;
+		const explicitSectionCategory = trimmed.match(
+			/^##\s*(?:章节|分类|单元)\s*[:：]\s*(.+)$/,
+		);
+		if (explicitSectionCategory) {
+			flush();
+			sectionCategory = explicitSectionCategory[1].trim();
+			continue;
+		}
+		if (/^#/.test(trimmed) || trimmed.startsWith("//")) continue;
 
 		const heading = trimmed.match(/^[一二三四五六七八九十\d]+\s*[、.．]\s*(单选题|多选题|判断题|填空题|简答题|论述题|综合题)\s*$/);
 		if (heading) {
@@ -835,7 +849,7 @@ export function parseTextQuestions(source, options = {}) {
 			continue;
 		}
 		const categoryHeading = trimmed.match(/^[【\[]?(?:章节|分类|单元)[】\]]?\s*[:：]\s*(.+)$/);
-		if (categoryHeading) {
+		if (categoryHeading && !current) {
 			sectionCategory = categoryHeading[1].trim();
 			continue;
 		}
@@ -889,8 +903,8 @@ export function parseTextQuestions(source, options = {}) {
 			...block,
 			type: options.defaultType || block.type,
 		});
-		if (options.category && !question.category) question.category = options.category;
 		if (sectionCategory && !question.category) question.category = sectionCategory;
+			if (options.category && !question.category) question.category = options.category;
 		if (options.sourceName && !question.sources.length) question.sources = [options.sourceName];
 		if (!question.stem) {
 			warnings.push(`第 ${block.number} 题未识别到题干，已跳过。`);
@@ -1014,7 +1028,15 @@ export function parseDelimited(source, delimiter) {
 export function detectDelimiter(source) {
 	const first = String(source ?? "")
 		.split(/\r?\n/)
-		.filter((line) => line.trim())
+		.filter((line) => {
+			const trimmed = line.trim();
+			return (
+				trimmed &&
+				trimmed !== "#" &&
+				!trimmed.startsWith("# ") &&
+				!trimmed.startsWith("// ")
+			);
+		})
 		.slice(0, 4)
 		.join("\n");
 	const counts = {
@@ -1037,8 +1059,19 @@ function cleanHeader(value) {
 }
 
 export function questionsFromMatrix(rows, options = {}) {
-	if (!Array.isArray(rows) || rows.length < 2) throw new Error("表格至少需要表头和一行题目。");
-	const headers = rows[0].map(cleanHeader);
+	const dataRows = Array.isArray(rows)
+		? rows.filter((row) => {
+				if (!Array.isArray(row) || !row.some((cell) => String(cell ?? "").trim())) return false;
+				const first = cleanText(row[0]);
+				return (
+					first !== "#" &&
+					!first.startsWith("# ") &&
+					!first.startsWith("// ")
+				);
+			})
+		: [];
+	if (dataRows.length < 2) throw new Error("表格至少需要表头和一行题目。");
+	const headers = dataRows[0].map(cleanHeader);
 	const find = (candidates) => headerIndex(headers, candidates.map(cleanHeader));
 	const stemIndex = find(["题干", "题目", "问题", "stem", "question", "q"]);
 	if (stemIndex < 0) {
@@ -1050,6 +1083,8 @@ export function questionsFromMatrix(rows, options = {}) {
 	const noteIndex = find(["备注", "校对", "说明", "note", "remark"]);
 	const categoryIndex = find(["分类", "章节", "单元", "category", "unit", "chapter"]);
 	const sourceIndex = find(["来源", "source", "sources"]);
+	const tagIndex = find(["标签", "tag", "tags"]);
+	const keywordIndex = find(["关键词", "评分关键词", "keyword", "keywords"]);
 	const numberIndex = find(["题号", "序号", "number", "num", "no"]);
 	const optionIndexes = [];
 	for (let index = 0; index < headers.length; index += 1) {
@@ -1075,7 +1110,7 @@ export function questionsFromMatrix(rows, options = {}) {
 
 	const questions = [];
 	const warnings = [];
-	rows.slice(1).forEach((row, rowIndex) => {
+	dataRows.slice(1).forEach((row, rowIndex) => {
 		if (!row.some((cell) => String(cell ?? "").trim())) return;
 		const stem = cleanText(row[stemIndex]);
 		if (!stem) return;
@@ -1094,6 +1129,8 @@ export function questionsFromMatrix(rows, options = {}) {
 			note: noteIndex >= 0 ? row[noteIndex] : "",
 			category: categoryIndex >= 0 ? row[categoryIndex] : options.category || "",
 			sources: sourceIndex >= 0 ? row[sourceIndex] : "",
+				tags: tagIndex >= 0 ? row[tagIndex] : "",
+				keywords: keywordIndex >= 0 ? row[keywordIndex] : "",
 		};
 		const question = normalizeQuestion(raw, rowIndex, options);
 		if (options.length && !question.answerKeys.length)
@@ -1862,13 +1899,44 @@ export function stringifyQuestionsTxt(bank, includeAnswers = true) {
 		if (includeAnswers && question.note) lines.push(`备注：${question.note.replace(/\n/g, " ")}`);
 		if (question.category) lines.push(`分类：${question.category}`);
 		if (question.sources.length) lines.push(`来源：${question.sources.join("、")}`);
+		if (question.tags?.length) lines.push(`标签：${question.tags.join("、")}`);
 		lines.push("");
 	}
 	return lines.join("\n").trim();
 }
 
 export const IMPORT_TEMPLATES = {
-	standard: `1. [单选题] 中国共产党成立的时间是？
+	standard: `# ============================================================
+# 知问题库 · 标准 TXT 导入模板
+# ============================================================
+# 以 # 开头的行都是注释，导入时会自动忽略。
+#
+# 一题的基本结构：
+#   1. [题型] 题干
+#   A. 选项内容
+#   B. 选项内容
+#   答案：必填
+#   解析：可选，可多行
+#   关键词：可选，仅简答题、论述题用于自动估分
+#   分类：可选，每道题所属的章节或知识点
+#   来源：可选，多个值用顿号隔开
+#   标签：可选，多个值用顿号隔开
+#   备注：可选，校对说明或记忆提示
+#
+# 填写规则：
+#   题型：单选题 / 多选题 / 判断题 / 填空题 / 简答题 / 论述题
+#   单选答案：A；多选答案：ABC；判断答案：A/B 或 正确/错误
+#   判断题可省略 A、B 选项，直接写“答案：正确”或“答案：错误”
+#   多空填空题：每个 ____ 对应一个答案，多个空用 | 分隔
+#   简答、论述答案：写一行，或在“答案：”后换行分点写
+#   关键词：| 分隔不同要点，顿号表示同一要点中都要答到，/ 分隔同义词
+#           例：目标、计划|复盘/回顾
+#   分类优先级：单题“分类：” > 批量“## 分类：” > 页面上的“默认分类”
+#           单题分类写在题目末尾；批量分类写在题目开始前，单独一行“## 分类：章节名”
+#   来源/标签示例：来源：2026期末考试；标签：基础、易错
+#
+# ---------- 示例 1：单选题（展示全部可选字段） ----------
+1. [单选题] 中国共产党成立的时间是？
 A. 1920年7月
 B. 1921年7月
 C. 1922年7月
@@ -1877,7 +1945,9 @@ D. 1949年10月
 解析：中国共产党第一次全国代表大会于1921年7月召开。
 分类：党史基础
 来源：示例题库
+标签：基础、必背
 
+# ---------- 示例 2：多选题 ----------
 2. [多选题] 下列哪些属于题干要求的内容？
 A. 第一个要点
 B. 第二个要点
@@ -1885,65 +1955,119 @@ C. 第三个要点
 D. 无关内容
 答案：ABC
 解析：说明正确选项的依据。
+分类：政治理论
+标签：多选、易错
 
-3. [填空题] 党的根本组织原则是____。
-答案：民主集中制
+# ---------- 示例 3：填空题 ----------
+# 题干里有两个 ____，答案就要按顺序给两个空，用 | 分隔。
+3. [填空题] 党的根本组织原则是____，最高理想和最终目标是____。
+答案：民主集中制|实现共产主义
+解析：按题干顺序填写每个空。
+分类：党章基础
 
+# ---------- 示例 4：判断题 ----------
+# 也可以删掉 A、B 两行，直接写“答案：正确”或“答案：错误”。
 4. [判断题] 学习需要持续复习。
 A. 正确
 B. 错误
 答案：A
 解析：间隔复习有助于形成长期记忆。
+分类：学习方法
 
+# ---------- 示例 5：简答题 ----------
 5. [简答题] 如何安排复习？
 答案：制定计划|定期复盘
 关键词：计划|复盘/回顾
+解析：关键词用于自动估分，可按要点分条背诵。
+分类：学习方法
+来源：示例题库
 
+# ---------- 示例 6：论述题 ----------
+# “答案：”后可以换行分点书写。下面没有单题“分类：”，
+# 因此会使用上面的批量分类“综合应用”。
+## 分类：综合应用
 6. [论述题] 结合经历谈谈如何改进学习方法。
-答案：先确定目标，再通过练习发现问题，最后复盘改进。
-关键词：目标、练习、复盘/回顾`,
-	compact: `1.党的根本宗旨是什么？
+答案：
+第一，先确定目标，再制定可执行的计划。
+第二，通过练习发现问题，联系实际检验理解。
+第三，最后复盘改进，针对薄弱点持续巩固。
+关键词：学习目标|联系实际、练习/检验|复盘/回顾
+解析：答案和关键词都可以按要点多行书写。
+备注：备注、解析、分类、来源、标签都可以按需省略。`,
+	compact: `# 紧凑模板：适合从聊天记录、笔记或短文本快速整理。
+# 只保留题号、题型、题干、选项和答案；“分类：”“解析：”写在题目末尾即可。
+# 多选写 ABC，多个空用 | 分隔；以 # 开头的行都是注释，导入时忽略。
+1.党的根本宗旨是什么？
 A.全心全意为人民服务
 B.追求个人利益
 答案:A
+解析:党的根本宗旨是全心全意为人民服务。
+分类:党政基础
 2.【多选】下列属于四项基本原则的有？
 A.坚持社会主义道路
 B.坚持人民民主专政
 C.坚持中国共产党的领导
 D.以上都不是
 答案:ABC
+分类:政治理论
 3.【填空】党的最高理想和最终目标是____。
 答案:实现共产主义
+分类:党章基础
 4.【判断】预备党员没有表决权、选举权和被选举权。
-答案:正确`,
-	subjective: `1. [简答题] 简述制定学习计划时应考虑的因素。
+答案:正确
+解析:预备党员同样享有表决权、选举权和被选举权。`,
+	subjective: `# 主观题模板：简答与论述按要点写参考答案。
+# 答案可以写一行，也可以在“答案：”后换行分点写。
+# 关键词：| 分隔不同要点，顿号分隔同一要点中的必答词，/ 分隔同义词。
+# 分类、来源、备注都是可选字段，按需添加或删除。
+1. [简答题] 简述制定学习计划时应考虑的因素。
 答案：目标范围|时间安排|薄弱环节|复盘周期
 关键词：目标|时间|薄弱环节|复盘/回顾
+分类：学习方法
 
 2. [论述题] 结合自身实际，谈谈如何把理论学习转化为实际行动。
 答案：
 第一，明确学习目标，制定可执行的计划。
 第二，联系实际，在学习与工作中检验理解。
 第三，定期复盘，针对薄弱点持续改进。
-关键词：学习目标|联系实际|复盘/回顾、改进`,
-	dualQuestions: `1. 中国共产党成立于哪一年？
+关键词：学习目标|联系实际、检验/实践|复盘/回顾
+分类：综合应用
+备注：可在这里补充评分标准或校对说明。`,
+	dualQuestions: `# 题目卷模板：题号必须与答案卷对应。
+# 每题可以写题干、选项，以及可选的解析、分类、来源、标签。
+1. 中国共产党成立于哪一年？
 A. 1920年
 B. 1921年
 C. 1922年
 D. 1949年
+分类：党史基础
 
 2. 下列哪些属于题干要求的内容？
 A. 第一项
 B. 第二项
 C. 第三项
 D. 第四项
+分类：政治理论
 
-3. 党的根本组织原则是____。`,
-	dualAnswers: `1. B
+3. 党的根本组织原则是____。
+分类：党章基础`,
+	dualAnswers: `# 答案卷模板：一行一题，题号与题目卷一一对应。
+# 支持 B、ABC、民主集中制等答案；以 # 开头的行是注释。
+1. B
 2. ABC
 3. 民主集中制`,
 	json: JSON.stringify(
 		{
+			_comment: [
+				"以下说明字段导入时会忽略；JSON 文件本身不支持 // 注释，所以放在 _comment 中。",
+				"必填字段：id、number、type、stem、answerText 或 options/answerKeys。",
+				"type 可写 single、multiple、judge、blank、short、essay。",
+				"category 是单题分类，优先级高于页面上的“默认分类”。",
+				"sources、tags 可写字符串或数组；tags 多个值推荐用数组。",
+				"keywords 用于简答和论述，可写字符串（写法同 TXT）或关键词数组。",
+				"blanks 用于填空题，每个空对象的 accepted 数组表示等价答案。",
+				"note 可写校对、记忆提示等备注；media 可放题目配图。",
+			],
 			id: "demo-bank",
 			name: "JSON 示例题库",
 			description: "可直接导入或继续扩展的规范化题库。",
@@ -1964,6 +2088,8 @@ D. 第四项
 					explanation: "在解析中说明判断依据。",
 					category: "示例章节",
 					sources: ["JSON 模板"],
+					tags: ["基础", "示例"],
+					note: "备注字段用于记录校对或记忆提示。",
 				},
 				{
 					id: "demo-2",
@@ -1972,10 +2098,30 @@ D. 第四项
 					stem: "填空题用____标记空格，多个空可以用分隔符分别给出答案。",
 					answerKeys: [],
 					answerText: "下划线|分隔符",
-					blanks: [{ accepted: ["下划线"] }, { accepted: ["分隔符"] }],
+					blanks: [
+						{ accepted: ["下划线", "空格线"] },
+						{ accepted: ["分隔符"] },
+					],
 					explanation: "每个空格可包含多个等价答案。",
 					category: "示例章节",
 					sources: ["JSON 模板"],
+					tags: ["填空题"],
+				},
+				{
+					id: "demo-3",
+					number: 3,
+					type: "short",
+					stem: "简述安排复习时应考虑哪些因素。",
+					options: [],
+					answerKeys: [],
+					answerText:
+						"制定明确目标。\n安排固定时间。\n识别薄弱环节。\n定期复盘。",
+					keywords: "目标|时间安排|薄弱环节|复盘/回顾",
+					explanation: "关键词用于自动估分，同义表达用斜杠分隔。",
+					category: "学习方法",
+					sources: ["JSON 模板"],
+					tags: ["主观题", "示例"],
+					note: "keywords 也可写成二维数组，字符串写法更适合手工编辑。",
 				},
 			],
 			papers: [],
@@ -1992,7 +2138,7 @@ D. 第四项
 </head>
 <body>
   <h1>HTML 示例题库</h1>
-  <p>把下面的 quiz-bank-data 替换成自己的题库 JSON，或直接使用带题号、选项、答案的可见 HTML 文本。</p>
+  <p>把下面的 quiz-bank-data 替换成自己的题库 JSON，或直接使用带题号、选项、答案的可见 HTML 文本。每题可填写题干、题型、选项、答案、解析、分类、来源、标签和备注；脚本不会被执行。</p>
   <script id="quiz-bank-data" type="application/json">
 ${JSON.stringify(
 	{
@@ -2054,11 +2200,17 @@ ${JSON.stringify(
   </script>
 </body>
 </html>`,
-	csv: `题号,题型,题干,A,B,C,D,答案,解析,分类,来源
-1,单选题,示例单选题的题干是什么？,正确选项,干扰项一,干扰项二,,A,在解析中说明判断依据。,示例章节,CSV 模板
-2,多选题,下列哪些属于正确选项？,第一项,第二项,第三项,第四项,ABC,逐项核对答案。,示例章节,CSV 模板
-3,判断题,学习需要持续复习。,,,,,正确,判断说明。,示例章节,CSV 模板
-4,填空题,党的根本组织原则是____。,,,,,民主集中制,填写完整表述。,示例章节,CSV 模板`,
+	csv: `# 知问题库 · CSV / Excel 导入模板
+# 第一行是表头，下面一行一题；以 # 开头的说明行导入时会自动忽略。
+# 每行都可以单独填写“分类”“来源”“标签”“关键词”“备注”。
+# 单选/多选/判断可在“答案”列写字母或“正确/错误”；多个空用 | 分隔。
+# 关键词仅用于简答/论述：| 分隔要点，顿号表示并列，/ 分隔同义词。
+题号,题型,题干,A,B,C,D,答案,解析,分类,来源,标签,关键词,备注
+1,单选题,示例单选题的题干是什么？,正确选项,干扰项一,干扰项二,,A,在解析中说明判断依据。,党史基础,示例题库,基础、必背,,可在备注中写校对说明。
+2,多选题,下列哪些属于正确选项？,第一项,第二项,第三项,第四项,ABC,逐项核对答案。,政治理论,示例题库,多选、易错,,
+3,判断题,学习需要持续复习。,,,,,正确,判断说明。,学习方法,示例题库,,,
+4,填空题,党的根本组织原则是____。,,,,,民主集中制,填写完整表述。,党章基础,示例题库,,,
+5,简答题,如何安排复习？,,,,,制定计划|定期复盘,按要点作答。,学习方法,示例题库,主观题,计划|复盘/回顾,示例备注`,
 };
 
 export function templateFilename(kind) {

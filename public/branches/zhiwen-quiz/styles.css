@@ -4693,6 +4693,74 @@ html[data-theme="night"] .bank-card:nth-child(3n) .bank-icon {
 	line-height: 1.9;
 }
 
+.format-cheatsheet pre {
+	margin: 8px 0 0;
+	padding: 9px 10px;
+	overflow-x: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--ink-soft);
+	font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+	font-size: 10.5px;
+	line-height: 1.65;
+	white-space: pre;
+}
+
+.field-reference {
+	margin-top: 11px;
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
+
+.field-reference summary {
+	color: var(--accent);
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.field-table {
+	width: 100%;
+	margin-top: 7px;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: 10px;
+	line-height: 1.55;
+}
+
+.field-table th {
+	padding: 5px 4px;
+	border-bottom: 1px solid var(--line-strong);
+	color: var(--ink);
+	font-weight: 600;
+	text-align: left;
+}
+
+.field-table th:first-child {
+	width: 27%;
+}
+
+.field-table th:nth-child(2) {
+	width: 24%;
+}
+
+.field-table td {
+	padding: 6px 4px;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.field-table td:first-child {
+	color: var(--ink-soft);
+}
+
+.field-table td:nth-child(2) {
+	color: var(--accent);
+}
+
 .import-preview {
 	margin-top: 19px;
 	overflow: hidden;
@@ -4808,6 +4876,57 @@ html[data-theme="night"] .bank-card:nth-child(3n) .bank-icon {
 .preview-stats .warning-stat {
 	background: var(--gold-soft);
 	color: var(--gold);
+}
+
+.preview-category-band {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 20px;
+	border-bottom: 1px solid var(--line);
+	background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+
+.preview-category-band > b {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	margin-top: 3px;
+	color: var(--ink-soft);
+	font-size: 11px;
+}
+
+.preview-category-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.preview-category-chips span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 7px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--surface);
+	color: var(--muted);
+	font-size: 10.5px;
+}
+
+.preview-category-chips b {
+	color: var(--ink);
+}
+
+.preview-category-chips span.warning {
+	border-color: color-mix(in srgb, var(--gold) 30%, var(--line));
+	background: var(--gold-soft);
+	color: var(--gold);
+}
+
+.preview-category-chips span.more {
+	border-style: dashed;
 }
 
 .type-dot {
@@ -4963,6 +5082,25 @@ html[data-theme="night"] .bank-card:nth-child(3n) .bank-icon {
 .preview-explanation b {
 	margin-right: 6px;
 	color: var(--accent);
+}
+
+.preview-meta-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px 12px;
+	margin-top: 7px;
+	color: var(--muted);
+	font-size: 10px;
+	line-height: 1.6;
+}
+
+.preview-meta-row span {
+	display: inline-flex;
+	gap: 5px;
+}
+
+.preview-meta-row b {
+	color: var(--ink-soft);
 }
 
 .preview-foot {
