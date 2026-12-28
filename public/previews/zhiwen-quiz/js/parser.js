@@ -877,6 +877,7 @@ export function parseTextQuestions(source, options = {}) {
 			current = {
 				number,
 				type: options.defaultType || type,
+				category: sectionCategory,
 				lines: [rest],
 			};
 			continue;
@@ -887,6 +888,7 @@ export function parseTextQuestions(source, options = {}) {
 				current = {
 					number: blocks.length + 1,
 					type: options.defaultType || sectionType,
+					category: sectionCategory,
 					lines: [trimmed],
 				};
 			}
@@ -903,8 +905,8 @@ export function parseTextQuestions(source, options = {}) {
 			...block,
 			type: options.defaultType || block.type,
 		});
-		if (sectionCategory && !question.category) question.category = sectionCategory;
-			if (options.category && !question.category) question.category = options.category;
+		if (block.category && !question.category) question.category = block.category;
+		if (options.category && !question.category) question.category = options.category;
 		if (options.sourceName && !question.sources.length) question.sources = [options.sourceName];
 		if (!question.stem) {
 			warnings.push(`第 ${block.number} 题未识别到题干，已跳过。`);

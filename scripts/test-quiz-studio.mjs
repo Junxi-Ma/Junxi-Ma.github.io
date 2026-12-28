@@ -117,6 +117,43 @@ const defaultCategoryFallback = parseTextQuestions(
 );
 assert.equal(defaultCategoryFallback.questions[0].category, "页面默认分类");
 
+const sectionCategoryRegression = parseTextQuestions(
+	`# 注释中的 3.4 不应影响分类
+## 分类：1.1 全导数与局地导数
+1. [单选题] 第一章第一题
+A. 甲
+B. 乙
+答案：A
+
+2. [单选题] 第一章第二题
+A. 甲
+B. 乙
+答案：B
+分类：单题覆盖分类
+
+## 分类：2.1 速度环流与环流定理
+3. [单选题] 第二章第一题
+A. 甲
+B. 乙
+答案：A
+
+## 分类：3.4 大气行星边界层
+4. [单选题] 第三章第一题
+A. 甲
+B. 乙
+答案：B`,
+	{ category: "页面默认分类" },
+);
+assert.deepEqual(
+	sectionCategoryRegression.questions.map((question) => question.category),
+	[
+		"1.1 全导数与局地导数",
+		"单题覆盖分类",
+		"2.1 速度环流与环流定理",
+		"3.4 大气行星边界层",
+	],
+);
+
 const csv = parseCsvQuestions(IMPORT_TEMPLATES.csv);
 assert.equal(csv.questions.length, 5);
 assert.equal(csv.questions[2].type, "judge");
