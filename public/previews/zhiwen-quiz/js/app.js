@@ -111,7 +111,7 @@ const FONT_OPTIONS = {
 		label: "微软雅黑",
 		value: 'var(--font-ui)',
 	},
-	zhongsong: { label: "华文中宋", value: "var(--font-serif)" },
+	zhongsong: { label: "华文中宋", value: "var(--font-zhongsong)" },
 	fang: { label: "仿宋", value: 'FangSong,"仿宋","STFangsong","华文仿宋",serif' },
 	kai: {
 		label: "楷体 · 舒展",
