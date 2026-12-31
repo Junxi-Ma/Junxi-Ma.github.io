@@ -33,6 +33,7 @@ let errorMsg = $state("");
 let infoMsg = $state("");
 
 let emailInput = $state<HTMLInputElement>();
+let previousFocus: HTMLElement | null = null;
 
 const isRegister = $derived(mode === "register");
 const canSubmit = $derived(
@@ -80,6 +81,8 @@ function translateAuthError(e: unknown): string {
 
 function close() {
 	if (loading) return;
+	password = "";
+	confirm = "";
 	open = false;
 	onclose();
 }
@@ -105,8 +108,8 @@ async function submit() {
 		errorMsg = "密码至少 6 位";
 		return;
 	}
-	if (isRegister && confirm && confirm !== password) {
-		errorMsg = "两次输入的密码不一致";
+	if (isRegister && (!confirm || confirm !== password)) {
+		errorMsg = confirm ? "两次输入的密码不一致" : "请再次输入密码";
 		return;
 	}
 
@@ -173,6 +176,27 @@ function onKeydown(e: KeyboardEvent) {
 	if (e.key === "Escape" && open) {
 		e.preventDefault();
 		close();
+		return;
+	}
+	if (e.key === "Tab" && open) {
+		const dialog = document.getElementById("login-modal-dialog");
+		if (!dialog) return;
+		const focusable = Array.from(
+			dialog.querySelectorAll<HTMLElement>(
+				'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+			),
+		).filter((element) => element.getClientRects().length > 0);
+		if (!focusable.length) return;
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		const active = document.activeElement;
+		if (e.shiftKey && (active === first || !dialog.contains(active))) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+			e.preventDefault();
+			first.focus();
+		}
 	}
 }
 
@@ -183,6 +207,10 @@ $effect(() => {
 	errorMsg = "";
 	infoMsg = "";
 	loading = false;
+	previousFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
 
 	const prevOverflow = document.body.style.overflow;
 	document.body.style.overflow = "hidden";
@@ -191,6 +219,11 @@ $effect(() => {
 
 	return () => {
 		clearTimeout(t);
+		password = "";
+		confirm = "";
+		loading = false;
+		previousFocus?.focus?.();
+		previousFocus = null;
 		document.body.style.overflow = prevOverflow;
 	};
 });
@@ -212,6 +245,7 @@ $effect(() => {
 
 		<!-- 卡片 -->
 		<div
+			id="login-modal-dialog"
 			class="relative w-full max-w-sm rounded-(--radius-large) border border-(--line-divider) bg-(--card-bg) p-6 shadow-2xl"
 			role="dialog"
 			aria-modal="true"

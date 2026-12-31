@@ -399,12 +399,13 @@ body.gd-playing { overflow: hidden !important; }
   gap: 12px;
 }
 .gd-seat-sel-middle {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
+  justify-items: center;
   width: 100%;
-  max-width: 460px;
-  gap: 14px;
+  max-width: 520px;
+  gap: 10px;
 }
 .gd-mini-felt {
   width: 100px;
@@ -428,8 +429,10 @@ body.gd-playing { overflow: hidden !important; }
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  min-width: 140px;
+  min-width: 0;
+  width: 100%;
 }
+.gd-seat-sel-item .gd-select { width: 100%; max-width: 180px; min-width: 0; }
 .gd-seat-role-badge {
   font-size: 11px;
   padding: 2px 8px;
@@ -1481,4 +1484,11 @@ body.gd-playing { overflow: hidden !important; }
   .gd-seat-1 { right: 4px; }
   .gd-seat-3 { left: 4px; }
   .gd-btn-play { padding: 6px 14px; }
+  .gd-seat-sel-middle {
+    grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .gd-mini-felt { width: 72px; height: 48px; }
+  .gd-mini-felt-badge { font-size: 10px; letter-spacing: .04em; }
+  .gd-seat-sel-item .gd-select { max-width: 100%; }
 }

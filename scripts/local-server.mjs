@@ -2,12 +2,13 @@ import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(process.cwd(), "dist");
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 4323);
 const BODY_LIMIT = 16 * 1024 * 1024;
+const RESPONSE_LIMIT = 32 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 30_000;
 
 const MIME = {
 	".avif": "image/avif",
@@ -67,6 +68,24 @@ async function readRequestBody(req) {
 	return Buffer.concat(chunks);
 }
 
+async function readResponseBody(response, limit) {
+	if (!response.body) return Buffer.alloc(0);
+	const reader = response.body.getReader();
+	const chunks = [];
+	let size = 0;
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > limit) {
+			await reader.cancel();
+			throw new Error("upstream response too large");
+		}
+		chunks.push(Buffer.from(value));
+	}
+	return Buffer.concat(chunks);
+}
+
 async function proxy(req, res, target) {
 	if (req.method !== target.method) {
 		res.writeHead(405, { "content-type": "application/json; charset=utf-8" });
@@ -87,8 +106,9 @@ async function proxy(req, res, target) {
 			method: target.method,
 			headers,
 			body,
+			signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
 		});
-		const payload = Buffer.from(await upstream.arrayBuffer());
+		const payload = await readResponseBody(upstream, RESPONSE_LIMIT);
 		res.writeHead(upstream.status, {
 			"content-type":
 				upstream.headers.get("content-type") ||
@@ -98,11 +118,12 @@ async function proxy(req, res, target) {
 		});
 		res.end(payload);
 	} catch (error) {
+		console.warn("[proxy]", error?.message || String(error));
 		res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
 		res.end(
 			JSON.stringify({
 				error: {
-					message: `OpenCode Go 本地代理失败：${error?.message || String(error)}`,
+					message: "OpenCode Go 本地代理失败，请稍后重试",
 				},
 			})
 		);

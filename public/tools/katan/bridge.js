@@ -17,22 +17,42 @@
   var liveSolo = null; // 单机 transport 复用，避免 visibilitychange 反复重建
   var liveSession = null;
   var HOST_KEY = 'catan_host_room';
+  var HOST_TOKEN_KEY = 'catan_host_token';
 
   // 房主刷新页面会丢掉内存里的权威内核，房间随之作废。
   // 这里在 app.js 读 URL 之前把房间参数抹掉，让刷新回到大厅而不是变成僵尸访客。
   (function guardHostRefresh() {
     var hostRoom = null;
+    var hostToken = null;
     var urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
-    try { hostRoom = localStorage.getItem(HOST_KEY); } catch (e) { /* noop */ }
+    try {
+      hostRoom = localStorage.getItem(HOST_KEY);
+      hostToken = sessionStorage.getItem(HOST_TOKEN_KEY);
+    } catch (e) { /* noop */ }
     if (!hostRoom || !urlRoom || hostRoom !== urlRoom) return;
-    try { localStorage.removeItem(HOST_KEY); } catch (e) { /* noop */ }
+    try {
+      localStorage.removeItem(HOST_KEY);
+      sessionStorage.removeItem(HOST_TOKEN_KEY);
+    } catch (e) { /* noop */ }
     history.replaceState(null, '', location.pathname);
-    // 尽力把库里的房间标成已结束，别人就搜不到了
-    loadSupabase().then(function (sb) {
-      if (!sb) return;
-      sb.from('board_rooms').update({ status: 'finished' }).eq('code', urlRoom).then(function () {});
-    });
+    // 房主刷新会丢失浏览器内的权威内核；用一次性房主凭证把房间标成已结束。
+    if (hostToken) closeHostRoom(urlRoom, hostToken);
   })();
+
+  function closeHostRoom(code, token) {
+    try {
+      return fetch(SUPA_URL + '/rest/v1/rpc/board_room_katan_close', {
+        method: 'POST',
+        headers: {
+          apikey: SUPA_KEY,
+          Authorization: 'Bearer ' + SUPA_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_code: code, p_token: token }),
+        keepalive: true,
+      }).catch(function () {});
+    } catch (e) { return Promise.resolve(); }
+  }
 
   function loadSupabase() {
     if (!sbPromise) {
@@ -165,20 +185,22 @@
   async function openHost(t, opts) {
     var sb = await loadSupabase();
     if (!sb) throw new Error('联机服务不可用（Supabase 库未加载）');
-    var me = seatId();
 
     var session = new K.CloudSession(sb, {
       onState: function (view, room) {
-        if (room) t._msg({ type: 'room', room: roomView(room, me) });
+        if (room) t._msg({ type: 'room', room: roomView(room, session.seatId) });
         if (view) t._msg({ type: 'state', state: view });
       },
-      onRoom: function (room) { if (room) t._msg({ type: 'room', room: roomView(room, me) }); },
+      onRoom: function (room) { if (room) t._msg({ type: 'room', room: roomView(room, session.seatId) }); },
       onError: function (e) { t._msg({ type: 'error', msg: e.message || '联机出错' }); },
     });
 
     liveSession = session;
-    var code = await session.host({ name: opts.name, seatId: me });
-    try { localStorage.setItem(HOST_KEY, code); } catch (e) { /* noop */ }
+    var code = await session.host({ name: opts.name });
+    try {
+      localStorage.setItem(HOST_KEY, code);
+      sessionStorage.setItem(HOST_TOKEN_KEY, session.token);
+    } catch (e) { /* noop */ }
 
     t._dispatch = function (msg) {
       var r = session.local(msg);
@@ -193,19 +215,18 @@
   async function openGuest(t, opts) {
     var sb = await loadSupabase();
     if (!sb) throw new Error('联机服务不可用（Supabase 库未加载）');
-    var me = seatId();
 
     var session = new K.CloudSession(sb, {
       onState: function (view, room) {
-        if (room) t._msg({ type: 'room', room: roomView(room, me) });
+        if (room) t._msg({ type: 'room', room: roomView(room, session.seatId) });
         if (view) t._msg({ type: 'state', state: view });
       },
-      onRoom: function (room) { if (room) t._msg({ type: 'room', room: roomView(room, me) }); },
+      onRoom: function (room) { if (room) t._msg({ type: 'room', room: roomView(room, session.seatId) }); },
       onError: function (e) { t._msg({ type: 'error', msg: e.message || '联机出错' }); },
     });
 
     liveSession = session;
-    await session.join({ code: opts.code, name: opts.name, seatId: me, kind: opts.spectate ? 'spectator' : undefined });
+    await session.join({ code: opts.code, name: opts.name, kind: opts.spectate ? 'spectator' : undefined, password: opts.password });
 
     t._dispatch = function (msg) {
       session.send(msg).catch(function (e) {
@@ -235,18 +256,14 @@
   async function listRooms() {
     var sb = await loadSupabase();
     if (!sb) return [];
-    var res = await sb.from('board_rooms')
-      .select('code,host_name,status,state,updated_at')
-      .eq('kind', 'catan')
-      .order('updated_at', { ascending: false })
-      .limit(20);
+    var res = await sb.rpc('board_room_katan_list');
     if (res.error) throw res.error;
     return (res.data || []).map(function (r) {
       var state = r.state || {};
       var room = state.room || {};
       return {
         code: r.code,
-        locked: false,
+        locked: Boolean(room.locked),
         players: (room.players || []).filter(function (p) { return p.kind !== 'bot'; }).length,
         maxPlayers: 8,
         bots: (room.players || []).filter(function (p) { return p.kind === 'bot'; }).length,
@@ -261,20 +278,9 @@
   // 房主直接关页面（不是刷新）时，内存内核随页面消失，房间要标成已结束，
   // 否则会留下一个搜得到、进不去、也没人开局的僵尸房间。
   window.addEventListener('beforeunload', function () {
-    if (!liveSession || liveSession.role !== 'host' || !liveSession.code) return;
-    try {
-      fetch(SUPA_URL + '/rest/v1/board_rooms?code=eq.' + encodeURIComponent(liveSession.code), {
-        method: 'PATCH',
-        headers: {
-          apikey: SUPA_KEY,
-          Authorization: 'Bearer ' + SUPA_KEY,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify({ status: 'finished' }),
-        keepalive: true,
-      });
-    } catch (e) { /* 页面正在卸载，失败就算了 */ }
+    if (!liveSession || liveSession.role !== 'host' || !liveSession.code || !liveSession.token) return;
+    try { sessionStorage.removeItem(HOST_TOKEN_KEY); } catch (e) { /* noop */ }
+    closeHostRoom(liveSession.code, liveSession.token);
   });
 
   window.KatanBridge = {

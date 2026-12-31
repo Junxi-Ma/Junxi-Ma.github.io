@@ -13,6 +13,9 @@ function initCustomScrollbar(): void {
 
 		const container = document.createElement("div");
 		container.className = "katex-display-container";
+		container.tabIndex = 0;
+		container.setAttribute("role", "region");
+		container.setAttribute("aria-label", "可横向滚动的数学公式");
 		element.parentNode.insertBefore(container, element);
 		container.appendChild(element);
 
@@ -40,6 +43,9 @@ function initHorizontalOverflowContainers(): void {
 
 		const container = document.createElement("div");
 		container.className = "horizontal-scroll-container";
+		container.tabIndex = 0;
+		container.setAttribute("role", "region");
+		container.setAttribute("aria-label", "可横向滚动的表格");
 		table.parentNode?.insertBefore(container, table);
 		container.appendChild(table);
 		table.dataset.horizontalScrollReady = "true";

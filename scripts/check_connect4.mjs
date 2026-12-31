@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { emptyBoard, landing, LINES, winningLine, replay, bestMove } from '../tools/connect4/engine.js';
+import { emptyBoard, landing, LINES, winningLine, replay, bestMove } from '../public/tools/chess/c4/engine.js';
 assert.equal(LINES.length, 76);
 assert.equal(new Set(LINES.map(l => l.join(','))).size, 76);
 for (const line of LINES) {

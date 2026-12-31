@@ -28,10 +28,39 @@ let stats = $state<SiteStats | null>(null);
 
 onMount(() => {
 	let cancelled = false;
+	const trackerWindow = window as Window & {
+		__fireflyVisitTracker?: boolean;
+		__fireflyLastTrackedPath?: string;
+	};
 
 	function toCount(v: unknown): number {
 		const n = Number(v);
 		return Number.isFinite(n) && n >= 0 ? n : 0;
+	}
+
+	async function reportVisit() {
+		if (!isConfigured()) return;
+		const path = location.pathname;
+		if (trackerWindow.__fireflyLastTrackedPath === path) return;
+		trackerWindow.__fireflyLastTrackedPath = path;
+		const sb = await getSupabase();
+		if (!sb) return;
+		try {
+			await sb.from("visits").insert({
+				visitor_id: visitorId(),
+				path,
+			});
+		} catch {
+			/* 上报失败不影响读统计 */
+		}
+	}
+
+	if (!trackerWindow.__fireflyVisitTracker) {
+		trackerWindow.__fireflyVisitTracker = true;
+		void reportVisit();
+		document.addEventListener("astro:page-load", reportVisit);
+		document.addEventListener("swup:contentReplaced", reportVisit);
+		window.addEventListener("popstate", reportVisit);
 	}
 
 	(async () => {
@@ -40,19 +69,9 @@ onMount(() => {
 			const sb = await getSupabase();
 			if (!sb || cancelled) return;
 
-			// 1. 先上报本次访问（失败继续，统计照样看）
-			try {
-				await sb.from("visits").insert({
-					visitor_id: visitorId(),
-					path: location.pathname,
-				});
-			} catch {
-				/* 上报失败不影响读统计 */
-			}
-
 			if (cancelled) return;
 
-			// 2. 再取聚合数，这样包含刚上报的这一次
+			// 再取聚合数；写入由全站唯一的路由访问追踪器负责。
 			const { data, error } = await sb.rpc("get_site_stats");
 			if (error) return;
 

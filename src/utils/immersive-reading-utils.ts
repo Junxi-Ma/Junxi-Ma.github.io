@@ -12,6 +12,7 @@ if (typeof window.ImmersiveReading === "undefined") {
 		toc: null,
 		manager: null,
 		prevScroll: 0,
+		prevPath: "",
 		isImmersive: false,
 	};
 }
@@ -90,6 +91,7 @@ function enterImmersiveReading(): void {
 	if (!isPostPage() || !isDesktop()) return;
 	IR.isImmersive = true;
 	IR.prevScroll = window.scrollY;
+	IR.prevPath = window.location.pathname;
 
 	document.body.classList.add("immersive-reading");
 	clampContentTop();
@@ -141,7 +143,10 @@ function exitImmersiveReading(): void {
 	updateImmersiveReadingVisibility();
 
 	// 恢复进入前的滚动位置
-	window.scrollTo({ top: IR.prevScroll || 0, behavior: "instant" });
+	if (IR.prevPath === window.location.pathname) {
+		window.scrollTo({ top: IR.prevScroll || 0, behavior: "instant" });
+	}
+	IR.prevPath = "";
 
 	document.dispatchEvent(
 		new CustomEvent("immersiveReadingChange", { detail: { on: false } }),

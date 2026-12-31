@@ -26,8 +26,10 @@ async function fetchBilibiliByType(
 	const firstRes = await fetch(
 		`${BILIBILI_API}?type=${type}&vmid=${uid}&pn=1&ps=${PAGE_SIZE}`,
 	);
+	if (!firstRes.ok) throw new Error(`Bilibili HTTP ${firstRes.status}`);
 	const firstJson = await firstRes.json();
-	if (firstJson.code !== 0 || !firstJson.data?.list?.length) return items;
+	if (firstJson.code !== 0) throw new Error(firstJson.message || `Bilibili API code ${firstJson.code}`);
+	if (!firstJson.data?.list?.length) return items;
 
 	items.push(...firstJson.data.list);
 	const total = firstJson.data.total || items.length;
@@ -41,8 +43,14 @@ async function fetchBilibiliByType(
 				fetch(
 					`${BILIBILI_API}?type=${type}&vmid=${uid}&pn=${pn}&ps=${PAGE_SIZE}`,
 				)
-					.then((r) => r.json())
-					.then((j) => j.data?.list || []),
+					.then((r) => {
+						if (!r.ok) throw new Error(`Bilibili HTTP ${r.status}`);
+						return r.json();
+					})
+					.then((j) => {
+						if (j.code !== 0) throw new Error(j.message || `Bilibili API code ${j.code}`);
+						return j.data?.list || [];
+					}),
 			);
 		}
 		const remaining = await Promise.all(promises);

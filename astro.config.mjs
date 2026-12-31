@@ -160,8 +160,20 @@ export default defineConfig({
 			resolveUrl: (url) => url,
 			animateHistoryBrowsing: false,
 			skipPopStateHandling: (event) => {
-				// 跳过锚点链接的处理，让浏览器原生处理
-				return event.state?.url?.includes("#");
+				try {
+					const target = new URL(
+						event.state?.url || window.location.href,
+						window.location.href,
+					);
+					const current = new URL(window.location.href);
+					return (
+						target.pathname === current.pathname &&
+						target.search === current.search &&
+						target.hash !== current.hash
+					);
+				} catch {
+					return false;
+				}
 			},
 		}),
 		icon({

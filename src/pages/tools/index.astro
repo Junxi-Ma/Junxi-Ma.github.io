@@ -8,13 +8,12 @@
  */
 import { Icon } from "astro-icon/components";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
-import { getAllTools, getToolTagList } from "@/utils/tools-utils";
+import { getAllTools } from "@/utils/tools-utils";
 
 const tools = getAllTools();
 
 const title = "工具";
 const description = "日常开发与学习中打磨的效率小工具，全部在浏览器本地运行，无需上传任何数据。";
-const tags = getToolTagList();
 ---
 
 <MainGridLayout title={title} description={description}>

@@ -25,12 +25,14 @@ const isConfigured = !!BILIBILI_UID && BILIBILI_UID.trim() !== "";
 
 // 获取 Bilibili 追番 + 追剧数据
 let animeList: StandardizedAnime[] = [];
+let fetchFailed = false;
 if (BILIBILI_UID) {
 	try {
 		animeList = await fetchBilibiliList(BILIBILI_UID);
 		console.log(`[Bilibili] Page data: ${animeList.length} items`);
 	} catch (error) {
 		console.error("[Bilibili] Failed to fetch data:", error);
+		fetchFailed = true;
 	}
 }
 
@@ -77,6 +79,18 @@ const bilibiliAverageRating =
             </h2>
             <p class="text-black/60 dark:text-white/60 mb-4 max-w-md mx-auto">
               {i18n(I18nKey.bilibiliNotConfiguredDesc)}
+            </p>
+          </div>
+        ) : fetchFailed ? (
+          <div class="text-center py-16" role="alert">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-(--btn-regular-bg) rounded-full mb-6 border border-(--line-divider)">
+              <Icon name="material-symbols:error-outline" class="text-[2rem] text-red-500" />
+            </div>
+            <h2 class="text-xl font-semibold text-black/80 dark:text-white/80 mb-3">
+              Bilibili 数据拉取失败
+            </h2>
+            <p class="text-black/60 dark:text-white/60 mb-4 max-w-md mx-auto">
+              暂时无法连接 Bilibili API，请稍后重新构建页面再试。
             </p>
           </div>
         ) : (

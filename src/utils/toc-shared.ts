@@ -116,16 +116,16 @@ export function renderTocItemHTML(item: TocItem): string {
 	const escaped = escapeHtmlAttr(item.text);
 	return `
         <a
-          href="${item.href}"
-		  class="toc-item toc-level-${item.depthLevel}"
-          data-heading-id="${item.headingId}"
+          href="${escapeHtmlAttr(item.href)}"
+		  class="toc-item toc-level-${Number(item.depthLevel) || 1}"
+          data-heading-id="${escapeHtmlAttr(item.headingId)}"
 		  aria-label="${escaped}"
 		  title="${escaped}"
         >
 			  <div class="toc-badge ${item.badgeKind === "index" ? "toc-badge-index" : ""}">
             ${renderBadgeInnerHTML(item)}
           </div>
-			  <div class="toc-label ${item.labelPrimary ? "toc-label-primary" : "toc-label-secondary"}">${item.text}</div>
+			  <div class="toc-label ${item.labelPrimary ? "toc-label-primary" : "toc-label-secondary"}">${escaped}</div>
         </a>
       `;
 }

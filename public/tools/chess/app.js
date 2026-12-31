@@ -81,6 +81,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   let clockTimer = null;
   let thinking = false;
   let recorded = false;        // 本局战绩是否已上报
+  let gameEpoch = 0;
   let cloudSb = null;
   let cloudUser = null;
   let online = null;           // { code, kind, seat('first'|'second'|null), channel, poll, room, finishedShown }
@@ -208,6 +209,11 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     }, 500);
   }
   function stopClock() { clearInterval(clockTimer); clockTimer = null; clockEl.textContent = ''; }
+  function freezeClock() {
+    clearInterval(clockTimer);
+    clockTimer = null;
+    clockEl.textContent = fmt(Math.floor((Date.now() - startTime) / 1000));
+  }
 
   const modalEl = () => $('#ch-modal');
   let dialogCleanup = null;
@@ -268,6 +274,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     selMoves: [],     // 选中格的 verbose moves
     selPiece: null,
     thinking: false,
+    kbCursor: 56,
   };
 
   function chessBuild() {
@@ -376,6 +383,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
       GC.selected = sq;
       GC.selMoves = GC.game.movesAt(sqToAlg(sq));
       GC.selPiece = p.t;
+      GC.kbCursor = chessSqToDisp(sq);
       chessRender();
     } else {
       GC.selected = -1;
@@ -430,10 +438,12 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   }
 
   async function chessAiReply() {
+    const epoch = gameEpoch;
     GC.thinking = true;
     renderStatus();
     const fen = GC.game.fen();
     const mv = await chessAiMove(fen, GC.level);
+    if (epoch !== gameEpoch) return;
     GC.thinking = false;
     if (!mv || over || kind !== 'chess' || mode !== 'ai') { render(); return; }
     chessApply(mv);
@@ -476,6 +486,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     GC.selPiece = null;
     GC.thinking = false;
     flipped = mode === 'ai' ? GC.me === 'b' : false;
+    GC.kbCursor = flipped ? 63 : 56;
     chessBuild();
     chessRender();
   }
@@ -533,11 +544,13 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   }
 
   async function gomokuAiMove() {
+    const epoch = gameEpoch;
     thinking = true;
     renderStatus();
     const aiColor = oppSide('gomoku', GG.me);
     const r = await callAi('gomoku', GG.bd, aiColor, GG.level);
     const fallback = r && r.idx != null ? r : await Promise.resolve(AI_LOCAL.gomoku(GG.bd, aiColor, GG.level));
+    if (epoch !== gameEpoch) return;
     thinking = false;
     if (!fallback || kind !== 'gomoku' || over) { renderStatus(); return; }
     gomokuPlace(fallback.idx);
@@ -689,11 +702,13 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   }
 
   async function goAiMove() {
+    const epoch = gameEpoch;
     thinking = true;
     renderStatus();
     const aiColor = oppSide('go', GO.me);
     const r = await callAi('go', GO.bd, aiColor, GO.ko, GO.level);
     const fallback = r && (r.pass || r.idx != null) ? r : await Promise.resolve(AI_LOCAL.go(GO.bd, aiColor, GO.ko, GO.level));
+    if (epoch !== gameEpoch) return;
     thinking = false;
     if (!fallback || kind !== 'go' || over) { renderStatus(); return; }
     if (fallback.pass || fallback.idx == null) { goPass(true); return; }
@@ -821,10 +836,12 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   }
 
   async function xiangqiAiMove() {
+    const epoch = gameEpoch;
     thinking = true;
     renderStatus();
     const r = await callAi('xiangqi', XQ.st, { level: XQ.level });
     const fallback = r && r.move ? r : await Promise.resolve(AI_LOCAL.xiangqi(XQ.st, { level: XQ.level }));
+    if (epoch !== gameEpoch) return;
     thinking = false;
     if (!fallback || !fallback.move || kind !== 'xiangqi' || over) { renderStatus(); return; }
     xiangqiApply(fallback.move);
@@ -928,6 +945,8 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   function startGame(kindKey) {
     onlineCleanup();
+    gameEpoch++;
+    thinking = false;
     kind = kindKey;
     mode = sel.mode === 'online' ? 'online' : sel.mode === 'local' ? 'local' : 'ai';
     over = false; resultText = ''; recorded = false;
@@ -1092,6 +1111,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   function endGame(text) {
     over = true;
     resultText = text;
+    freezeClock();
     showDialog('对局结束', text);
     renderStatus();
   }
@@ -1274,10 +1294,12 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   })[k]();
 
   function localRoomState(k) {
-    if (k === 'chess') return { fen: GC.game.fen() };
-    if (k === 'xiangqi') return { bd: enc(XQ.st.bd), turn: XQ.st.turn, half: XQ.st.half || 0 };
-    if (k === 'gomoku') return { bd: Array.from(GG.bd), turn: GG.turnNow };
-    return { bd: Array.from(GO.bd), turn: GO.turn, ko: GO.ko, passes: GO.passes, caps: { ...GO.caps } };
+    let state;
+    if (k === 'chess') state = { fen: GC.game.fen() };
+    else if (k === 'xiangqi') state = { bd: enc(XQ.st.bd), turn: XQ.st.turn, half: XQ.st.half || 0 };
+    else if (k === 'gomoku') state = { bd: Array.from(GG.bd), turn: GG.turnNow };
+    else state = { bd: Array.from(GO.bd), turn: GO.turn, ko: GO.ko, passes: GO.passes, caps: { ...GO.caps } };
+    return online ? { ...state, rev: online.rev || 0 } : state;
   }
   function localRoomMoves(k) {
     if (k === 'chess') return GC.game.sanHistory();
@@ -1381,33 +1403,21 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     creating = true;
     if (createBtn) createBtn.disabled = true;
     try {
-      let code = '';
-      let lastErr = null;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        code = genCode();
-        const payload = {
-          code,
-          kind: k,
-          state: roomInitialState(k),
-          moves: [],
-          host_name: name,
-          host_side: String(mySeatSide),
-          guest_name: '',
-          status: 'waiting',
-          result: '',
-        };
-        const { error } = await cloudSb.from('board_rooms').insert(payload);
-        if (!error) {
-          // 记住「这个房间是本标签页建的」（sessionStorage：同浏览器另一个标签页不会误判成房主）
-          try { sessionStorage.setItem('ch-host-' + code, '1'); } catch { /* 静默 */ }
-          // seat 指的是「先手位 / 后手位」，不是加入顺序
-          startBoardOnline(code, iAmFirst ? 'first' : 'second', payload);
-          return;
-        }
-        lastErr = error;
-        if (error.code !== '23505') break; // 只有房间码撞车才重试
+      const hostSeat = iAmFirst ? 'first' : 'second';
+      const { data, error } = await cloudSb.rpc('board_room_chess_create', {
+        p_kind: k,
+        p_host_name: name,
+        p_host_side: String(mySeatSide),
+        p_host_seat: hostSeat,
+        p_state: roomInitialState(k),
+        p_moves: [],
+      });
+      if (error || !data?.room || !data?.token) {
+        showDialog('创建失败', error?.message || '云端没有返回房间凭证，请稍后再试。');
+        return;
       }
-      showDialog('创建失败', lastErr?.message || '请稍后再试。');
+      rememberAuth(data.room.code, data.seat, data.token, data.role);
+      startBoardOnline(data.room.code, data.seat, data.room, data.token);
     } finally {
       creating = false;
       if (createBtn) createBtn.disabled = false;
@@ -1418,25 +1428,35 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     if (!(await waitCloud())) { showDialog('联机不可用', '云端未连接，检查网络后再试。'); return; }
     if (creating) return;
     const code = ($('#ch-code-input').value || '').trim().toUpperCase();
-    if (!code) { showDialog('先输入房间码', '房间码在对方对局顶栏显示（4 位字母数字）。'); return; }
-    const { data, error } = await cloudSb.from('board_rooms').select('*').eq('code', code).maybeSingle();
+    if (!code) { showDialog('先输入房间码', '房间码在对方对局顶栏显示。'); return; }
+
+    // 本标签页此前建房/入座留下的凭证：向服务端恢复，不信任 console 里手改的座位。
+    const saved = recalledAuth(code);
+    if (saved?.token) {
+      const { data: restored, error: restoreError } = await cloudSb.rpc('board_room_chess_snapshot', {
+        p_code: code, p_token: saved.token,
+      });
+      if (!restoreError && restored?.room) {
+        startBoardOnline(code, restored.seat || null, restored.room, saved.token);
+        return;
+      }
+      forgetAuth(code);
+    }
+
+    const name = await ensureName();
+    const { data, error } = await cloudSb.rpc('board_room_chess_join', { p_code: code, p_name: name });
     if (error) { showDialog('加入失败', error.message); return; }
-    if (!data) { showDialog('房间不存在', '检查一下房间码？'); return; }
-    if (data.status === 'closed') { showDialog('房间已关闭', '房主离开了这张牌桌，请让对方重新创建。'); return; }
+    if (!data?.room) { showDialog('房间不存在', '检查一下房间码？'); return; }
+    const room = data.room;
+    if (room.status === 'closed' || room.status === 'abandoned') {
+      showDialog(room.status === 'closed' ? '房间已关闭' : '对手已离开房间',
+        '请让对方重新创建一张牌桌。');
+      return;
+    }
+    if (!data.token) { showDialog('加入失败', '云端没有返回房间凭证，请刷新后重试。'); return; }
+    rememberAuth(code, data.seat, data.token, data.role);
 
-    const firstSide = { chess: 'w', xiangqi: 'r', gomoku: 1, go: 1 }[data.kind];
-    const hostIsFirst = String(data.host_side) === String(firstSide);
-    const hostSeat = hostIsFirst ? 'first' : 'second';
-    const guestSeat = hostIsFirst ? 'second' : 'first';
-
-    // 自己建的房间（刷新/退出后重进）：按房主位坐下
-    let amHost = false;
-    try { amHost = sessionStorage.getItem('ch-host-' + code) === '1'; } catch { /* 静默 */ }
-    if (amHost) { startBoardOnline(code, hostSeat, data); return; }
-    const remembered = recalledSeat(code);
-    if (remembered === 'first' || remembered === 'second') { startBoardOnline(code, remembered, data); return; }
-
-    if (data.status === 'finished') {
+    if (room.status === 'finished' && !data.seat) {
       showDialog('这局已经结束', (body) => {
         const p = document.createElement('p');
         p.className = 'ch-dialog-note';
@@ -1446,59 +1466,58 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
         foot.className = 'ch-actions';
         const ok = document.createElement('button');
         ok.className = 'ch-btn primary'; ok.type = 'button'; ok.textContent = '看终局';
-        ok.addEventListener('click', () => { closeDialog(); startBoardOnline(code, null, data); });
+        ok.addEventListener('click', () => { closeDialog(); startBoardOnline(code, null, room, data.token); });
         foot.appendChild(ok); body.appendChild(foot);
       });
       return;
     }
-
-    // 只有仍在等对手的空房间才允许占座；条件更新确保两台设备同时加入时只有一台成功
-    if (data.status === 'waiting' && !data.guest_name) {
-      const name = await ensureName();
-      const { data: claimed, error: uerr } = await cloudSb.from('board_rooms')
-        .update({ guest_name: name, status: 'playing', updated_at: new Date().toISOString() })
-        .eq('code', code).eq('status', 'waiting').eq('guest_name', '')
-        .select();
-      if (uerr) { showDialog('加入失败', uerr.message); return; }
-      if (claimed && claimed.length) {
-        const room = { ...data, ...claimed[0], guest_name: name, status: 'playing' };
-        startBoardOnline(code, guestSeat, room);
-        return;
-      }
-    }
+    if (data.seat) { startBoardOnline(code, data.seat, room, data.token); return; }
 
     // 已经有两个棋手（或座位被抢）→ 观战，明确告知，不要让人以为自己在下棋
     showDialog('以观战身份进入', (body) => {
       const p = document.createElement('p');
       p.className = 'ch-dialog-note';
-      p.textContent = '房间里已经有两名棋手：' + (data.host_name || '先手') + ' vs ' + (data.guest_name || '后手') + '。走子会实时同步，你只能看，不能落子。';
+      p.textContent = '房间里已经有两名棋手：' + (room.host_name || '先手') + ' vs ' + (room.guest_name || '后手') + '。走子会同步，你只能看，不能落子。';
       body.appendChild(p);
       const foot = document.createElement('div');
       foot.className = 'ch-actions';
       const ok = document.createElement('button');
       ok.className = 'ch-btn primary'; ok.type = 'button'; ok.textContent = '开始观战';
-      ok.addEventListener('click', () => { closeDialog(); startBoardOnline(code, null, data); });
+      ok.addEventListener('click', () => { closeDialog(); startBoardOnline(code, null, room, data.token); });
       foot.appendChild(ok); body.appendChild(foot);
     });
   }
 
-  /* 座位记忆放在 sessionStorage：同浏览器另一个标签页不会被误判成这个座位 */
-  function rememberSeat(code, seat) {
-    try { sessionStorage.setItem('ch-seat2-' + code, seat); } catch { /* 静默 */ }
+  /* 每房间凭证只保存在本标签页；服务端只存哈希，无法从前端伪造座位。 */
+  function authKey(code) { return 'ch-auth2-' + code; }
+  function rememberAuth(code, seat, token, role) {
+    if (!code || !token) return;
+    try { sessionStorage.setItem(authKey(code), JSON.stringify({ seat, token, role })); } catch { /* 静默 */ }
   }
-  function recalledSeat(code) {
-    try { return sessionStorage.getItem('ch-seat2-' + code); } catch { return null; }
+  function recalledAuth(code) {
+    try {
+      const data = JSON.parse(sessionStorage.getItem(authKey(code)) || 'null');
+      return data?.token ? data : null;
+    } catch { return null; }
+  }
+  function forgetAuth(code) {
+    try { sessionStorage.removeItem(authKey(code)); } catch { /* 静默 */ }
   }
 
-  function startBoardOnline(code, seat, room) {
+  function startBoardOnline(code, seat, room, token) {
     onlineCleanup();
+    gameEpoch++;
     kind = room.kind;
     mode = 'online';
     over = false; resultText = ''; recorded = false;
     flipped = seat === 'second';
     startTime = Date.now();
-    online = { code, kind, seat, channel: null, poll: null, room, finishedShown: false };
-    if (seat) rememberSeat(code, seat);
+    online = {
+      code, kind, seat, token, poll: null, room, finishedShown: false,
+      rev: Number(room.revision ?? room.state?.rev) || 0,
+      pushing: false,
+      pendingPush: false,
+    };
     thinking = false;
     const mySide = seat ? sideOf(kind, seat) : null;
     if (kind === 'chess') {
@@ -1526,22 +1545,24 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     showGame(KIND_LABEL[kind] + ' · 联机 · ' + (seat ? (seat === 'first' ? '先手' : '后手') : '观战'));
     roomChip.hidden = false;
     roomChip.textContent = '房间 ' + code;
-    if (cloudSb) {
-      online.channel = cloudSb.channel('board-room-' + code)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'board_rooms', filter: 'code=eq.' + code },
-          (payload) => { if (payload.new) onlineOnRoom(payload.new); })
-        .subscribe();
+    if (cloudSb && token) {
+      const session = online;
       online.poll = setInterval(async () => {
-        if (!cloudSb || document.hidden) return;
-        const { data } = await cloudSb.from('board_rooms').select('*').eq('code', code).maybeSingle();
-        if (data) onlineOnRoom(data);
-      }, 4000);
+        if (!cloudSb || document.hidden || online !== session) return;
+        const { data, error } = await cloudSb.rpc('board_room_chess_snapshot', {
+          p_code: code, p_token: token,
+        });
+        if (!error && data?.room) onlineOnRoom(data.room);
+      }, 2000);
     }
     render();
   }
 
   function onlineOnRoom(room) {
     if (!online || gameEl.hidden || kind !== online.kind) return;
+    const incomingRev = Number(room.revision ?? room.state?.rev) || 0;
+    if (incomingRev < (online.rev || 0)) return;
+    online.rev = Math.max(online.rev || 0, incomingRev);
     online.room = room;
     adoptRoomState(kind, room.state, room.moves);
     const status = kind === 'chess' ? GC.game.status() : null;
@@ -1588,25 +1609,67 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   function onlinePush() {
     // 观战者（没有座位）绝不写局面：否则点一下棋盘就会改掉对局真相
-    if (!online || !cloudSb || over || !online.seat) return;
+    if (!online || !cloudSb || !online.token || over || !online.seat) return;
     if (online.room?.status !== 'playing') return;
-    cloudSb.from('board_rooms').update({
-      state: localRoomState(online.kind),
-      moves: localRoomMoves(online.kind),
-      updated_at: new Date().toISOString(),
-    }).eq('code', online.code).then(({ error }) => {
-      if (error) console.warn('[棋] 走子同步失败：', error.message);
+    online.pendingPush = true;
+    if (!online.pushing) flushOnlinePush();
+  }
+
+  async function flushOnlinePush() {
+    const session = online;
+    if (!session || !cloudSb || !session.token || session.pushing || !session.pendingPush) return;
+    session.pushing = true;
+    session.pendingPush = false;
+    const expectedRevision = session.rev || 0;
+    const state = localRoomState(session.kind);
+    const moves = localRoomMoves(session.kind);
+    const { data, error } = await cloudSb.rpc('board_room_chess_move', {
+      p_code: session.code,
+      p_token: session.token,
+      p_expected_revision: expectedRevision,
+      p_state: state,
+      p_moves: moves,
     });
+    if (online !== session) return;
+    session.pushing = false;
+    if (error) {
+      console.warn('[棋] 走子同步失败：', error.message);
+      if (/revision|not in play|not this player/i.test(error.message || '')) {
+        const { data: fresh } = await cloudSb.rpc('board_room_chess_snapshot', {
+          p_code: session.code, p_token: session.token,
+        });
+        if (online === session && fresh?.room) onlineOnRoom(fresh.room);
+        return;
+      }
+      session.pendingPush = true;
+      setTimeout(() => {
+        if (online === session && session.pendingPush) flushOnlinePush();
+      }, 1500);
+      return;
+    }
+    const nextRev = Number(data?.revision ?? data?.state?.rev) || 0;
+    if (session.pendingPush) {
+      session.rev = Math.max(session.rev || 0, nextRev);
+      flushOnlinePush();
+      return;
+    }
+    if (data) onlineOnRoom(data);
   }
 
   function onlineMarkFinished(result) {
-    if (!online || !cloudSb || !result || !online.seat) return;
+    if (!online || !cloudSb || !online.token || !result || !online.seat) return;
     if (online.room && online.room.status === 'finished') return;
+    online.pendingPush = false;
     online.room = { ...(online.room || {}), status: 'finished', result };
-    cloudSb.from('board_rooms').update({
-      status: 'finished', result, updated_at: new Date().toISOString(),
-    }).eq('code', online.code).then(({ error }) => {
+    cloudSb.rpc('board_room_chess_finish', {
+      p_code: online.code,
+      p_token: online.token,
+      p_result: result,
+      p_state: localRoomState(online.kind),
+      p_moves: localRoomMoves(online.kind),
+    }).then(({ data, error }) => {
       if (error) console.warn('[棋] 终局同步失败：', error.message);
+      else if (data && online) onlineOnRoom(data);
     });
     // 上报自己的战绩
     if (online.seat && !recorded) {
@@ -1617,20 +1680,19 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   /* 主动退出：告诉云端这张桌子散了，免得对方一直等 */
   function onlineLeave() {
-    if (!online || !cloudSb || !online.seat) return;
+    if (!online || !cloudSb || !online.token || !online.seat) return;
     const st = online.room?.status;
     if (st !== 'waiting' && st !== 'playing') return;
-    cloudSb.from('board_rooms').update({
-      status: st === 'waiting' ? 'closed' : 'abandoned',
-      updated_at: new Date().toISOString(),
-    }).eq('code', online.code).eq('status', st).then(({ error }) => {
+    cloudSb.rpc('board_room_chess_leave', {
+      p_code: online.code,
+      p_token: online.token,
+    }).then(({ error }) => {
       if (error) console.warn('[棋] 退出房间同步失败：', error.message);
     });
   }
 
   function onlineCleanup() {
     if (online) {
-      if (online.channel) cloudSb?.removeChannel(online.channel);
       if (online.poll) clearInterval(online.poll);
       online = null;
     }
@@ -1640,7 +1702,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   function genCode() {
     const abc = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
     let s = '';
-    for (let i = 0; i < 4; i++) s += abc[(Math.random() * abc.length) | 0];
+    for (let i = 0; i < 12; i++) s += abc[(Math.random() * abc.length) | 0];
     return s;
   }
 
@@ -1828,15 +1890,16 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     const step = { ArrowUp: -8, ArrowDown: 8, ArrowLeft: -1, ArrowRight: 1 };
     if (e.key in step) {
       e.preventDefault();
-      if (GC.selected < 0) { chessOnSquare(flipped ? 63 : 56); return; }
-      const curDisp = chessSqToDisp(GC.selected);
+      const curDisp = GC.kbCursor >= 0 ? GC.kbCursor : (flipped ? 63 : 56);
       const nextDisp = curDisp + step[e.key];
       if (nextDisp < 0 || nextDisp > 63) return;
       if ((step[e.key] === -1 || step[e.key] === 1) && (nextDisp >> 3) !== (curDisp >> 3)) return;
-      chessOnSquare(nextDisp);
-    } else if (e.key === 'Enter' && GC.selected >= 0) {
+      GC.kbCursor = nextDisp;
+      boardEl.children[nextDisp]?.focus();
+    } else if (e.key === 'Enter') {
       e.preventDefault();
-      chessOnSquare(chessSqToDisp(GC.selected));
+      if (GC.kbCursor < 0) GC.kbCursor = flipped ? 63 : 56;
+      chessOnSquare(GC.kbCursor);
     } else if (e.key === 'Escape') {
       if (document.fullscreenElement || document.webkitFullscreenElement) return;
       $('#ch-exit').click();

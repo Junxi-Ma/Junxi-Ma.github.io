@@ -73,9 +73,7 @@ function readLiked(): number[] {
 	}
 }
 
-function rememberLiked(id: number) {
-	if (likedIds.includes(id)) return;
-	likedIds = [...likedIds, id];
+function persistLiked() {
 	try {
 		localStorage.setItem(LIKED_KEY, JSON.stringify(likedIds));
 	} catch {
@@ -289,15 +287,18 @@ async function submitReply(post: Post) {
 
 async function toggleLike(post: Post) {
 	if (likedIds.includes(post.id)) return;
-	rememberLiked(post.id);
 	// 先动 UI，失败再回滚
 	const before = post.likes;
+	likedIds = [...likedIds, post.id];
 	posts = posts.map((p) => (p.id === post.id ? { ...p, likes: p.likes + 1 } : p));
 	try {
 		const { error } = await sb.rpc("bump_likes", { p_id: post.id, p_delta: 1 });
 		if (error) throw error;
+		persistLiked();
 	} catch (e) {
 		console.warn("[wall] 点赞失败：", e);
+		likedIds = likedIds.filter((id) => id !== post.id);
+		persistLiked();
 		posts = posts.map((p) => (p.id === post.id ? { ...p, likes: before } : p));
 	}
 }
@@ -312,6 +313,8 @@ function toggleExpand(post: Post) {
 
 onMount(() => {
 	// onMount 的回调不能用 async：返回的 Promise 会被当成清理函数
+	let unsubscribe: (() => void) | undefined;
+	let cancelled = false;
 	(async () => {
 		mounted = true;
 		if (!isConfigured()) {
@@ -323,15 +326,32 @@ onMount(() => {
 			loading = false;
 			return;
 		}
+		const authResult = sb.auth.onAuthStateChange(
+			(_event: string, session: { user?: unknown } | null) => {
+				if (cancelled) return;
+				user = session?.user ?? null;
+				if (!user) {
+					draft = "";
+					replyDraft = "";
+					notice = "";
+				}
+			},
+		);
+		unsubscribe = () => authResult?.data?.subscription?.unsubscribe?.();
 		likedIds = readLiked();
 		try {
 			authorName = localStorage.getItem(NAME_KEY) ?? "";
 		} catch {
 			/* 忽略 */
 		}
+		if (cancelled) return;
 		user = await currentUser();
 		await load();
 	})();
+	return () => {
+		cancelled = true;
+		unsubscribe?.();
+	};
 });
 </script>
 

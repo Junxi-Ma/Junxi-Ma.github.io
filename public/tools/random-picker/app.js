@@ -24,7 +24,9 @@
 
   const cryptoObj = window.crypto || window.msCrypto;
   const hasCrypto = !!(cryptoObj && typeof cryptoObj.getRandomValues === 'function');
-  const rndBuf = hasCrypto ? new Uint32Array(1) : null;
+  const rndBuf = hasCrypto ? new Uint32Array(2) : null;
+  const TWO32 = 4294967296;
+  const TWO53 = 9007199254740992;
 
   /**
    * [min, max] 闭区间内的整数，两端概率相同。
@@ -35,14 +37,17 @@
   function randInt(min, max) {
     const range = max - min + 1;
     if (range <= 1) return min;
-    if (!hasCrypto || range > 4294967296) {
+    if (!hasCrypto || !Number.isSafeInteger(range) || range > TWO53) {
       return min + Math.floor(Math.random() * range);
     }
-    const limit = 4294967296 - (4294967296 % range);
+    const space = range <= TWO32 ? TWO32 : TWO53;
+    const limit = space - (space % range);
     let x;
     do {
       cryptoObj.getRandomValues(rndBuf);
-      x = rndBuf[0];
+      x = space === TWO32
+        ? rndBuf[0]
+        : (rndBuf[0] & 0x1fffff) * TWO32 + rndBuf[1];
     } while (x >= limit);
     return min + (x % range);
   }
@@ -875,6 +880,8 @@
   let coinRot = 0;
   let coinFlipping = false;
   let coinRecent = [];
+  let coinTimer = 0;
+  let coinGeneration = 0;
 
   const headText = () => coinEls.head.value.trim() || '正';
   const tailText = () => coinEls.tail.value.trim() || '反';
@@ -939,7 +946,11 @@
     coinRot = coinTarget(isHeads, reduce ? 0 : 3);
     applyCoinRot(coinRot, dur);
 
-    setTimeout(() => {
+    const generation = ++coinGeneration;
+    clearTimeout(coinTimer);
+    coinTimer = setTimeout(() => {
+      if (generation !== coinGeneration) return;
+      coinTimer = 0;
       coinFlipping = false;
       coinEls.go.disabled = false;
       coinEls.ten.disabled = false;
@@ -999,6 +1010,8 @@
 
   let diceRolling = false;
   let diceValues = [];
+  let diceTimer = 0;
+  let diceGeneration = 0;
 
   function renderDice(values, rolling) {
     const sides = Number(diceEls.sides.value);
@@ -1033,15 +1046,18 @@
 
     diceRolling = true;
     diceEls.go.disabled = true;
+    const generation = ++diceGeneration;
+    clearTimeout(diceTimer);
 
     const reduce = reduceMotion.matches;
     const dur = reduce ? 0 : 620;
     const t0 = performance.now();
-    let timer = 0;
 
     renderDice(make(), !reduce);
 
     const finish = (finals) => {
+      if (generation !== diceGeneration) return;
+      diceTimer = 0;
       diceValues = finals;
       renderDice(finals, false);
       const sum = finals.reduce((a, b) => a + b, 0);
@@ -1060,13 +1076,13 @@
     }
 
     const tick = () => {
+      if (generation !== diceGeneration) return;
       if (performance.now() - t0 >= dur) {
-        clearTimeout(timer);
         finish(make());
         return;
       }
       renderDice(make(), true);
-      timer = setTimeout(tick, 65);
+      diceTimer = setTimeout(tick, 65);
     };
     tick();
   }
@@ -1077,6 +1093,11 @@
   bindEnter(diceEls.sides, rollDice);
 
   const onDiceSetting = () => {
+    diceGeneration++;
+    clearTimeout(diceTimer);
+    diceTimer = 0;
+    diceRolling = false;
+    diceEls.go.disabled = false;
     state.dice = { count: Number(diceEls.count.value), sides: Number(diceEls.sides.value) };
     save();
     diceValues = diceValues.map((v) => Math.min(v, state.dice.sides));
@@ -1222,6 +1243,12 @@
     }
 
     if (name === 'coin') {
+      coinGeneration++;
+      clearTimeout(coinTimer);
+      coinTimer = 0;
+      coinFlipping = false;
+      coinEls.go.disabled = false;
+      coinEls.ten.disabled = false;
       state.coin.heads = 0;
       state.coin.tails = 0;
       coinRecent = [];
@@ -1233,6 +1260,11 @@
     }
 
     if (name === 'dice') {
+      diceGeneration++;
+      clearTimeout(diceTimer);
+      diceTimer = 0;
+      diceRolling = false;
+      diceEls.go.disabled = false;
       diceValues = [];
       renderDice([], false);
       setEmpty(diceEls.view, '还没有掷');

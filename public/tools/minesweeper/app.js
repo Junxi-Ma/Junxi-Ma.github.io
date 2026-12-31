@@ -97,10 +97,10 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   /* ---------- 游戏状态 ---------- */
   let presetKey = ['b', 'i', 'e', 'custom'].includes(store.get(KEYS.preset, 'b')) ? store.get(KEYS.preset, 'b') : 'b';
-  let cfg = loadCfg();
   let marksOn = store.get(KEYS.marks, true) !== false;
   let flagMode = store.get(KEYS.fm, false) === true;
   let noGuess = store.get(KEYS.ng, true) !== false;
+  let cfg = loadCfg();
 
   /* ---------- 云端（Supabase）状态 ----------
      cloudSb 为 null 时全部功能静默降级为纯本地（后端未配置/加载失败）；
@@ -112,15 +112,27 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   let cols, rows, mines, n;
   let isMine, adj, open, mark; // mark: 0 无 / 1 旗 / 2 问号
   let cells = [];
-  let openedCount, flags, started, over, time, timerId = null;
+  let openedCount, flags, started, over, time, timerId = null, clockStartedAt = 0;
   let minesDigits, timeDigits;
+
+  function maxMinesFor(c, r) {
+    return Math.max(10, Math.min(c * r - 10, Math.floor(c * r * 0.35)));
+  }
 
   function loadCfg() {
     if (presetKey !== 'custom') return { ...PRESETS[presetKey] };
     const c = store.get(KEYS.custom, null);
-    if (c && c.cols >= 9 && c.cols <= 30 && c.rows >= 9 && c.rows <= 24 &&
-        c.mines >= 10 && c.mines <= c.cols * c.rows - 10) {
+    const validShape = c && c.cols >= 9 && c.cols <= 30 && c.rows >= 9 && c.rows <= 24;
+    if (!validShape) {
+      presetKey = 'b';
+      return { ...PRESETS.b };
+    }
+    const maxMines = noGuess ? maxMinesFor(c.cols, c.rows) : c.cols * c.rows - 10;
+    if (c.mines >= 10 && c.mines <= maxMines) {
       return { cols: c.cols, rows: c.rows, mines: c.mines };
+    }
+    if (c.mines > maxMines) {
+      return { cols: c.cols, rows: c.rows, mines: maxMines };
     }
     presetKey = 'b';
     return { ...PRESETS.b };
@@ -138,10 +150,25 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     return out;
   }
 
+  function tickClock() {
+    if (!clockStartedAt) return;
+    const next = Math.min(999, Math.floor((performance.now() - clockStartedAt) / 1000));
+    if (next !== time) {
+      time = next;
+      setLED(timeDigits, time);
+    }
+  }
+
+  function stopClock() {
+    tickClock();
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+  }
+
   /* ---------- 开局 ---------- */
   function newGame() {
-    clearInterval(timerId);
-    timerId = null;
+    stopClock();
+    clockStartedAt = 0;
     ({ cols, rows, mines } = cfg);
     n = cols * rows;
     isMine = new Uint8Array(n);
@@ -317,20 +344,28 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
     started = true;
     placeMines(i);
     if (noGuess) {
-      // 换盘直到逻辑可解；预算兜底（超难自定义盘几乎不会触发）——超时接受当前盘
+      // 换盘直到逻辑可解；预算耗尽时明确退回普通模式，避免接受无解盘。
       const deadline = performance.now() + 900;
       let tries = 0;
-      while (!solvableFrom(i)) {
+      let solved = solvableFrom(i);
+      while (!solved) {
         if (++tries > 500 || performance.now() > deadline) break;
         placeMines(i);
+        solved = solvableFrom(i);
+      }
+      if (!solved) {
+        noGuess = false;
+        store.set(KEYS.ng, noGuess);
+        syncMenuChecks();
+        window.alert('当前雷区密度过高，无法生成无猜盘面，本局已切换为普通模式。');
       }
     }
+    clockStartedAt = performance.now();
+    time = 0;
+    setLED(timeDigits, 0);
     timerId = setInterval(() => {
-      if (time < 999) {
-        time++;
-        setLED(timeDigits, time);
-      }
-    }, 1000);
+      tickClock();
+    }, 250);
   }
 
   /* ---------- 无猜检测：从首击出发的逻辑求解器 ----------
@@ -441,13 +476,13 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   function lose(hit) {
     over = true;
-    clearInterval(timerId);
-    timerId = null;
+    stopClock();
     setFace('dead');
     for (let i = 0; i < n; i++) {
       const el = cells[i];
       if (isMine[i] && mark[i] !== 1) {
         el.className = 'ms-cell open mine' + (i === hit ? ' boom' : '');
+        el.textContent = '';
       } else if (!isMine[i] && mark[i] === 1) {
         el.className = 'ms-cell open wrong';
       }
@@ -456,8 +491,7 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
 
   function win() {
     over = true;
-    clearInterval(timerId);
-    timerId = null;
+    stopClock();
     setFace('cool');
     for (let i = 0; i < n; i++) if (isMine[i]) { mark[i] = 1; paint(i); }
     flags = mines;
@@ -661,20 +695,25 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
       store.set(KEYS.ng, noGuess);
       syncMenuChecks();
     } else if (act === 'best') openBest();
-    else if (act === 'exit') location.href = '../../tools.html';
+    else if (act === 'exit') location.href = '/tools/';
     else if (act === 'about') openAbout();
   }
 
   /* ---------- 对话框 ---------- */
-  function showDialog(cap, build) {
+  let onDialogDismiss = null;
+  function showDialog(cap, build, onDismiss = null) {
+    onDialogDismiss = onDismiss;
     dlgCap.textContent = cap;
     dlgBody.textContent = '';
     build(dlgBody);
     modal.hidden = false;
   }
-  function closeDialog() {
+  function closeDialog(committed = false) {
+    const dismiss = onDialogDismiss;
+    onDialogDismiss = null;
     modal.hidden = true;
     dlgBody.textContent = '';
+    if (!committed) dismiss?.();
   }
   modal.addEventListener('pointerdown', (e) => { if (e.target === modal) closeDialog(); });
   $('#ms-dlg-x').addEventListener('click', closeDialog);
@@ -694,7 +733,8 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
       const apply = () => {
         const c = clamp(parseInt(w.value, 10) || 9, 9, 30);
         const r = clamp(parseInt(h.value, 10) || 9, 9, 24);
-        const mn = clamp(parseInt(m.value, 10) || 10, 10, c * r - 10);
+        const maxMines = noGuess ? maxMinesFor(c, r) : c * r - 10;
+        const mn = clamp(parseInt(m.value, 10) || 10, 10, maxMines);
         cfg = { cols: c, rows: r, mines: mn };
         presetKey = 'custom';
         store.set(KEYS.custom, cfg);
@@ -837,9 +877,9 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
   }
 
   /* 每次通关（初/中/高级）都上报云端榜；失败静默，本地纪录不受影响 */
-  async function submitRecord(diffKey, seconds) {
+  async function submitRecord(diffKey, seconds, nameOverride) {
     if (!cloudSb) return;
-    const name = cloudUser ? cloudUser.name : (store.get(KEYS.name, '') || '匿名');
+    const name = nameOverride || (cloudUser ? cloudUser.name : (store.get(KEYS.name, '') || '匿名'));
     try {
       const { error } = await cloudSb.from('minesweeper_records').insert({
         user_id: cloudUser ? cloudUser.id : null,
@@ -864,11 +904,22 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
       return;
     }
     const diffName = PRESETS[presetKey].name;
+    let nameInput = null;
+    let saved = false;
+    const commit = () => {
+      if (saved) return;
+      saved = true;
+      const name = cloudUser ? cloudUser.name : (nameInput?.value.trim() || store.get(KEYS.name, '') || '匿名');
+      if (nameInput) store.set(KEYS.name, name);
+      const latest = store.get(KEYS.best, {});
+      latest[presetKey] = { t: time, n: name, d: new Date().toISOString().slice(0, 10) };
+      store.set(KEYS.best, latest);
+      submitRecord(presetKey, time, name);
+    };
     showDialog('新纪录！', (body) => {
       const p = document.createElement('p');
       p.innerHTML = `你用 <b>${time}</b> 秒完成${diffName}，刷新本机纪录！`;
       body.appendChild(p);
-      let nameInput = null;
       if (cloudUser) {
         // 登录用户：直接用登录名，免输入
         const signed = document.createElement('p');
@@ -896,19 +947,15 @@ import { getSupabase, isConfigured } from '../../assets/js/supabase.js';
       ok.type = 'button';
       ok.textContent = '确定';
       const save = () => {
-        const name = cloudUser ? cloudUser.name : (nameInput.value.trim() || '匿名');
-        if (nameInput) store.set(KEYS.name, name);
-        best[presetKey] = { t: time, n: name, d: new Date().toISOString().slice(0, 10) };
-        store.set(KEYS.best, best);
-        submitRecord(presetKey, time);
-        closeDialog();
+        commit();
+        closeDialog(true);
       };
       ok.addEventListener('click', save);
       if (nameInput) nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
       foot.appendChild(ok);
       body.append(foot);
       if (nameInput) setTimeout(() => { nameInput.focus(); nameInput.select(); }, 0);
-    });
+    }, commit);
   }
 
   /* ---------- 右侧全站英雄榜 ---------- */

@@ -64,6 +64,7 @@ const els = {
 /* ---------- 运行期状态 ---------- */
 let mode = 'encrypt';        // encrypt | decrypt
 let busy = false;
+let runToken = 0;
 let animation = null;        // 派生密钥进度动画句柄
 let keyCache = null;         // { ck, material } —— 同一密钥不重复派生
 
@@ -141,8 +142,11 @@ async function deriveKey(password, alg, kdfName, salt) {
     /* 直接取密钥字节，不足 32 补零、超出截断。
        互通性最好，但短密钥强度弱 —— 界面上已给出提示。 */
     const raw = enc.encode(password);
+    if (raw.length > 32) {
+      throw new Error('raw 模式最多支持 32 字节密钥；请缩短密钥或改用 PBKDF2 / SHA-256。');
+    }
     const buf = new Uint8Array(32);
-    buf.set(raw.subarray(0, 32));
+    buf.set(raw);
     return crypto.subtle.importKey('raw', buf, { name: alg }, false, ['encrypt', 'decrypt']);
   }
 
@@ -348,6 +352,7 @@ function randomKey() {
 
 async function run() {
   if (busy) return;
+  const token = ++runToken;
 
   const password = els.key.value;
   const text = els.input.value;
@@ -419,6 +424,7 @@ async function run() {
   busy = true;
   els.run.setAttribute('aria-busy', 'true');
   const originalLabel = els.run.textContent;
+  els.run.dataset.idleLabel = originalLabel;
   els.run.textContent = mode === 'encrypt' ? '加密中…' : '解密中…';
   setStatus('', '正在派生密钥…');
   if (mode === 'encrypt' || !salt) startAnimation();
@@ -428,9 +434,11 @@ async function run() {
     if (!iv) iv = crypto.getRandomValues(new Uint8Array(IV_LEN[alg]));
 
     const key = await getKey(password, alg, kdfName, salt);
+    if (token !== runToken) return;
 
     if (mode === 'encrypt') {
       const buf = await crypto.subtle.encrypt({ name: alg, iv }, key, enc.encode(text));
+      if (token !== runToken) return;
       const bytes = new Uint8Array(buf);
 
       /* 密文一律带信封前缀：算法 / 派生方式 / 盐 / IV 都写在里面，
@@ -444,6 +452,7 @@ async function run() {
       els.copy.focus();
     } else {
       const buf = await crypto.subtle.decrypt({ name: alg, iv }, key, data);
+      if (token !== runToken) return;
       const plain = dec.decode(buf);
       els.output.value = plain;
       setStatus('ok', `✓ 解密成功 — 原文 ${plain.length} 字`);
@@ -451,6 +460,7 @@ async function run() {
       els.copy.focus();
     }
   } catch (e) {
+    if (token !== runToken) return;
     /* GCM 校验失败会抛 OperationError；CBC 解密失败多半是填充错误 */
     if (mode === 'decrypt') {
       setStatus('err', '解密失败 —— 密钥不对，或密文被改动 / 复制不完整');
@@ -460,10 +470,12 @@ async function run() {
     els.output.value = '';
     els.outputMeta.textContent = '等待生成';
   } finally {
-    stopAnimation();
-    busy = false;
-    els.run.removeAttribute('aria-busy');
-    els.run.textContent = originalLabel;
+    if (token === runToken) {
+      stopAnimation();
+      busy = false;
+      els.run.removeAttribute('aria-busy');
+      els.run.textContent = originalLabel;
+    }
   }
 }
 
@@ -565,6 +577,11 @@ els.swap.addEventListener('click', () => {
 });
 
 els.clear.addEventListener('click', () => {
+  runToken++;
+  stopAnimation();
+  busy = false;
+  els.run.removeAttribute('aria-busy');
+  els.run.textContent = els.run.dataset.idleLabel || (mode === 'encrypt' ? '加密' : '解密');
   els.input.value = '';
   els.output.value = '';
   els.key.value = '';

@@ -310,6 +310,19 @@
 
     @media (max-width: 560px) {
       .seg-wrap { flex-direction: column; align-items: stretch; }
+      .seg-wrap .seg {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 4px;
+        padding: 4px;
+      }
+      .seg-wrap .seg__btn {
+        min-width: 0;
+        white-space: normal;
+        line-height: 1.25;
+        padding: 8px 6px;
+      }
       .seg-step { text-align: center; }
       .day-card__head { flex-direction: column; align-items: flex-start; gap: 6px; }
       .on-join-row { flex-direction: column; align-items: stretch; }
@@ -364,7 +377,7 @@
               <div class="field" style="flex:1.2">
                 <label class="field__label" for="onJoinCode">加入房间</label>
                 <div class="on-join-row">
-                  <input class="input" id="onJoinCode" maxlength="6" placeholder="输入班长发的房间码" style="text-transform:uppercase" autocapitalize="characters">
+                  <input class="input" id="onJoinCode" maxlength="32" placeholder="输入班长发的房间码" style="text-transform:uppercase" autocapitalize="characters">
                   <button class="btn btn--primary" id="onJoin" type="button">进入房间</button>
                 </div>
                 <span class="field__hint">或直接打开班长发的加入链接，会自动进入房间。</span>
@@ -428,7 +441,10 @@
 
             <div class="callout callout--info" id="onResultBanner" hidden style="margin-top:14px">
               <span>📋</span>
-              <div><b>分配结果已发布</b>（<span id="onResultAt"></span>）—— <a href="#online" id="onResultToggle" style="color:inherit">展开 / 收起</a></div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span><b>分配结果已发布</b>（<span id="onResultAt"></span>）—— <a href="#online" id="onResultToggle" style="color:inherit">展开 / 收起</a></span>
+                <button class="btn btn--ghost btn--sm" id="onClearResult" type="button" hidden>清除结果</button>
+              </div>
             </div>
             <div id="onResultBox" hidden style="margin-top:14px"></div>
 
@@ -728,7 +744,7 @@
   <noscript>
     <div class="ns-banner">此工具需要 JavaScript 才能生成与解析分享码。</div>
   </noscript>
-  <script type="module" src="online.js?v=3"></script>
+  <script type="module" src="online.js?v=4"></script>
   <script>
   (() => {
     'use strict';
@@ -769,6 +785,22 @@
       if (!d || d.v !== 1) throw new Error('分享码版本不支持');
       return d;
     }
+    function sanitizeRoom(d) {
+      if (!d || typeof d !== 'object') throw new Error('房间数据无效');
+      const k = String(d.k || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,8}$/.test(k)) throw new Error('房间码格式无效');
+      const s = String(d.s || ''), e = String(d.e || '');
+      if (!isISO(s) || !isISO(e)) throw new Error('房间日期无效');
+      const dates = dateRange(s, e);
+      if (!dates.length || dates.length > MAX_DAYS) throw new Error('日期范围无效');
+      const q = Number(d.q);
+      if (!Number.isInteger(q) || q < 1 || q > 99) throw new Error('每日名额必须是 1–99 的整数');
+      const w = Array.from({ length: REASONS.length }, (_, i) => {
+        const n = Number(d.w?.[i]);
+        return Number.isFinite(n) ? Math.max(0, Math.min(99, Math.trunc(n))) : DEF_W[i];
+      });
+      return { k, s, e, q, w, dates };
+    }
     const encodeRoom = (r) => PREFIX + b64e({ v: 1, k: r.k, s: r.s, e: r.e, q: r.q, w: r.w });
     const encodeSub = (s) => PREFIX + b64e({
       v: 1, k: s.k, n: s.n, a: s.a, d: s.d, p: s.p, g: s.g, x: s.x || '', t: s.t
@@ -807,7 +839,10 @@
     };
 
     /* ================= 状态 ================= */
-    let room = loadJSON(K_ROOM, null);   // {k,s,e,q,w,dates}
+    let room = (() => {
+      try { return sanitizeRoom(loadJSON(K_ROOM, null)); }
+      catch { return null; }
+    })();   // {k,s,e,q,w,dates}
     let subs = loadJSON(K_SUBS, []);     // [{k,n,a:[idx],d,p,g,x,t}]
     let result = null;
     let allowFill = true;
@@ -1051,9 +1086,7 @@
     $('btnLoadInvite').addEventListener('click', () => {
       try {
         const d = parseCode($('inviteIn').value);
-        if (!d.k || !isISO(d.s) || !isISO(d.e) || !(d.q >= 1)) throw new Error('邀请码内容不完整');
-        room = { k: d.k, s: d.s, e: d.e, q: d.q, w: Array.isArray(d.w) ? d.w : [5, 3, 2, 1], dates: dateRange(d.s, d.e) };
-        if (!room.dates.length) throw new Error('日期范围无效');
+        room = sanitizeRoom(d);
         saveJSON(K_ROOM, room);
         $('inviteIn').value = '';
         renderJoin();
@@ -1422,9 +1455,9 @@
     /* ================= 初始化 ================= */
     function initDates() {
       const today = new Date();
-      const iso = (d) => d.toISOString().slice(0, 10);
-      const s = new Date(today.getTime());
-      const e = new Date(today.getTime() + 6 * 86400000);
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const s = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const e = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
       $('dStart').value = room ? room.s : iso(s);
       $('dEnd').value = room ? room.e : iso(e);
     }
@@ -1435,11 +1468,9 @@
       if (c) {
         try {
           const d = parseCode(c);
-          if (d.k && isISO(d.s) && isISO(d.e)) {
-            room = { k: d.k, s: d.s, e: d.e, q: d.q, w: d.w, dates: dateRange(d.s, d.e) };
-            saveJSON(K_ROOM, room);
-            $('inviteIn').value = c;
-          }
+          room = sanitizeRoom(d);
+          saveJSON(K_ROOM, room);
+          $('inviteIn').value = c;
         } catch { /* 忽略非法参数 */ }
       }
       initDates();

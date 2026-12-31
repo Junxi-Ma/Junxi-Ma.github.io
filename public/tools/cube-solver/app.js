@@ -1158,7 +1158,7 @@ async function doSolve() {
 
   let result;
   try {
-    result = solve(canonical, { timeoutMs: 60000 });
+    result = await solveInWorker(canonical, { timeoutMs: 60000 });
   } catch (error) {
     solverBusy = false;
     inputError = error.message || String(error);
@@ -1182,6 +1182,46 @@ async function doSolve() {
   inputError = '';
   renderMoveList();
   await enterSolveMode();
+}
+
+let solverWorker = null;
+let solverJobId = 0;
+
+function solveInWorker(facelets, opts) {
+  if (typeof Worker === "undefined") {
+    return Promise.resolve().then(() => solve(facelets, opts));
+  }
+  if (!solverWorker) {
+    solverWorker = new Worker(new URL("./solver-worker.js", import.meta.url), {
+      type: "module",
+    });
+  }
+  const worker = solverWorker;
+  const id = ++solverJobId;
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+    };
+    const onMessage = (event) => {
+      if (event.data?.id !== id) return;
+      cleanup();
+      if (event.data.error) {
+        const error = new Error(event.data.error.message || "求解失败");
+        error.code = event.data.error.code || "";
+        reject(error);
+        return;
+      }
+      resolve(event.data.result);
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error("求解线程异常，请刷新页面后重试"));
+    };
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
+    worker.postMessage({ id, facelets, opts });
+  });
 }
 
 async function enterSolveMode() {

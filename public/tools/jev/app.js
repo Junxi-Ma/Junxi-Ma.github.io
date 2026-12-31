@@ -364,6 +364,7 @@
     isRunning: false,
     toastTimer: 0,
     runController: null,
+    runToken: 0,
     sessionId:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? `jev-${crypto.randomUUID()}`
@@ -548,7 +549,6 @@
       button.type = 'button';
       button.className = 'jv-scenario';
       button.dataset.scenario = scenario.id;
-      button.setAttribute('role', 'listitem');
       button.setAttribute('aria-pressed', scenario.id === runtime.activeId ? 'true' : 'false');
 
       const top = document.createElement('span');
@@ -579,6 +579,12 @@
   function selectScenario(id, options = {}) {
     if (!SCENARIOS.some((s) => s.id === id)) return;
     const changed = runtime.activeId !== id;
+    if (changed && runtime.runController) {
+      runtime.runToken += 1;
+      runtime.runController.abort();
+      runtime.runController = null;
+      setRunning(false);
+    }
     runtime.activeId = id;
     saveStore();
 
@@ -968,11 +974,13 @@
     }
 
     const pendingKey = $('api-key-input').value.trim();
+    const provider = $('provider-select').value;
+    const endpointChanged = provider !== runtime.settings.provider || endpoint !== runtime.settings.endpoint;
     runtime.settings = {
-      provider: $('provider-select').value,
+      provider,
       endpoint,
       model,
-      apiKey: pendingKey || runtime.settings.apiKey,
+      apiKey: pendingKey || (endpointChanged ? '' : runtime.settings.apiKey),
       threshold: Number($('threshold-input').value) / 100,
       longContext: $('long-context-input').checked,
     };
@@ -1015,7 +1023,9 @@
   async function testConnection() {
     const status = $('connect-status');
     const endpoint = $('endpoint-input').value.trim();
-    const key = $('api-key-input').value.trim() || runtime.settings.apiKey;
+    const provider = $('provider-select').value;
+    const endpointChanged = provider !== runtime.settings.provider || endpoint !== runtime.settings.endpoint;
+    const key = $('api-key-input').value.trim() || (endpointChanged ? '' : runtime.settings.apiKey);
     const modelsUrl = deriveModelsUrl(endpoint);
 
     status.className = 'jv-connect-status';
@@ -1118,6 +1128,8 @@
 
   async function runJudge() {
     if (runtime.isRunning) return;
+    const runToken = ++runtime.runToken;
+    const scenarioId = runtime.activeId;
     const text = $('material').value.trim();
 
     if (!text) {
@@ -1158,8 +1170,9 @@
     $('copy-result').disabled = true;
 
     const started = performance.now();
-    runtime.runController = new AbortController();
-    const timer = setTimeout(() => runtime.runController.abort(), 90000);
+    const controller = new AbortController();
+    runtime.runController = controller;
+    const timer = setTimeout(() => controller.abort(), 90000);
 
     try {
       const headers = {
@@ -1184,7 +1197,7 @@
         method: 'POST',
         headers,
         body: JSON.stringify(request),
-        signal: runtime.runController.signal,
+        signal: controller.signal,
       });
       const textBody = await response.text();
       let data = null;
@@ -1203,6 +1216,7 @@
       if (!data || !data.answers || typeof data.answers !== 'object') {
         throw new Error('接口返回成功，但响应中没有 answers 字段。');
       }
+      if (runToken !== runtime.runToken || runtime.activeId !== scenarioId) return;
 
       const duration = Math.round(performance.now() - started);
       runtime.lastResult = {
@@ -1217,6 +1231,7 @@
       $('result-status').textContent = `完成 · ${duration} ms`;
       $('copy-result').disabled = false;
     } catch (error) {
+      if (runToken !== runtime.runToken) return;
       const aborted = error?.name === 'AbortError';
       const status = error?.status || 0;
       const message = aborted ? '请求超过 90 秒仍未完成。' : error?.message || String(error);
@@ -1228,8 +1243,8 @@
       $('result-status').textContent = aborted ? '超时' : '失败';
     } finally {
       clearTimeout(timer);
-      runtime.runController = null;
-      setRunning(false);
+      if (runtime.runController === controller) runtime.runController = null;
+      if (runToken === runtime.runToken) setRunning(false);
     }
   }
 

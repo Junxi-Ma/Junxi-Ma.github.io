@@ -53,3 +53,6 @@ tmp/pnpm-cache/
 tmp/*.log
 tmp/build-*/
 
+# 军训学生名单与逐人祝福：私密资料，仅保存在本机
+docs/junxun/private/
+

@@ -16,6 +16,7 @@ import {
   createRound,
   getBuiltinTemplates,
   getRolePreset,
+  hasVoteData,
   normalizeState,
   outcomeText,
   roleCountTotal,
@@ -227,4 +228,15 @@ test("克隆与备份归一化保留归档、自定义模板和投票", () => {
 	assert.equal(normalized.customTemplates[0].name, "九人圆桌");
 	assert.equal(normalized.current.rounds[0].note, "测试备注");
 	assert.equal(normalized.archives[0].game.assignments && true, true);
+});
+
+test("已发牌但尚未创建投票轮时也视为存在需要确认的进度", () => {
+	const game = createGame(1_700_000_000_000);
+	game.players.forEach((player, index) => {
+		player.name = `玩家${index + 1}`;
+	});
+	assert.equal(hasVoteData(game), false);
+	assignRoles(game, () => 0);
+	assert.equal(game.rounds.length, 0);
+	assert.equal(hasVoteData(game), true);
 });

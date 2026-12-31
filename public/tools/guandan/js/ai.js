@@ -96,7 +96,7 @@ function gdDecompose(hand, level) {
       if (c.type === 'single' && (si < 0 || c.main < combos[si].main)) si = i;
     });
     if (si >= 0) {
-      combos[si] = gdMkCombo('pair', combos[si].cards.concat(wc), gdRankPower(level, level));
+      combos[si] = gdMkCombo('pair', combos[si].cards.concat(wc), combos[si].main);
     } else {
       combos.push(gdMkCombo('single', [wc], gdRankPower(level, level)));
     }

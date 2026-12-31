@@ -155,9 +155,7 @@ const textData = Array.isArray(text) ? JSON.stringify(text) : text;
 
   // 初始化所有打字机效果
   function runInitWithDelay() {
-    initTypewriterElements();
-    // 兼容 banner 显隐晚于内容替换的场景
-    setTimeout(initTypewriterElements, 220);
+    requestAnimationFrame(initTypewriterElements);
   }
 
   // 防止 Swup 切页重跑脚本时重复注册监听器/hooks（runInitWithDelay 由下方一次性监听器在切页时触发）
@@ -169,16 +167,8 @@ const textData = Array.isArray(text) ? JSON.stringify(text) : text;
       runInitWithDelay();
     }
 
-    // 支持页面切换时重新初始化（兼容不同 swup 事件名）
-    document.addEventListener("swup:contentReplaced", runInitWithDelay);
-    document.addEventListener("swup:content:replace", runInitWithDelay);
-    document.addEventListener("swup:page:view", runInitWithDelay);
-
-    // swup hooks（若可用）
-    if (typeof window !== "undefined" && window.swup?.hooks) {
-      window.swup.hooks.on("content:replace", runInitWithDelay);
-      window.swup.hooks.on("page:view", runInitWithDelay);
-    }
+    // Astro/Swup 统一页面生命周期只触发一次，避免同一元素被重复销毁重建。
+    document.addEventListener("astro:page-load", runInitWithDelay);
   }
 </script>
 

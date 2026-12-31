@@ -473,6 +473,9 @@ const UI = {
   moveCardTo(id, colIdx, index, newCol) {
     const loc = this.locateCard(id);
     if (!loc) return;
+    const sameCol = !newCol && loc.ci === colIdx;
+    let targetIndex = index;
+    if (sameCol && loc.ii < targetIndex) targetIndex--;
     const [card] = this.handCols[loc.ci].splice(loc.ii, 1);
     if (!this.handCols[loc.ci].length) {
       this.handCols.splice(loc.ci, 1);
@@ -484,7 +487,7 @@ const UI = {
       const col = this.handCols[colIdx];
       if (!col) { this.handCols.push([card]); return; }
       // 同列内移动时，若原位置在目标位置之前，index 需修正
-      col.splice(Math.min(index, col.length), 0, card);
+      col.splice(Math.min(targetIndex, col.length), 0, card);
     }
   },
 

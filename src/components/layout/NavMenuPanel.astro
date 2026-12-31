@@ -378,6 +378,9 @@ const navTitle = siteConfig.navbar.title || siteConfig.title;
 </style>
 
 <script>
+    const navMenuWindow = window as Window & { __navMenuPanelInit?: boolean };
+    if (!navMenuWindow.__navMenuPanelInit) {
+    navMenuWindow.__navMenuPanelInit = true;
     document.addEventListener("DOMContentLoaded", () => {
         const mobileDropdowns = document.querySelectorAll("[data-mobile-dropdown]");
         mobileDropdowns.forEach((dropdown) => {
@@ -448,5 +451,6 @@ const navTitle = siteConfig.navbar.title || siteConfig.title;
             submenu.inert = !isExpanded;
             submenu.setAttribute("aria-hidden", (!isExpanded).toString());
         }
+    }
     }
 </script>

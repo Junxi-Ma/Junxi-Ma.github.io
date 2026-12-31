@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#F8F6F0">
 <title>军训专属祝福 · Michael</title>
@@ -753,6 +753,15 @@ button{font-family:inherit;}
 }
 .alert-msg{font-size:15.5px;line-height:2;letter-spacing:.05em;color:var(--ink-2);}
 .alert-box .btn{margin-top:24px;height:46px;font-size:15px;}
+.admin-login-box{max-width:360px;text-align:left;}
+.admin-login-box h3{font-size:18px;line-height:1.6;letter-spacing:.12em;text-align:center;color:var(--ink);}
+.admin-login-box .admin-login-sub{margin:8px 0 20px;text-align:center;font-family:var(--font-kai);font-size:13px;color:var(--ink-3);}
+.admin-login-box .field-sm{margin-bottom:12px;}
+.admin-login-error{min-height:20px;margin:2px 0 4px;font-size:12.5px;line-height:1.6;color:#A24F43;}
+.admin-login-actions{display:flex;gap:10px;margin-top:8px;}
+.admin-login-actions .btn{flex:1;margin-top:0;}
+.admin-who{margin-left:auto;font-size:12.5px;color:var(--ink-3);white-space:nowrap;}
+.admin-logout{border:0;background:transparent;padding:4px 0 4px 10px;font-size:12px;color:#8A5B52;cursor:pointer;}
 
 /* ---------- 轻提示 / 加载 ---------- */
 .toast{
@@ -976,6 +985,7 @@ button{font-family:inherit;}
       返回
     </button>
     <span class="admin-who" id="adminWho"></span>
+    <button id="adminLogout" class="admin-logout" type="button">退出</button>
   </div>
 
   <div class="wall-head">
@@ -1061,6 +1071,22 @@ button{font-family:inherit;}
 </div>
 
 <!-- ======================= 提示弹窗 ======================= -->
+<div id="adminLoginModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="adminLoginTitle">
+  <div class="alert-box admin-login-box">
+    <h3 id="adminLoginTitle">管理员登录</h3>
+    <p class="admin-login-sub">使用 Supabase 管理员账号验证身份</p>
+    <input id="adminEmail" class="field field-sm" type="email" autocomplete="username"
+           placeholder="管理员邮箱" spellcheck="false">
+    <input id="adminPassword" class="field field-sm" type="password" autocomplete="current-password"
+           placeholder="密码">
+    <p id="adminLoginError" class="admin-login-error" role="alert"></p>
+    <div class="admin-login-actions">
+      <button id="adminLoginCancel" class="btn btn-ghost" type="button">取消</button>
+      <button id="adminLoginSubmit" class="btn btn-primary" type="button">验证并进入</button>
+    </div>
+  </div>
+</div>
+
 <div id="alertModal" class="modal" role="dialog" aria-modal="true">
   <div class="alert-box">
     <div class="alert-icon" id="alertIcon"></div>
@@ -1214,6 +1240,10 @@ const PINNED_MESSAGES = [];
 
   var alertModal = $('alertModal'), alertMsg = $('alertMsg'), alertOk = $('alertOk');
   var toastEl = $('toast'), loadingEl = $('loading'), loadingText = $('loadingText');
+  var adminLoginModal = $('adminLoginModal'), adminEmail = $('adminEmail');
+  var adminPassword = $('adminPassword'), adminLoginError = $('adminLoginError');
+  var adminLoginSubmit = $('adminLoginSubmit'), adminLoginCancel = $('adminLoginCancel');
+  var adminLogout = $('adminLogout');
 
   var msgName = $('msgName'), msgText = $('msgText'), postBtn = $('postBtn');
   var storeHint = $('storeHint'), wallList = $('wallList');
@@ -1230,6 +1260,8 @@ const PINNED_MESSAGES = [];
   var adminIdx = null;          // null = 访客
   var adminWhoEl = $('adminWho');
   function isAdmin() { return adminIdx !== null; }
+  var adminAuthSession = null;
+  var pendingAdminIdx = null;
 
   /* ---------- 寄语 / 信件 的线上覆盖内容（管理员改动） ---------- */
   var siteOverrides = {};       // key -> value，如 'bless:0:张小明'、'letter:0'
@@ -1247,7 +1279,9 @@ const PINNED_MESSAGES = [];
     var LS_KEY = 'grad_wall_v1';
 
     function hdrs(extra) {
-      var h = { 'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' };
+      var token = adminAuthSession && adminAuthSession.access_token
+        ? adminAuthSession.access_token : key;
+      var h = { 'apikey': key, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
       for (var k in extra) { if (extra.hasOwnProperty(k)) h[k] = extra[k]; }
       return h;
     }
@@ -1282,6 +1316,12 @@ const PINNED_MESSAGES = [];
     if (!isCloud) {
       return {
         mode: 'local',
+        lookupStudent: function (name) {
+          return Promise.resolve(findStudent(name));
+        },
+        loadStudents: function () {
+          return Promise.resolve(students.slice());
+        },
         list: function () {
           var d = lsRead();
           d.posts.sort(sortDesc);
@@ -1368,6 +1408,22 @@ const PINNED_MESSAGES = [];
 
     return {
       mode: 'cloud',
+      lookupStudent: function (name) {
+        return api('rpc/junxun_lookup_student', {
+          method: 'POST',
+          body: JSON.stringify({ p_name: name })
+        }).catch(function () { return null; });
+      },
+      loadStudents: function () {
+        return api('rpc/junxun_admin_list_students', {
+          method: 'POST',
+          body: '{}'
+        }).then(function (rows) {
+          return (rows || []).map(function (r) {
+            return { name: r.name, blessing: r.blessing || '', blessing2: r.blessing2 || '' };
+          });
+        });
+      },
       list: function () {
         // 逐级退回：pinned / has_photo 这两列若数据库还没加，也不影响留言墙使用
         var base = 'id,name,content,likes,created_at';
@@ -1862,52 +1918,59 @@ const PINNED_MESSAGES = [];
       // 管理员通道：输入 001 / 002
       var code = raw.replace(/\s/g, '');
       if (CONFIG.admins && Object.prototype.hasOwnProperty.call(CONFIG.admins, code)) {
-        enterAdmin(CONFIG.admins[code]);
+        requestAdminLogin(CONFIG.admins[code]);
         return;
       }
 
-      var s = findStudent(raw);
-      if (!s) { showAlert('未找到你的专属祝福，请核对姓名。'); return; }
-      blessName.textContent = s.name;
-      // 两封祝福（教官一 / 教官二），各一段
-      blessBody.innerHTML = '';
-      var pairs = [
-        { from: senderName(0), text: s.blessing },
-        { from: senderName(1), text: s.blessing2 }
-      ];
-      pairs.forEach(function (p) {
-        if (!trim(p.text || '')) return;
-        var div = document.createElement('div');
-        div.className = 'bless-block';
-        var from = document.createElement('p');
-        from.className = 'bless-from';
-        from.textContent = p.from;
-        var txt = document.createElement('p');
-        txt.className = 'blessing-text';
-        txt.innerHTML = emjHtml(p.text);   // 表情用彩色表情字体渲染
-        div.appendChild(from);
-        div.appendChild(txt);
-        blessBody.appendChild(div);
+      return Promise.resolve(Store.lookupStudent(raw)).then(function (s) {
+        if (!s) { showAlert('未找到你的专属祝福，请核对姓名。'); return; }
+        var o1 = siteOverrides[blessKey(0, s.name)];
+        var o2 = siteOverrides[blessKey(1, s.name)];
+        if (o1 != null) s.blessing = o1;
+        if (o2 != null) s.blessing2 = o2;
+        blessName.textContent = s.name;
+        // 两封祝福（教官一 / 教官二），各一段
+        blessBody.innerHTML = '';
+        var pairs = [
+          { from: senderName(0), text: s.blessing },
+          { from: senderName(1), text: s.blessing2 }
+        ];
+        pairs.forEach(function (p) {
+          if (!trim(p.text || '')) return;
+          var div = document.createElement('div');
+          div.className = 'bless-block';
+          var from = document.createElement('p');
+          from.className = 'bless-from';
+          from.textContent = p.from;
+          var txt = document.createElement('p');
+          txt.className = 'blessing-text';
+          txt.innerHTML = emjHtml(p.text);   // 表情用彩色表情字体渲染
+          div.appendChild(from);
+          div.appendChild(txt);
+          blessBody.appendChild(div);
+        });
+        if (!trim(msgName.value)) msgName.value = s.name;   // 留言时自动带上名字
+        go('blessing');
+        setTimeout(function () {
+          playRise([document.querySelector('.bless-hero .who'), blessCard, blessActions].filter(Boolean));
+        }, 200);
+        // 写下名字、翻开祝福时，两块便签依次浮现
+        setTimeout(function () {
+          var blocks = blessBody.querySelectorAll('.bless-block');
+          if (reduceMotion || !blocks.length) return;
+          var k;
+          for (k = 0; k < blocks.length; k++) {
+            blocks[k].classList.remove('bless-in');
+          }
+          void blessBody.offsetWidth;
+          for (k = 0; k < blocks.length; k++) {
+            blocks[k].style.animationDelay = (k * 130) + 'ms';
+            blocks[k].classList.add('bless-in');
+          }
+        }, 320);
+      }).catch(function () {
+        showAlert('查询失败，请检查网络后再试。');
       });
-      if (!trim(msgName.value)) msgName.value = s.name;   // 留言时自动带上名字
-      go('blessing');
-      setTimeout(function () {
-        playRise([document.querySelector('.bless-hero .who'), blessCard, blessActions].filter(Boolean));
-      }, 200);
-      // 写下名字、翻开祝福时，两块便签依次浮现
-      setTimeout(function () {
-        var blocks = blessBody.querySelectorAll('.bless-block');
-        if (reduceMotion || !blocks.length) return;
-        var k;
-        for (k = 0; k < blocks.length; k++) {
-          blocks[k].classList.remove('bless-in');
-        }
-        void blessBody.offsetWidth;
-        for (k = 0; k < blocks.length; k++) {
-          blocks[k].style.animationDelay = (k * 130) + 'ms';
-          blocks[k].classList.add('bless-in');
-        }
-      }, 320);
     });
   }
 
@@ -2533,6 +2596,153 @@ const PINNED_MESSAGES = [];
      管理端：001 / 002 登录，管理留言 + 实时改寄语和信
      ========================================================== */
   var lettersRaw = [null, null];   // 每封信的原始文本（[标签] 格式），供管理员直接编辑
+  var ADMIN_SESSION_KEY = 'grad_admin_session_v1';
+
+  function adminFetch(path, token, body) {
+    var url = String(CONFIG.supabaseUrl || '').replace(/\/+$/, '');
+    var headers = {
+      'apikey': CONFIG.supabaseKey,
+      'Content-Type': 'application/json'
+    };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return fetch(url + path, {
+      method: 'POST',
+      headers: headers,
+      body: body == null ? undefined : JSON.stringify(body)
+    }).then(function (r) {
+      return r.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+        if (!r.ok) {
+          var msg = data && (data.error_description || data.msg || data.message || data.error);
+          var err = new Error(msg || ('请求失败（HTTP ' + r.status + '）'));
+          err.status = r.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function verifyAdminToken(token) {
+    return adminFetch('/rest/v1/rpc/is_admin', token, {}).then(function (ok) {
+      if (ok !== true) throw new Error('当前账号没有管理员权限');
+      return true;
+    });
+  }
+
+  function clearAdminSession() {
+    adminAuthSession = null;
+    try { sessionStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {}
+  }
+
+  function requestAdminLogin(idx) {
+    if (Store.mode !== 'cloud') { enterAdmin(idx); return; }
+    if (adminAuthSession && adminAuthSession.access_token &&
+        (!adminAuthSession.expires_at || adminAuthSession.expires_at > Date.now() + 15000)) {
+      verifyAdminToken(adminAuthSession.access_token).then(function () {
+        enterAdmin(idx);
+      }).catch(function () {
+        clearAdminSession();
+        openAdminLogin(idx);
+      });
+      return;
+    }
+    clearAdminSession();
+    openAdminLogin(idx);
+  }
+
+  function openAdminLogin(idx) {
+    pendingAdminIdx = idx;
+    adminEmail.value = '';
+    adminPassword.value = '';
+    adminLoginError.textContent = '';
+    adminLoginSubmit.disabled = false;
+    adminLoginSubmit.textContent = '验证并进入';
+    openModal(adminLoginModal);
+    setTimeout(function () { try { adminEmail.focus(); } catch (e) {} }, 80);
+  }
+
+  function submitAdminLogin() {
+    var email = trim(adminEmail.value);
+    var pass = adminPassword.value;
+    if (!email || emailPatternFail(email)) {
+      adminLoginError.textContent = '请填写正确的管理员邮箱';
+      try { adminEmail.focus(); } catch (e) {}
+      return;
+    }
+    if (!pass) {
+      adminLoginError.textContent = '请输入密码';
+      try { adminPassword.focus(); } catch (e) {}
+      return;
+    }
+    adminLoginError.textContent = '';
+    adminLoginSubmit.disabled = true;
+    adminLoginSubmit.textContent = '验证中…';
+    adminFetch('/auth/v1/token?grant_type=password', '', { email: email, password: pass })
+      .then(function (auth) {
+        if (!auth || !auth.access_token) throw new Error('登录响应缺少访问令牌');
+        return verifyAdminToken(auth.access_token).then(function () {
+          return auth;
+        });
+      })
+      .then(function (auth) {
+        var session = {
+          access_token: auth.access_token,
+          refresh_token: auth.refresh_token || '',
+          expires_at: auth.expires_at
+            ? Number(auth.expires_at) * 1000
+            : Date.now() + (Number(auth.expires_in) || 3600) * 1000,
+          adminIdx: pendingAdminIdx
+        };
+        adminAuthSession = session;
+        try { sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session)); } catch (e) {}
+        var idx = pendingAdminIdx;
+        pendingAdminIdx = null;
+        adminPassword.value = '';
+        closeModal(adminLoginModal);
+        enterAdmin(idx);
+      })
+      .catch(function (err) {
+        var msg = String(err && err.message || '');
+        if (/invalid login credentials/i.test(msg)) msg = '邮箱或密码不正确';
+        else if (/rate limit/i.test(msg)) msg = '尝试过于频繁，请稍后再试';
+        adminLoginError.textContent = msg || '管理员验证失败';
+        adminLoginSubmit.disabled = false;
+        adminLoginSubmit.textContent = '验证并进入';
+      });
+  }
+
+  function emailPatternFail(value) {
+    return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  function restoreAdminSession() {
+    if (Store.mode !== 'cloud') return Promise.resolve(false);
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY) || 'null'); } catch (e) {}
+    if (!saved || !saved.access_token || !saved.expires_at || Number(saved.expires_at) <= Date.now() + 15000) {
+      clearAdminSession();
+      return Promise.resolve(false);
+    }
+    return verifyAdminToken(saved.access_token).then(function () {
+      adminAuthSession = saved;
+      enterAdmin(saved.adminIdx === 1 ? 1 : 0);
+      return true;
+    }).catch(function () {
+      clearAdminSession();
+      return false;
+    });
+  }
+
+  function logoutAdmin() {
+    clearAdminSession();
+    adminIdx = null;
+    stack = ['home'];
+    pushed = 0;
+    applyView('home', 'back');
+    showToast('已退出管理员账号');
+  }
 
   // 内置信件对象 → [标签] 原始文本
   function lettersToRaw(L) {
@@ -2575,19 +2785,37 @@ const PINNED_MESSAGES = [];
     adminIdx = idx;
     var nm = senderName(idx);
     adminWhoEl.textContent = '已登录：' + nm;
-    showToast('已进入' + nm + '的管理端');
-    renderAdminList();
-    buildBlessPicker();
-    buildLetterPicker();
-    go('admin');
-    switchAdminTab('wall');
-    // 管理员可能是直接输入 001 进来的，此时留言一次都还没拉过，
-    // 管理列表会显示「还没有留言」。这里补一次拉取，并在完成后刷新管理列表。
-    if (!wallLoaded) {
-      wallLoaded = true;
-      showLoading('正在载入留言…');
-      Promise.resolve(loadWall()).then(hideLoading, hideLoading);
+    adminLogout.classList.toggle('hidden', Store.mode !== 'cloud');
+    var ready = Promise.resolve();
+    if (Store.mode === 'cloud' && Store.loadStudents) {
+      showLoading('正在验证并载入管理员数据…');
+      ready = Store.loadStudents().then(function (rows) {
+        if (rows && rows.length) students = rows;
+        applyOverrides();
+      }).catch(function (err) {
+        clearAdminSession();
+        adminIdx = null;
+        hideLoading();
+        showAlert('管理员数据载入失败：' + (err && err.message ? err.message : '请重新登录'));
+        throw err;
+      });
     }
+    ready.then(function () {
+      hideLoading();
+      showToast('已进入' + nm + '的管理端');
+      renderAdminList();
+      buildBlessPicker();
+      buildLetterPicker();
+      go('admin');
+      switchAdminTab('wall');
+      // 管理员可能是直接输入 001 进来的，此时留言一次都还没拉过，
+      // 管理列表会显示「还没有留言」。这里补一次拉取，并在完成后刷新管理列表。
+      if (!wallLoaded) {
+        wallLoaded = true;
+        showLoading('正在载入留言…');
+        Promise.resolve(loadWall()).then(hideLoading, hideLoading);
+      }
+    }).catch(function () {});
   }
 
   function renderAdminList() {
@@ -2938,6 +3166,33 @@ const PINNED_MESSAGES = [];
   }
 
   /* ---------- 管理端事件 ---------- */
+  adminLoginSubmit.addEventListener('click', submitAdminLogin);
+  adminLoginCancel.addEventListener('click', function () {
+    pendingAdminIdx = null;
+    adminPassword.value = '';
+    closeModal(adminLoginModal);
+  });
+  adminLoginModal.addEventListener('click', function (e) {
+    if (e.target === adminLoginModal) {
+      pendingAdminIdx = null;
+      adminPassword.value = '';
+      closeModal(adminLoginModal);
+    }
+  });
+  adminEmail.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      e.preventDefault();
+      try { adminPassword.focus(); } catch (err) {}
+    }
+  });
+  adminPassword.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      e.preventDefault();
+      submitAdminLogin();
+    }
+  });
+  adminLogout.addEventListener('click', logoutAdmin);
+
   Array.prototype.forEach.call(document.querySelectorAll('.admin-tab'), function (b) {
     b.addEventListener('click', function () { switchAdminTab(b.getAttribute('data-tab')); });
   });
@@ -3004,9 +3259,11 @@ const PINNED_MESSAGES = [];
   applyView('home', 'none');
   stack = ['home'];
 
-  var dataLoadPromise = loadDataFile();  // 异步读取名单（xlsx → csv → 空），并记录 Promise 供查询等待
   var lettersLoadPromise = loadLetterFiles();  // 异步读取两封信的 txt，失败自动回退内置文本
   var siteDataPromise = Store.loadSiteData();  // 管理员在线上改过的寄语 / 信件
+  var dataLoadPromise = Store.mode === 'cloud'
+    ? Promise.all([lettersLoadPromise, siteDataPromise])
+    : loadDataFile();
 
   // 名单 + 信件 + 线上覆盖都就绪后，套用管理员的改动
   Promise.all([dataLoadPromise, lettersLoadPromise, siteDataPromise]).then(function (res) {
@@ -3015,7 +3272,8 @@ const PINNED_MESSAGES = [];
     renderAdminList();
     buildBlessPicker();
     buildLetterPicker();
-    if (!students.length) console.warn('[军训祝福] 名单为空：名单文件没读到、也没有内置名单。请确认 名单.xlsx / 名单.csv 已上传。');
+    restoreAdminSession();
+    if (Store.mode !== 'cloud' && !students.length) console.warn('[军训祝福] 本机模式未读取到名单文件。');
   }).catch(function () {});
 })();
 </script>

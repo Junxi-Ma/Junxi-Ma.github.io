@@ -213,6 +213,9 @@ function gdEnumerateBeats(hand, level, last) {
     if (type === 'single' && w > 0 && P(level) > last.main) {
       res.push(gdMkCombo('single', wilds.slice(0, 1), P(level)));
     }
+    if ((type === 'pair' || type === 'triple') && w >= need && P(level) > last.main) {
+      res.push(gdMkCombo(type, wilds.slice(0, need), P(level)));
+    }
   } else if (type === 'fullhouse') {
     for (const t of Object.keys(byRank).map(Number)) {
       if (P(t) <= last.main) continue;

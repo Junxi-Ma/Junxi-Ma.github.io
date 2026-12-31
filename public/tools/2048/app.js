@@ -351,6 +351,11 @@
       boardEl.classList.remove('is-bump');
       void boardEl.offsetWidth;
       boardEl.classList.add('is-bump');
+      if (!over && !canMove()) {
+        over = true;
+        save();
+        showOver();
+      }
       return;
     }
 
@@ -398,6 +403,7 @@
 
     if (!won && top >= 2048) {
       won = true;
+      if (!canMove()) over = true;
       save();
       showWin();
       return;
@@ -456,7 +462,10 @@
 
   /* ---------------- 卡片 ---------------- */
 
-  function hideCard() { modalEl.hidden = true; }
+  function hideCard() {
+    modalEl.hidden = true;
+    modalEl.onkeydown = null;
+  }
 
   function showCard(title, html, actions) {
     cardTitle.textContent = title;
@@ -472,6 +481,28 @@
       cardActions.appendChild(b);
     }
     modalEl.hidden = false;
+    var buttons = cardActions.querySelectorAll('button');
+    modalEl.onkeydown = function (ev) {
+      if (ev.key !== 'Tab' || !buttons.length) return;
+      var first = buttons[0], last = buttons[buttons.length - 1];
+      if (ev.shiftKey && document.activeElement === first) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && document.activeElement === last) {
+        ev.preventDefault();
+        first.focus();
+      }
+    };
+    if (buttons[0]) setTimeout(function () { buttons[0].focus(); }, 0);
+  }
+
+  function continueAfterWin() {
+    hideCard();
+    if (!canMove()) {
+      over = true;
+      save();
+      showOver();
+    }
   }
 
   function showWin() {
@@ -479,7 +510,7 @@
       '拼到 2048 了',
       '<p class="big">' + score + '</p><p class="muted">' + steps + ' 步拼出 2048，还能接着往上打。</p>',
       [
-        { label: '继续往上打', primary: true, onClick: hideCard },
+        { label: '继续往上打', primary: true, onClick: continueAfterWin },
         { label: '重开一局', onClick: newGame }
       ]
     );
@@ -502,6 +533,7 @@
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     var tag = (ev.target && ev.target.tagName) || '';
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+    if (!modalEl.hidden) return;
     var key = (ev.key || '').toLowerCase();
     var map = {
       arrowup: 'up', arrowdown: 'down', arrowleft: 'left', arrowright: 'right',

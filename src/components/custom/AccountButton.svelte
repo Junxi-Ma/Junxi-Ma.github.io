@@ -75,39 +75,23 @@ async function loadIdentity(u: SbUser | null) {
 		return;
 	}
 
-	// profiles 表目前只有 display_name / banned，avatar_url 是预留字段。
-	// 先按含 avatar_url 查；列不存在时 Supabase 返回 error 而不抛异常，
-	// 所以要显式判断 error 再走回退，不能只靠 try/catch。
-  	/** biome-ignore lint/suspicious/noExplicitAny: 同上 */
+	avatarUrl = "";
+	/** biome-ignore lint/suspicious/noExplicitAny: Supabase 运行时客户端无静态类型 */
 	let profile: any = null;
 
 	try {
 		const { data, error } = await sb
 			.from("profiles")
-			.select("display_name, avatar_url, banned")
+			.select("display_name, banned")
 			.eq("id", u.id)
 			.maybeSingle();
 		if (!error) profile = data;
 	} catch {
-		/* 忽略，走下面的回退 */
-	}
-
-	if (!profile) {
-		try {
-			const { data, error } = await sb
-				.from("profiles")
-				.select("display_name, banned")
-				.eq("id", u.id)
-				.maybeSingle();
-			if (!error) profile = data;
-		} catch {
-			/* profiles 表还不存在时忽略 */
-		}
+		/* profiles 表还不存在时忽略 */
 	}
 
 	if (profile) {
 		nickName = profile.display_name || "";
-		avatarUrl = profile.avatar_url || "";
 		if (profile.banned) {
 			await sb.auth.signOut();
 			window.alert("该账号已被封禁，如有疑问请联系站长。");

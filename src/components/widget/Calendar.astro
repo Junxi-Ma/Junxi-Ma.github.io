@@ -122,9 +122,40 @@ const postUrlPrefix = url("/posts/");
 </WidgetLayout>
 
 <script is:inline data-swup-ignore-script define:vars={{ monthNames, weekDays, yearText, currentLang, calendarDataUrl, postUrlPrefix, heatmapWeekTemplate }}>
+  const siteDateFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  function siteDateParts(value) {
+    const parts = siteDateFormatter.formatToParts(new Date(value));
+    const pick = type => Number(parts.find(part => part.type === type)?.value || 0);
+    return { year: pick("year"), month: pick("month"), day: pick("day") };
+  }
+  function renderPostLinks(container, posts) {
+    const fragment = document.createDocumentFragment();
+    posts.forEach(post => {
+      const date = siteDateParts(post.published);
+      const anchor = document.createElement("a");
+      anchor.href = `${postUrlPrefix}${encodeURIComponent(String(post.id || ""))}/`;
+      anchor.className = "flex justify-between items-center text-sm text-neutral-700 dark:text-neutral-300 hover:text-(--primary) dark:hover:text-(--primary) transition-colors px-2 py-1 rounded-sm hover:bg-(--btn-plain-bg-hover)";
+      const title = document.createElement("span");
+      title.className = "truncate";
+      title.textContent = String(post.title || "");
+      const dateEl = document.createElement("span");
+      dateEl.className = "text-xs text-neutral-500 dark:text-neutral-400 ml-2 whitespace-nowrap";
+      dateEl.textContent = `${date.month}-${date.day}`;
+      anchor.append(title, dateEl);
+      fragment.appendChild(anchor);
+    });
+    container.replaceChildren(fragment);
+  }
+
   // State variables
-  let displayYear = new Date().getFullYear();
-  let displayMonth = new Date().getMonth();
+  const initialSiteDate = siteDateParts(new Date());
+  let displayYear = initialSiteDate.year;
+  let displayMonth = initialSiteDate.month - 1;
   let currentView = 'day'; // 'day' | 'month' | 'year'
   let postDateMap = {};
   let allPostsData = [];
@@ -145,13 +176,13 @@ const postUrlPrefix = url("/posts/");
       postDateMap = {};
       const yearsSet = new Set();
       allPostsData.forEach(post => {
-        const date = new Date(post.published);
-        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+        const date = siteDateParts(post.published);
+        const dateKey = `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
         if (!postDateMap[dateKey]) {
           postDateMap[dateKey] = [];
         }
         postDateMap[dateKey].push({ id: post.id, title: post.title, published: post.published });
-        yearsSet.add(date.getFullYear());
+        yearsSet.add(date.year);
       });
       
       availableYears = Array.from(yearsSet).sort((a, b) => b - a);
@@ -180,10 +211,10 @@ const postUrlPrefix = url("/posts/");
     // Build weekly post counts: heatmapData[month][week] = count
     const heatmapData = Array.from({ length: 12 }, () => [0, 0, 0, 0]);
     allPostsData.forEach(post => {
-      const date = new Date(post.published);
-      if (date.getFullYear() !== displayYear) return;
-      const month = date.getMonth();
-      const day = date.getDate();
+      const date = siteDateParts(post.published);
+      if (date.year !== displayYear) return;
+      const month = date.month - 1;
+      const day = date.day;
       const week = Math.min(Math.floor((day - 1) / 7), 3); // 0-3
       heatmapData[month][week]++;
     });
@@ -303,8 +334,8 @@ const postUrlPrefix = url("/posts/");
     }
 
     if (resetBtn) {
-      const now = new Date();
-      const isCurrent = displayYear === now.getFullYear() && displayMonth === now.getMonth();
+      const now = siteDateParts(new Date());
+      const isCurrent = displayYear === now.year && displayMonth === now.month - 1;
       resetBtn.style.display = (currentView === 'day' && isCurrent) ? 'none' : 'flex';
     }
     
@@ -314,11 +345,11 @@ const postUrlPrefix = url("/posts/");
   }
 
   function renderDayView() {
-    const now = new Date();
+    const now = siteDateParts(new Date());
     const currentYear = displayYear;
     const currentMonth = displayMonth;
-    const currentDate = now.getDate();
-    const isCurrentMonth = currentYear === now.getFullYear() && currentMonth === now.getMonth();
+    const currentDate = now.day;
+    const isCurrentMonth = currentYear === now.year && currentMonth === now.month - 1;
     
     // 获取月份的第一天是星期几
     const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
@@ -384,8 +415,8 @@ const postUrlPrefix = url("/posts/");
     
     // 获取当月所有文章
     const currentMonthPosts = allPostsData.filter(post => {
-      const date = new Date(post.published);
-      return date.getFullYear() === currentYear && date.getMonth() === currentMonth;
+      const date = siteDateParts(post.published);
+      return date.year === currentYear && date.month - 1 === currentMonth;
     });
     
     // 显示当月文章列表
@@ -402,9 +433,9 @@ const postUrlPrefix = url("/posts/");
     // Calculate which months have posts for the currently displayed year
     const monthsWithPosts = new Set();
     allPostsData.forEach(post => {
-        const date = new Date(post.published);
-        if (date.getFullYear() === displayYear) {
-            monthsWithPosts.add(date.getMonth());
+        const date = siteDateParts(post.published);
+        if (date.year === displayYear) {
+            monthsWithPosts.add(date.month - 1);
         }
     });
 
@@ -471,15 +502,7 @@ const postUrlPrefix = url("/posts/");
     }
     
     if (postsList) {
-      postsList.innerHTML = currentMonthPosts.map(post => {
-        const date = new Date(post.published);
-        const dateStr = `${date.getMonth() + 1}-${date.getDate()}`;
-        return `
-        <a href="${postUrlPrefix}${post.id}/" class="flex justify-between items-center text-sm text-neutral-700 dark:text-neutral-300 hover:text-(--primary) dark:hover:text-(--primary) transition-colors px-2 py-1 rounded-sm hover:bg-(--btn-plain-bg-hover)">
-          <span class="truncate">${post.title}</span>
-          <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-2 whitespace-nowrap">${dateStr}</span>
-        </a>
-      `}).join('');
+      renderPostLinks(postsList, currentMonthPosts);
       
       // 显示/隐藏分割线
       if (divider) {
@@ -531,15 +554,7 @@ const postUrlPrefix = url("/posts/");
           }
 
           // 渲染文章列表
-          postsList.innerHTML = posts.map(post => {
-            const date = new Date(post.published);
-            const dateStr = `${date.getMonth() + 1}-${date.getDate()}`;
-            return `
-            <a href="${postUrlPrefix}${post.id}/" class="flex justify-between items-center text-sm text-neutral-700 dark:text-neutral-300 hover:text-(--primary) dark:hover:text-(--primary) transition-colors px-2 py-1 rounded-sm hover:bg-(--btn-plain-bg-hover)">
-              <span class="truncate">${post.title}</span>
-              <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-2 whitespace-nowrap">${dateStr}</span>
-            </a>
-          `}).join('');
+          renderPostLinks(postsList, posts);
           
           // 显示分割线
           if (divider) {
@@ -567,18 +582,18 @@ const postUrlPrefix = url("/posts/");
   }
 
   function resetToToday() {
-      const now = new Date();
-      displayYear = now.getFullYear();
-      displayMonth = now.getMonth();
+      const now = siteDateParts(new Date());
+      displayYear = now.year;
+      displayMonth = now.month - 1;
       currentView = 'day';
       renderCalendar();
   }
 
   function initCalendar() {
       // Reset to current date on init
-      const now = new Date();
-      displayYear = now.getFullYear();
-      displayMonth = now.getMonth();
+      const now = siteDateParts(new Date());
+      displayYear = now.year;
+      displayMonth = now.month - 1;
       
       fetchData();
       

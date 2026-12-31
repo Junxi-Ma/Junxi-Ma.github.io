@@ -32,8 +32,8 @@ const postCategories = contentType === "posts" ? await getCategoryList() : [];
 const toolTags = contentType === "tools" ? getToolTagList() : [];
 const branchTags = contentType === "branches" ? getBranchTagList() : [];
 const postCount = (await getSortedPostsList()).length;
-const toolCount = (await getAllTools()).length;
-const branchCount = (await getAllBranches()).length;
+const toolCount = getAllTools().length;
+const branchCount = getAllBranches().length;
 
 const categories =
 	contentType === "posts" ? postCategories.map((c) => ({ name: c.name, count: c.count, url: c.url }))
@@ -456,7 +456,11 @@ function initialActive(categoryName: string): {
 
     // 监听滚动更新提示图标
     scroll.addEventListener("scroll", updateScrollHint);
-    window.addEventListener("resize", updateScrollHint);
+    const resizeWindow = window as Window & { __categoryBarResizeBound?: boolean };
+    if (!resizeWindow.__categoryBarResizeBound) {
+      resizeWindow.__categoryBarResizeBound = true;
+      window.addEventListener("resize", updateScrollHint);
+    }
     updateScrollHint();
   }
 

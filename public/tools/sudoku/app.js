@@ -154,6 +154,7 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
   let mistakes = 0, hints = 3;
   let history = [];
   let started = false, over = false, ready = false, time = 0, timerId = null;
+  let timerBase = 0, timerStartedAt = 0;
   let generation = 0;
 
   /* ---------- 云端（Supabase）状态 ---------- */
@@ -172,6 +173,7 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
       d.type = 'button';
       d.className = 'sk-cell';
       d.dataset.i = i;
+      d.setAttribute('aria-label', `第${Math.floor(i / 9) + 1}行第${i % 9 + 1}列，空格`);
       const r = (i / 9) | 0, c = i % 9;
       if (c === 2 || c === 5) d.classList.add('ebr');
       if (r === 2 || r === 5) d.classList.add('ebb');
@@ -261,6 +263,10 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
     el.classList.toggle('given', given[i] === 1);
     el.classList.toggle('userval', given[i] === 0 && val[i] > 0);
     el.classList.toggle('bad', given[i] === 0 && val[i] > 0 && val[i] !== solution[i]);
+    const row = Math.floor(i / 9) + 1;
+    const col = (i % 9) + 1;
+    const valueText = val[i] > 0 ? `当前数字 ${val[i]}` : "空格";
+    el.setAttribute("aria-label", `第${row}行第${col}列，${given[i] ? "题目给定" : "可填写"}，${valueText}`);
     const showNote = val[i] === 0 && notes[i] > 0;
     nEl.style.display = showNote ? '' : 'none';
     dEl.textContent = val[i] > 0 ? String(val[i]) : '';
@@ -276,6 +282,7 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
     for (let i = 0; i < 81; i++) {
       const el = cells[i];
       el.classList.toggle('sel', i === sel);
+      el.setAttribute('aria-pressed', String(i === sel));
       const peer = sel >= 0 && i !== sel && (ROW[i] === sr || COL[i] === sc || BOX[i] === sb || (cageOf && cageOf[i] === cageOf[sel]));
       el.classList.toggle('peer', peer);
       el.classList.toggle('in-cage', selCage >= 0 && i !== sel && cageOf[i] === selCage);
@@ -313,14 +320,25 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
   }
   function startTimer() {
     if (timerId || !ready || paused || over) return;
+    timerBase = time;
+    timerStartedAt = performance.now();
     timerId = setInterval(() => {
-      time = Math.min(time + 1, 35999);
-      timerEl.textContent = fmt(time);
-    }, 1000);
+      if (!timerStartedAt) return;
+      const next = Math.min(35999, timerBase + Math.floor((performance.now() - timerStartedAt) / 1000));
+      if (next !== time) {
+        time = next;
+        timerEl.textContent = fmt(time);
+      }
+    }, 250);
   }
   function stopTimer() {
-    clearInterval(timerId);
+    if (timerId && timerStartedAt) {
+      time = Math.min(35999, timerBase + Math.floor((performance.now() - timerStartedAt) / 1000));
+      timerEl.textContent = fmt(time);
+    }
+    if (timerId) clearInterval(timerId);
     timerId = null;
+    timerStartedAt = 0;
   }
 
   /* ---------- 历史与动作 ---------- */
@@ -621,7 +639,7 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
         b.addEventListener('click', handler); actions.appendChild(b);
       };
       add('取消', false, closeDialog);
-      add(sameTier ? '重开' : '放弃并换难度', true, () => { closeDialog(); go(); });
+      add(sameTier ? '重开' : '放弃并换难度', true, () => { closeDialog(); clearSave(); go(); });
       body.appendChild(actions);
     });
   });
@@ -675,13 +693,21 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
   noteBtn?.addEventListener('click', () => setNoteMode(!noteMode));
 
   /* ---------- 对话框 ---------- */
-  function showDialog(title, build) {
+  let onDialogDismiss = null;
+  function showDialog(title, build, onDismiss = null) {
+    onDialogDismiss = onDismiss;
     cardTitle.textContent = title;
     cardBody.textContent = '';
     build(cardBody);
     modal.hidden = false;
   }
-  function closeDialog() { modal.hidden = true; cardBody.textContent = ''; }
+  function closeDialog(committed = false) {
+    const dismiss = onDialogDismiss;
+    onDialogDismiss = null;
+    modal.hidden = true;
+    cardBody.textContent = '';
+    if (!committed) dismiss?.();
+  }
   modal?.addEventListener('pointerdown', (e) => { if (e.target === modal) closeDialog(); });
 
   /* ---------- 云端（Supabase） ---------- */
@@ -742,6 +768,18 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
   }
 
   function showDoneDialog(isNewBest) {
+    let nameInput = null;
+    let committed = false;
+    const commit = () => {
+      if (!isNewBest || committed) return;
+      committed = true;
+      const name = cloudUser ? cloudUser.name : (nameInput?.value.trim() || store.get(KEYS.name, '') || '匿名');
+      if (nameInput) store.set(KEYS.name, name);
+      const bestMap = store.get(KEYS.best, {});
+      bestMap[diffKey] = { t: time, n: name, d: new Date().toISOString().slice(0, 10) };
+      store.set(KEYS.best, bestMap);
+      submitRecord(time, mistakes, 3 - hints);
+    };
     showDialog(isNewBest ? '🎉 完成！' : '本局完成', (body) => {
       if (isNewBest) {
         const badge = document.createElement('div');
@@ -756,7 +794,6 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
       const p = document.createElement('p');
       p.textContent = `${DIFFS[diffKey].label} · 失误 ${mistakes} 次 · 提示 ${3 - hints} 次`;
       body.appendChild(p);
-      let nameInput = null;
       if (isNewBest) {
         if (cloudUser) {
           const signed = document.createElement('p');
@@ -801,24 +838,15 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
       ok.type = 'button';
       ok.textContent = isNewBest ? '记入英雄榜' : '确定';
       const save = () => {
-        if (isNewBest) {
-          const name = cloudUser ? cloudUser.name : (nameInput.value.trim() || '匿名');
-          if (nameInput) store.set(KEYS.name, name);
-          // 本机纪录得在这里自己读：maybeRecord() 里的 best 是那个函数的局部变量，
-          // showDoneDialog 拿不到，直接引用会抛 ReferenceError: best is not defined
-          const bestMap = store.get(KEYS.best, {});
-          bestMap[diffKey] = { t: time, n: name, d: new Date().toISOString().slice(0, 10) };
-          store.set(KEYS.best, bestMap);
-          submitRecord(time, mistakes, 3 - hints);
-        }
-        closeDialog();
+        commit();
+        closeDialog(true);
       };
       ok.addEventListener('click', save);
       if (nameInput) nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
       foot.append(fav, ok);
       body.appendChild(foot);
       if (nameInput) setTimeout(() => { nameInput.focus(); nameInput.select(); }, 0);
-    });
+    }, commit);
   }
 
   /* ============================================================
@@ -977,12 +1005,12 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
     const current = store.get(KEYS.save, null);
     const ownsLocal = current?.sid === finishedSid;
     if (ownsLocal) removeLocalSave(current);
-    if (savedSid !== finishedSid) return;
+    if (savedSid !== finishedSid) return Promise.resolve();
     savedSid = null;
     const ref = cloudSaveRef;
-    if (!ref || ref.sid !== finishedSid) return;
+    if (!ref || ref.sid !== finishedSid) return Promise.resolve();
     cloudSaveRef = null;
-    queueSave(async () => {
+    return queueSave(async () => {
       if (IS_KILLER) return deleteCloudSave(ref);
       /* 经典表没有 sid：比较完整存档，再用 updated_at 做条件删除。 */
       if (!ownsLocal || !cloudSb || cloudUser?.id !== ref.userId) return;
@@ -1593,7 +1621,11 @@ import { isNoGuess, randomFullGrid } from './sudoku-logic.mjs?v=3';
           btn.addEventListener('click', handler); actions.appendChild(btn);
         };
         add('取消', false, closeDialog);
-        add('放弃并切换', false, () => { location.href = a.href; });
+        add('放弃并切换', false, async () => {
+          closeDialog();
+          await clearSave();
+          location.href = a.href;
+        });
         add('暂停并切换', true, async () => {
           const buttons = [...actions.querySelectorAll('button')]; buttons.forEach((b) => { b.disabled = true; });
           closeDialog();

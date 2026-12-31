@@ -247,6 +247,9 @@ const logoVariants = await Promise.all(
 </div>
 
 <script>
+const navbarWindow = window as Window & { __navbarScriptInit?: boolean };
+if (!navbarWindow.__navbarScriptInit) {
+navbarWindow.__navbarScriptInit = true;
 function loadButtonScript() {
     let settingBtn = document.getElementById("display-settings-switch");
     if (settingBtn) {
@@ -428,6 +431,7 @@ if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initSemifullScrollDetection);
 } else {
     initSemifullScrollDetection();
+}
 }
 </script>
 

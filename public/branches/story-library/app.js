@@ -3,6 +3,8 @@ import { getSupabase } from '/assets/js/supabase.js';
 const $ = (id) => document.getElementById(id);
 const reader = $('reader'), auth = $('auth-dialog'), archive = $('archive'), game = $('game'), stage = document.querySelector('.stage');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const safeGet = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const safeSet = (key, value) => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
 let index = 0, user = null, sb = null, mode = 'login', opening = false, pendingLoad = null, writeDraining = false;
 const pendingWrites = new Map();
 const book = () => books[index];
@@ -24,7 +26,7 @@ function renderBook() {
   $('count').textContent = '藏书 ' + String(index + 1).padStart(2, '0') + ' / ' + String(books.length).padStart(2, '0');
   $('fly-title').textContent = b.title;
   const prefix = localPrefix(b.id);
-  const hasSave = ['auto', '1', '2', '3'].some(key => localStorage.getItem(prefix + key) || localStorage.getItem('pz_save_' + key));
+  const hasSave = ['auto', '1', '2', '3'].some(key => safeGet(prefix + key) || safeGet('pz_save_' + key));
   $('read-text').textContent = hasSave ? '接着读' : '翻开这本书';
   $('open-game').setAttribute('aria-label', '翻开《' + b.title + '》');
   $('prev').hidden = $('next').hidden = books.length < 2;
@@ -92,12 +94,12 @@ async function openBook(b = book(), loadKey = null) {
     const currentKey = localPrefix(b.id) + loadKey;
     const olderKey = localPrefix(b.id, 'guest') + loadKey;
     const legacyKey = 'pz_save_' + loadKey;
-    if (!localStorage.getItem(currentKey)) {
-      const guestSave = localStorage.getItem(olderKey) || localStorage.getItem(legacyKey);
-      if (guestSave) localStorage.setItem(currentKey, guestSave);
+    if (!safeGet(currentKey)) {
+      const guestSave = safeGet(olderKey) || safeGet(legacyKey);
+      if (guestSave) safeSet(currentKey, guestSave);
     }
   }
-  localStorage.setItem('story-last:' + (user?.id || 'guest'), b.id);
+  safeSet('story-last:' + (user?.id || 'guest'), b.id);
   stage.classList.add('turning');
   const rect = $('open-game').getBoundingClientRect();
   stage.style.setProperty('--dx', (innerWidth / 2 - rect.left - rect.width / 2) + 'px');
@@ -110,6 +112,7 @@ async function openBook(b = book(), loadKey = null) {
     const iframe = document.createElement('iframe');
     iframe.title = b.title + '文游';
     iframe.allow = 'autoplay';
+    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals');
     iframe.src = frameUrl(b);
     game.append(iframe);
     reader.showModal();
@@ -179,7 +182,7 @@ async function renderArchive() {
   const localKey = localPrefix(b.id);
   $('slots').replaceChildren();
   for (const key of ['auto', '1', '2', '3']) {
-    const payload = localStorage.getItem(localKey + key) || localStorage.getItem('pz_save_' + key);
+    const payload = safeGet(localKey + key) || safeGet('pz_save_' + key);
     const saved = cloud.find(row => row.save_key === key);
     const button = document.createElement('button');
     button.disabled = !payload && !saved;
@@ -196,9 +199,11 @@ async function renderArchive() {
   $('import').onclick = async () => {
     let count = 0;
     for (const key of ['auto', '1', '2', '3']) {
-      const raw = localStorage.getItem(localPrefix(b.id, 'guest') + key) || localStorage.getItem('pz_save_' + key);
+      const raw = safeGet(localPrefix(b.id, 'guest') + key) || safeGet('pz_save_' + key);
       if (!raw) continue;
-      const { error } = await sb.from('story_saves').upsert({ user_id: user.id, game_id: b.id, save_key: key, payload: JSON.parse(raw), updated_at: new Date().toISOString() }, { onConflict: 'user_id,game_id,save_key' });
+      let payload;
+      try { payload = JSON.parse(raw); } catch { continue; }
+      const { error } = await sb.from('story_saves').upsert({ user_id: user.id, game_id: b.id, save_key: key, payload, updated_at: new Date().toISOString() }, { onConflict: 'user_id,game_id,save_key' });
       if (!error) count++;
     }
     toast(count ? '已把 ' + count + ' 个本机书签带到账号下。' : '没有需要导入的游客书签。');

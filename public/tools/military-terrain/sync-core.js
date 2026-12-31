@@ -175,13 +175,20 @@ function mergeHistory(primaryHistory, secondaryHistory, maxHistory) {
   ]) {
     if (!entry || typeof entry !== "object") continue;
     const id = String(entry.id || "");
-    if (!id) continue;
-    const current = byId.get(id);
+    const contentKey = [
+      finiteNumber(entry.finishedAt),
+      String(entry.title || "").trim(),
+      Math.max(1, Math.floor(finiteNumber(entry.total) || 1)),
+      Math.max(0, Math.floor(finiteNumber(entry.answered) || 0)),
+      Math.max(0, Math.floor(finiteNumber(entry.correct) || 0)),
+    ].join("|");
+    const key = !id || id.startsWith("history-") ? `history:${contentKey}` : id;
+    const current = byId.get(key);
     if (
       !current ||
       finiteNumber(entry.finishedAt) > finiteNumber(current.finishedAt)
     ) {
-      byId.set(id, entry);
+      byId.set(key, entry);
     }
   }
   return [...byId.values()]

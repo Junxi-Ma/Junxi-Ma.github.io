@@ -386,12 +386,28 @@ import {
     };
   }
 
+  function stableHistoryId(entry) {
+    const source = [
+      Math.max(0, Number(entry?.finishedAt) || 0),
+      typeof entry?.title === "string" ? entry.title.trim() : "",
+      Math.max(1, Math.floor(Number(entry?.total) || 1)),
+      Math.max(0, Math.floor(Number(entry?.answered) || 0)),
+      Math.max(0, Math.floor(Number(entry?.correct) || 0)),
+    ].join("|");
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) {
+      hash ^= source.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return `history-${(hash >>> 0).toString(36)}`;
+  }
+
   function sanitizeHistory(raw) {
     if (!Array.isArray(raw)) return [];
     return raw
       .filter((entry) => entry && typeof entry === "object" && Number(entry.total) > 0)
       .map((entry) => ({
-        id: typeof entry.id === "string" ? entry.id : `history-${Math.random()}`,
+        id: typeof entry.id === "string" && entry.id ? entry.id : stableHistoryId(entry),
         title: typeof entry.title === "string" ? entry.title : "练习",
         finishedAt: Math.max(0, Number(entry.finishedAt) || Date.now()),
         total: Math.max(1, Math.floor(Number(entry.total) || 1)),

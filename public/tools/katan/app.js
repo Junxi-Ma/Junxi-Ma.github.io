@@ -12,7 +12,8 @@ const PLAYER_COLOR_DISPLAY = {
   '#c05f4f':'#cf342d', '#3f7b9b':'#1763c0', '#568361':'#197344', '#b5843e':'#b95d00',
   '#896699':'#733bb3', '#a69836':'#92720a', '#378c85':'#00838b', '#b45f85':'#c32e7a',
 };
-const playerColor = color => PLAYER_COLOR_DISPLAY[color] || color;
+const FALLBACK_PLAYER_COLOR = Object.values(PLAYER_COLOR_DISPLAY)[0];
+const playerColor = color => PLAYER_COLOR_DISPLAY[color] || FALLBACK_PLAYER_COLOR;
 const MAP_NAMES = {small:'小地图',medium:'中地图',large:'大地图',epic:'超大大陆',twin:'双岛地峡'};
 const MAP_DESCRIPTIONS = {
   small:'19 块地形 · 9 座港口。紧凑的经典岛屿，适合 2–4 人。',
@@ -131,6 +132,7 @@ function connect(code, password = '') {
     mode: createMode,
     online: code ? true : onlineCreate,
     spectate: !!watchRoom,
+    password,
   });
   ws.onopen = () => { reconnectAttempts = 0; connectionStatus('已连接'); };
   ws.onmessage = (e) => {
@@ -212,7 +214,20 @@ $('#nameInput').addEventListener('input', e => { name = e.target.value.trim(); l
 async function loadRooms() {
   const list = $('#roomList');
   try {
-    const rooms = await (window.KatanBridge?.listRooms?.() ?? Promise.resolve([]));
+    const rawRooms = await (window.KatanBridge?.listRooms?.() ?? Promise.resolve([]));
+    const rooms = (Array.isArray(rawRooms) ? rawRooms : [])
+      .filter(r => r && typeof r.code === 'string' && /^[A-Z0-9]{4,32}$/.test(r.code))
+      .map(r => ({
+        ...r,
+        code: r.code,
+        locked: Boolean(r.locked),
+        players: Math.max(0, Math.min(8, Number(r.players) || 0)),
+        maxPlayers: Math.max(1, Math.min(8, Number(r.maxPlayers) || 4)),
+        bots: Math.max(0, Math.min(8, Number(r.bots ?? r.settings?.botCount) || 0)),
+        spectators: Math.max(0, Number(r.spectators) || 0),
+        status: ['waiting', 'playing', 'finished'].includes(r.status) ? r.status : 'waiting',
+        settings: { ...(r.settings || {}), mapSize: Object.hasOwn(MAP_NAMES, r.settings?.mapSize) ? r.settings.mapSize : 'small' },
+      }));
     $('#roomCount').textContent = `${rooms.length} 个`;
     list.innerHTML = rooms.length ? rooms.map(r => `<div class="room-item"><div><b>${r.locked ? '🔒' : '🌐'} ${esc(r.code)}</b><span>${r.players}/${r.maxPlayers} 席 · ${r.bots ?? r.settings.botCount ?? 0} 位 AI · ${r.spectators || 0} 人观战</span><span>${({waiting:'准备中',playing:'对局中',finished:'已结束'})[r.status] || '准备中'} · ${MAP_NAMES[r.settings.mapSize] || '小地图'}</span></div><div class="room-join-actions">${((r.canJoin ?? r.mode !== 'ai-only') || localStorage.getItem(tokenKey(r.code, false))) ? `<button class="btn tiny" onclick="quickJoin('${esc(r.code)}', ${!!r.locked}, false)">${localStorage.getItem(tokenKey(r.code, false)) ? '返回' : '加入'}</button>` : ''}<button class="btn tiny" onclick="quickJoin('${esc(r.code)}', ${!!r.locked}, true)">观战</button></div></div>`).join('') : '<div class="empty-state">暂无公开房间，创建一个吧</div>';
   } catch { list.innerHTML = '<div class="empty-state">大厅暂时不可用</div>'; }
@@ -222,7 +237,7 @@ $('#codeInput').addEventListener('input', () => { watchRoom = false; $('#joinBtn
 function joinRoom() {
   const code = $('#codeInput').value.trim().toUpperCase();
   const password = $('#passwordInput').value.trim();
-  if (!/^[A-HJ-NP-Z2-9]{4}$/.test(code)) return toast('请输入有效的 4 位房间码');
+  if (!/^[A-Z0-9]{4,32}$/.test(code)) return toast('请输入有效的房间码');
   if (!name) return toast('先输入昵称');
   roomCode = code; myToken = localStorage.getItem(tokenKey(code));
   connect(code, password);

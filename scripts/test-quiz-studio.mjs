@@ -69,6 +69,35 @@ assert.deepEqual(
 );
 assert.deepEqual(compact.questions[2].blanks[0].accepted, ["实现共产主义"]);
 
+const textAnswerRegression = parseTextQuestions(
+	`1. [单选题] 计算机的核心部件是？
+A. RAM
+B. CPU
+C. SSD
+答案：CPU`,
+);
+assert.deepEqual(textAnswerRegression.questions[0].answerKeys, ["B"]);
+
+const numberedAnswerRegression = parseTextQuestions(
+	`1. [简答题] 制定计划有哪些步骤？
+答案：
+1. 明确目标
+2. 拆解任务
+3. 定期复盘`,
+);
+assert.equal(numberedAnswerRegression.questions.length, 1);
+assert.match(numberedAnswerRegression.questions[0].answerText, /定期复盘/);
+
+const duplicateIdBank = normalizeBank({
+	id: "duplicate-id-bank",
+	name: "重复 ID 测试",
+	questions: [
+		{ id: "same", type: "single", stem: "题目一", options: ["A", "B"], answer: "A" },
+		{ id: "same", type: "single", stem: "题目二", options: ["A", "B"], answer: "B" },
+	],
+});
+assert.equal(new Set(duplicateIdBank.questions.map((question) => question.id)).size, 2);
+
 const subjective = parseTextQuestions(IMPORT_TEMPLATES.subjective);
 assert.deepEqual(
 	subjective.questions.map((question) => question.type),

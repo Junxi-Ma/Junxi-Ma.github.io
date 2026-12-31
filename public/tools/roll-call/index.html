@@ -826,6 +826,7 @@
           const d = JSON.parse(String(fr.result));
           if (!d || !Array.isArray(d.units)) throw new Error('格式不符');
           state = load();          // 走一遍校验清洗
+          if (Array.isArray(d.template)) state.template = cleanTemplate(d.template);
           state.expected = clampInt(d.expected, 0, 99999, state.expected);
           state.units = d.units
             .filter(u => u && typeof u.name === 'string')

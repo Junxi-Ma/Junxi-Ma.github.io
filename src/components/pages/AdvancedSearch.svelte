@@ -15,6 +15,27 @@ let keyword = "";
 let results: SearchResult[] = [];
 let isSearching = false;
 let initialized = false;
+let pagefindFailed = false;
+let searchFailed = false;
+let requestId = 0;
+
+function escapeHtml(value: string): string {
+	return value.replace(/[&<>"']/g, (char) =>
+		({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char,
+	);
+}
+
+function sanitizeExcerpt(value: string): string {
+	return escapeHtml(value)
+		.replace(/&lt;mark&gt;/g, "<mark>")
+		.replace(/&lt;\/mark&gt;/g, "</mark>");
+}
+
+function syncSearchUrl(query: string) {
+	if (typeof window === "undefined") return;
+	const next = `${window.location.pathname}${query ? `?q=${encodeURIComponent(query)}` : ""}${window.location.hash}`;
+	window.history.replaceState(null, "", next);
+}
 
 // 在客户端获取 URL 参数
 const getInitialKeyword = (): string => {
@@ -41,39 +62,51 @@ const fakeResult: SearchResult[] = [
 
 // --- Core Search Logic ---
 const search = async () => {
-	if (!initialized || !keyword.trim()) {
+	const currentId = ++requestId;
+	const query = keyword.trim();
+	syncSearchUrl(query);
+	if (!initialized || !query) {
 		results = [];
+		isSearching = false;
+		searchFailed = false;
 		return;
 	}
 	isSearching = true;
+	searchFailed = false;
 
 	try {
 		if (import.meta.env.PROD && window.pagefind) {
-			const response = await window.pagefind.search(keyword);
+			const response = await window.pagefind.search(query);
 			const rawResults = await Promise.all(
 				response.results.map((item) => item.data()),
 			);
+			if (currentId !== requestId) return;
 			results = rawResults;
 		} else if (import.meta.env.DEV) {
 			// 开发模式下的模拟结果
 			results = fakeResult.filter(
 				(item) =>
-					item.excerpt.toLowerCase().includes(keyword.toLowerCase()) ||
-					item.meta.title.toLowerCase().includes(keyword.toLowerCase()),
+					item.excerpt.toLowerCase().includes(query.toLowerCase()) ||
+					item.meta.title.toLowerCase().includes(query.toLowerCase()),
 			);
 		}
 	} catch (error) {
+		if (currentId !== requestId) return;
 		console.error("Search error:", error);
+		searchFailed = true;
 		results = [];
 	} finally {
-		isSearching = false;
+		if (currentId === requestId) isSearching = false;
 	}
 };
 
 // --- Initialization onMount ---
 onMount(() => {
+	let disposed = false;
 	const initialize = async () => {
+		if (disposed) return;
 		initialized = true;
+		pagefindFailed = false;
 
 		// 从 URL 获取初始关键词
 		const initialKeyword = getInitialKeyword();
@@ -86,6 +119,20 @@ onMount(() => {
 			await search();
 		}
 	};
+	const onPagefindError = () => {
+		if (disposed) return;
+		pagefindFailed = true;
+		initialized = false;
+		isSearching = false;
+	};
+	const onPopState = () => {
+		const next = getInitialKeyword();
+		if (next === keyword) return;
+		keyword = next;
+		void search();
+	};
+	window.addEventListener("popstate", onPopState);
+	document.addEventListener("pagefindloaderror", onPagefindError, { once: true });
 
 	// 开发环境直接初始化
 	if (import.meta.env.DEV) {
@@ -101,7 +148,34 @@ onMount(() => {
 			});
 		}
 	}
+	return () => {
+		disposed = true;
+		window.removeEventListener("popstate", onPopState);
+		document.removeEventListener("pagefindloaderror", onPagefindError);
+	};
 });
+
+const retryPagefind = async () => {
+	pagefindFailed = false;
+	searchFailed = false;
+	const onReady = () => void initializeAfterRetry();
+	const onError = () => {
+		pagefindFailed = true;
+		initialized = false;
+	};
+	const initializeAfterRetry = async () => {
+		initialized = true;
+		if (keyword.trim()) await search();
+	};
+	document.addEventListener("pagefindready", onReady, { once: true });
+	document.addEventListener("pagefindloaderror", onError, { once: true });
+	try {
+		await window.__loadPagefind?.();
+	} catch {
+		onError();
+	}
+	if (window.pagefind && !initialized) await initializeAfterRetry();
+};
 
 let debounceTimer: NodeJS.Timeout;
 const handleInput = () => {
@@ -150,9 +224,18 @@ const handleInput = () => {
 <div class="grid grid-cols-1 gap-4">
     <!-- Results Area -->
     <div>
-        {#if isSearching}
+        {#if pagefindFailed}
+            <div class="card-base p-10 text-center text-50 rounded-(--radius-large)">
+                <p class="mb-3">搜索索引加载失败，请检查网络后重试。</p>
+                <button type="button" class="rounded-lg bg-(--primary) px-4 py-2 text-sm font-medium text-white" on:click={retryPagefind}>重新加载搜索</button>
+            </div>
+        {:else if isSearching}
             <div class="flex justify-center py-10">
                 <Icon icon="svg-spinners:ring-resize" class="text-4xl text-(--primary)" />
+            </div>
+        {:else if searchFailed}
+            <div class="card-base p-10 text-center text-50 rounded-(--radius-large)">
+                搜索请求失败，请稍后再试。
             </div>
         {:else if results.length > 0}
             <div class="space-y-4">
@@ -160,10 +243,10 @@ const handleInput = () => {
                     <div class="card-base p-6 block rounded-(--radius-large)">
                         <a href={result.url} class="block group">
                             <h5 class="mb-2 text-2xl font-bold tracking-tight text-90 group-hover:text-(--primary) transition-colors">
-                                {@html result.meta.title}
+                                {result.meta.title}
                             </h5>
                             <p class="font-normal text-75">
-                                {@html result.excerpt}
+                                {@html sanitizeExcerpt(result.excerpt)}
                             </p>
                         </a>
                     </div>

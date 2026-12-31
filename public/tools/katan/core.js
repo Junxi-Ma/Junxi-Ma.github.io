@@ -17,7 +17,7 @@ var Katan = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // entry.js
+  // public/tools/katan/src/entry.js
   var entry_exports = {};
   __export(entry_exports, {
     BOT_PROFILES: () => BOT_PROFILES,
@@ -32,7 +32,7 @@ var Katan = (() => {
     randomUUID: () => randomUUID
   });
 
-  // shim-crypto.js
+  // public/tools/katan/src/shim-crypto.js
   var c = globalThis.crypto;
   function randomInt(max) {
     if (!Number.isInteger(max) || max <= 0) {
@@ -62,7 +62,7 @@ var Katan = (() => {
     return s;
   }
 
-  // game/map-layouts.js
+  // public/tools/katan/src/game/map-layouts.js
   var MAP_LAYOUTS = {
     small: {
       radius: 2,
@@ -115,7 +115,7 @@ var Katan = (() => {
     return [...cells.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   }
 
-  // game/engine.js
+  // public/tools/katan/src/game/engine.js
   var RES = ["wood", "brick", "sheep", "wheat", "ore"];
   var RES_CN = { wood: "\u6728\u6750", brick: "\u7816\u5757", sheep: "\u7F8A\u6BDB", wheat: "\u5C0F\u9EA6", ore: "\u77FF\u77F3", desert: "\u6C99\u6F20" };
   var ri = (n) => randomInt(n);
@@ -1101,7 +1101,7 @@ var Katan = (() => {
     };
   }
 
-  // bots/road-planner.js
+  // public/tools/katan/src/bots/road-planner.js
   var pips = (n) => n ? 6 - Math.abs(7 - n) : 0;
   function roadLength(edgeIds, edgeById, blocked) {
     const adj = /* @__PURE__ */ new Map();
@@ -1240,7 +1240,7 @@ var Katan = (() => {
     }).sort((a, b) => b.score - a.score || String(a.id).localeCompare(String(b.id)));
   }
 
-  // bots/agent-tools.js
+  // public/tools/katan/src/bots/agent-tools.js
   var AGENT_TOOLS = Object.freeze({
     inspectBuilds: '\u6BD4\u8F83\u5F53\u524D\u5408\u6CD5\u7684\u5B9A\u5C45\u70B9\u3001\u57CE\u5E02\u6216\u9053\u8DEF\u4F4D\u7F6E\uFF1B\u53C2\u6570 {"kind":"settlement|city|road","limit":5}',
     inspectResources: '\u67E5\u770B\u4E00\u79CD\u5EFA\u9020\u76EE\u6807\u7684\u8D44\u6E90\u7F3A\u53E3\u548C\u53EF\u7528\u94F6\u884C\u5151\u6362\uFF1B\u53C2\u6570 {"goal":"road|settlement|city|dev"}',
@@ -1249,7 +1249,7 @@ var Katan = (() => {
     inspectHistory: '\u67E5\u770B\u6700\u8FD1\u5DF2\u6267\u884C\u7684\u516C\u5F00\u52A8\u4F5C\uFF0C\u4E86\u89E3\u4EA4\u6613\u3001\u6269\u5F20\u548C\u5F3A\u76D7\u8D70\u5411\uFF1B\u53C2\u6570 {"limit":8,"actor":\u73A9\u5BB6\u7F16\u53F7\u53EF\u9009}'
   });
 
-  // bots/narration.js
+  // public/tools/katan/src/bots/narration.js
   var ACTION = Object.freeze({
     placeSettlement: "\u5B89\u4E0B\u5B9A\u5C45\u70B9",
     placeRoad: "\u94FA\u8BBE\u5F00\u5C40\u9053\u8DEF",
@@ -1316,7 +1316,7 @@ var Katan = (() => {
     endTurn: "\u8BA9\u4E0B\u4E00\u4F4D\u5F00\u62D3\u8005\u884C\u52A8"
   });
 
-  // bot.js
+  // public/tools/katan/src/bot.js
   var pick2 = (items) => items[Math.floor(Math.random() * items.length)];
   var canAffordBundle = (res, bundle) => !!res && !!bundle && RES.every((r) => res[r] >= (bundle[r] || 0));
   var bundleTotal = (bundle) => RES.reduce((n, r) => n + (bundle?.[r] || 0), 0);
@@ -1522,7 +1522,7 @@ var Katan = (() => {
     return { type: "endTurn" };
   }
 
-  // game/bot-scheduling.js
+  // public/tools/katan/src/game/bot-scheduling.js
   function botNeedsAction(game, playerId) {
     const state = serialize(game, playerId);
     const me = state.players[state.viewer];
@@ -1539,7 +1539,7 @@ var Katan = (() => {
     return players.find((p) => (p.kind === "bot" || p.botTakeover) && p.gamePlayerId != null && botNeedsAction(game, p.gamePlayerId)) || null;
   }
 
-  // bots/profiles.js
+  // public/tools/katan/src/bots/profiles.js
   var DEFAULT_BOT_DIFFICULTY = "normal";
   var TIERS = Object.freeze({
     // 修路不能关：不修路就没有新点位，会直接死锁。入门档的弱体现在选址和卡牌。
@@ -1588,7 +1588,7 @@ var Katan = (() => {
     return Object.hasOwn(BOT_PROFILES, key) ? BOT_PROFILES[key] : null;
   }
 
-  // local-room.js
+  // public/tools/katan/src/local-room.js
   var AI_CONFIG = Object.freeze({
     baseUrl: "",
     apiMode: "chat",
@@ -1725,7 +1725,7 @@ var Katan = (() => {
           (pl.kind === "spectator" ? room.spectators : room.players).push(pl);
         }
       } else {
-        const asSpectator = kind === "spectator" || room.mode === "ai-only" || room.players.length >= 8;
+        const asSpectator = kind === "spectator" || Boolean(room.game) || room.mode === "ai-only" || room.players.length >= 8;
         pl = {
           seatId,
           name: String(name || "\u73A9\u5BB6").trim().slice(0, 12) || "\u73A9\u5BB6",
@@ -1752,6 +1752,10 @@ var Katan = (() => {
       if (!room) return { error: "\u623F\u95F4\u4E0D\u5B58\u5728" };
       if (!msg || typeof msg !== "object") return { error: "\u65E0\u6548\u6D88\u606F" };
       if (msg.type === "join") {
+        const existing = this.findSeat(seatId);
+        if (room.password && !existing && String(msg.password || "") !== room.password) {
+          return { error: "\u623F\u95F4\u5BC6\u7801\u9519\u8BEF" };
+        }
         this.join({ seatId, name: msg.name, kind: msg.kind });
         return {};
       }
@@ -2022,9 +2026,7 @@ var Katan = (() => {
     }
   };
 
-  // net.js
-  var ROOM_TABLE = "board_rooms";
-  var ACTION_TABLE = "board_room_actions";
+  // public/tools/katan/src/net.js
   var CloudSession = class {
     constructor(supabase, { onState, onRoom, onStatus, onError } = {}) {
       this.sb = supabase;
@@ -2038,129 +2040,185 @@ var Katan = (() => {
       });
       this.code = null;
       this.seatId = null;
+      this.token = null;
       this.role = null;
+      this.hostName = "";
       this.core = null;
-      this.channels = [];
+      this.pollTimer = null;
       this.writeTimer = null;
+      this.retryTimer = null;
       this.pending = null;
       this.lastWrittenSeq = 0;
+      this.lastRevision = 0;
+      this.polling = false;
+      this.closed = false;
       this.destroyed = false;
     }
     // ---------- 房主 ----------
-    async host({ name, seatId }) {
+    async host({ name } = {}) {
       this.role = "host";
-      this.seatId = seatId;
-      let code = genRoomCode();
-      for (let i = 0; i < 8; i++) {
-        const { data } = await this.sb.from(ROOM_TABLE).select("code").eq("code", code).maybeSingle();
-        if (!data) break;
-        code = genRoomCode();
-      }
-      await this.sb.from(ACTION_TABLE).delete().eq("room_code", code);
-      const { error } = await this.sb.from(ROOM_TABLE).insert({
-        code,
-        kind: "catan",
-        state: {},
-        host_name: String(name || "\u623F\u4E3B").slice(0, 12),
-        status: "waiting"
+      const { data, error } = await this.sb.rpc("board_room_katan_create", {
+        p_host_name: String(name || "\u623F\u4E3B").slice(0, 20),
+        p_password: ""
       });
-      if (error) throw new Error("\u5EFA\u623F\u5931\u8D25\uFF1A" + error.message);
-      this.code = code;
+      if (error || !data?.code || !data?.token || !data?.seat_id) {
+        throw new Error("\u5EFA\u623F\u5931\u8D25\uFF1A" + (error?.message || "\u4E91\u7AEF\u6CA1\u6709\u8FD4\u56DE\u623F\u95F4\u51ED\u8BC1"));
+      }
+      this.code = data.code;
+      this.seatId = data.seat_id;
+      this.token = data.token;
+      this.hostName = String(name || "\u623F\u4E3B").slice(0, 12);
       this.core = new RoomCore((payload) => {
         this.applyState(payload);
         this.queueWrite(payload);
       });
-      this.core.createRoom({ code, mode: "multiplayer" });
-      this.core.join({ seatId, name });
-      await this.subscribeActions();
-      this.onStatus({ role: "host", code, ready: true });
-      return code;
+      this.core.createRoom({ code: this.code, mode: "multiplayer" });
+      this.core.join({ seatId: this.seatId, name });
+      this.startHostPolling();
+      this.onStatus({ role: "host", code: this.code, ready: true, seatId: this.seatId });
+      return this.code;
     }
-    async subscribeActions() {
-      return new Promise((resolve) => {
-        let settled = false;
-        const done = (ok) => {
-          if (settled) return;
-          settled = true;
-          this.onStatus({ role: "host", code: this.code, ready: ok });
-          resolve(ok);
-        };
-        const channel = this.sb.channel("catan-actions-" + this.code).on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: ACTION_TABLE, filter: `room_code=eq.${this.code}` },
-          (payload) => this.consumeAction(payload.new)
-        ).subscribe((status) => {
-          if (status === "SUBSCRIBED") done(true);
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") done(false);
+    startHostPolling() {
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      this.pollTimer = setInterval(() => {
+        this.pollActions();
+      }, 700);
+      setTimeout(() => {
+        this.pollActions();
+      }, 0);
+    }
+    async pollActions() {
+      if (!this.code || !this.token || this.polling || this.destroyed) return;
+      this.polling = true;
+      try {
+        const { data, error } = await this.sb.rpc("board_room_katan_fetch_actions", {
+          p_code: this.code,
+          p_token: this.token,
+          p_limit: 100
         });
-        this.channels.push(channel);
-        setTimeout(() => done(false), 8e3);
-      });
+        if (error) {
+          if (!this.destroyed) this.onError({ message: "\u540C\u6B65\u52A8\u4F5C\u5931\u8D25\uFF1A" + error.message });
+          return;
+        }
+        for (const row of data || []) this.consumeAction(row);
+      } finally {
+        this.polling = false;
+      }
     }
     consumeAction(row) {
-      if (!row || this.destroyed) return;
+      if (!row || this.destroyed || !this.core) return;
       if (row.seat_id === this.seatId) return;
       const result = this.core.handle(row.seat_id, row.payload);
       if (result?.error && result.error !== "\u672A\u77E5\u6D88\u606F\u7C7B\u578B") {
         this.onError({ seatId: row.seat_id, message: result.error });
       }
     }
-    // 写库节流：合并 120ms 内的多次变更，只写最新一份（机器人连续行动时会连发）。
+    // 状态写库节流：只发布单调递增的序号，RPC 会拆出私密视角。
     queueWrite(payload) {
       this.pending = payload;
-      if (this.writeTimer) return;
+      if (this.writeTimer || this.retryTimer) return;
       this.writeTimer = setTimeout(() => {
         this.writeTimer = null;
-        const next = this.pending;
-        this.pending = null;
-        if (!next || next.seq <= this.lastWrittenSeq) return;
-        this.lastWrittenSeq = next.seq;
-        this.sb.from(ROOM_TABLE).update({ state: next, status: next.type === "state" ? "playing" : "waiting", updated_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("code", this.code).then(({ error }) => {
-          if (error) this.onError({ message: "\u72B6\u6001\u540C\u6B65\u5931\u8D25\uFF1A" + error.message });
-        });
+        this.flushWrite();
       }, 120);
     }
-    // ---------- 玩家 ----------
-    async join({ code, name, seatId, kind }) {
-      this.role = "guest";
-      this.code = String(code || "").trim().toUpperCase();
-      this.seatId = seatId;
-      const { data, error } = await this.sb.from(ROOM_TABLE).select("*").eq("code", this.code).maybeSingle();
-      if (error) throw new Error("\u67E5\u8BE2\u623F\u95F4\u5931\u8D25\uFF1A" + error.message);
-      if (!data) throw new Error("\u623F\u95F4\u4E0D\u5B58\u5728");
-      if (data.kind !== "catan") throw new Error("\u8FD9\u4E0D\u662F\u5361\u5766\u5C9B\u623F\u95F4");
-      if (data.status === "finished") throw new Error("\u8FD9\u4E2A\u623F\u95F4\u5DF2\u7ECF\u7ED3\u675F\u4E86\uFF0C\u8BF7\u8BA9\u623F\u4E3B\u91CD\u65B0\u5EFA\u623F");
-      this.hostName = data.host_name || "";
-      this.onStatus({ role: "guest", code: this.code, ready: false, hostName: this.hostName });
-      if (data.state) this.applyState(data.state);
-      await this.subscribeRoom();
-      await this.send({ type: "join", name, kind });
-      const { data: fresh } = await this.sb.from(ROOM_TABLE).select("state").eq("code", this.code).maybeSingle();
-      if (fresh?.state) this.applyState(fresh.state);
-      return this.code;
-    }
-    async subscribeRoom() {
-      return new Promise((resolve) => {
-        let settled = false;
-        const done = (ok) => {
-          if (settled) return;
-          settled = true;
-          this.onStatus({ role: "guest", code: this.code, ready: ok, hostName: this.hostName });
-          resolve(ok);
-        };
-        const channel = this.sb.channel("catan-room-" + this.code).on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: ROOM_TABLE, filter: `code=eq.${this.code}` },
-          (payload) => this.applyState(payload.new?.state)
-        ).subscribe((status) => {
-          if (status === "SUBSCRIBED") done(true);
-          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") done(false);
-        });
-        this.channels.push(channel);
-        setTimeout(() => done(false), 8e3);
+    flushWrite() {
+      const next = this.pending;
+      this.pending = null;
+      if (!next || !this.code || !this.token || this.destroyed) return;
+      const seq = Number(next.seq) || 0;
+      if (seq <= this.lastWrittenSeq) return;
+      const previousSeq = this.lastWrittenSeq;
+      this.lastWrittenSeq = seq;
+      const password = this.core?.room ? String(this.core.room.password || "") : null;
+      this.sb.rpc("board_room_katan_publish", {
+        p_code: this.code,
+        p_token: this.token,
+        p_seq: seq,
+        p_snapshot: next,
+        p_password: password
+      }).then(({ data, error }) => {
+        if (this.destroyed) return;
+        if (error) {
+          this.lastWrittenSeq = previousSeq;
+          this.pending = this.pending || next;
+          this.onError({ message: "\u72B6\u6001\u540C\u6B65\u5931\u8D25\uFF1A" + error.message });
+          this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            this.queueWrite(this.pending || next);
+          }, 1500);
+          return;
+        }
+        if (data?.revision) this.lastRevision = Number(data.revision);
       });
     }
-    // 房主与玩家共用：从快照里取出自己那份视角
+    // ---------- 玩家 / 观战者 ----------
+    async join({ code, name, kind, password }) {
+      this.code = String(code || "").trim().toUpperCase();
+      this.role = kind === "spectator" ? "spectator" : "guest";
+      const { data, error } = await this.sb.rpc("board_room_katan_join", {
+        p_code: this.code,
+        p_name: String(name || "\u73A9\u5BB6").slice(0, 20),
+        p_kind: kind === "spectator" ? "spectator" : "human",
+        p_password: String(password || "")
+      });
+      if (error || !data?.code || !data?.token || !data?.seat_id) {
+        throw new Error(error?.message || "\u52A0\u5165\u623F\u95F4\u5931\u8D25");
+      }
+      this.code = data.code;
+      this.seatId = data.seat_id;
+      this.token = data.token;
+      this.role = data.role === "spectator" ? "spectator" : "guest";
+      this.hostName = data.room?.host_name || "";
+      this.lastRevision = Number(data.revision) || 0;
+      this.onStatus({
+        role: this.role,
+        code: this.code,
+        ready: false,
+        hostName: this.hostName,
+        seatId: this.seatId
+      });
+      if (data.view) this.applyGuestView(data.view, data.room, data.public_state);
+      else if (data.room) this.onRoom(data.room, data.public_state || null);
+      this.startGuestPolling();
+      await this.send({ type: "join", name, kind, password });
+      return this.code;
+    }
+    startGuestPolling() {
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      this.pollTimer = setInterval(() => {
+        this.pollView();
+      }, 900);
+      setTimeout(() => {
+        this.pollView();
+      }, 0);
+    }
+    async pollView() {
+      if (!this.code || !this.token || this.polling || this.destroyed) return;
+      this.polling = true;
+      try {
+        const { data, error } = await this.sb.rpc("board_room_katan_get_view", {
+          p_code: this.code,
+          p_token: this.token,
+          p_since_revision: this.lastRevision
+        });
+        if (error) {
+          if (!this.destroyed) this.onError({ message: "\u540C\u6B65\u5C40\u9762\u5931\u8D25\uFF1A" + error.message });
+          return;
+        }
+        if (!data) return;
+        this.lastRevision = Number(data.revision) || this.lastRevision;
+        if (data.view) this.applyGuestView(data.view, data.room, data.public_state);
+        else if (data.room) this.onRoom(data.room, data.public_state || null);
+      } finally {
+        this.polling = false;
+      }
+    }
+    applyGuestView(view, room, publicState) {
+      if (!view || this.destroyed) return;
+      this.onState(view, room || publicState?.room || null, publicState || null);
+    }
+    // 房主本地快照可直接取自己的视角；访客只能收到 RPC 返回的单个 view。
     applyState(payload) {
       if (!payload || this.destroyed) return;
       if (!payload.views) {
@@ -2172,32 +2230,40 @@ var Katan = (() => {
       if (!view) return;
       this.onState(view, payload.room, payload);
     }
-    // 玩家发动作：走 INSERT 队列
     async send(payload) {
-      const { error } = await this.sb.from(ACTION_TABLE).insert({
-        room_code: this.code,
-        seat_id: this.seatId,
-        payload
+      if (!this.code || !this.token) throw new Error("\u623F\u95F4\u51ED\u8BC1\u4E0D\u5B58\u5728");
+      const { error } = await this.sb.rpc("board_room_katan_submit_action", {
+        p_code: this.code,
+        p_token: this.token,
+        p_action_id: randomUUID(),
+        p_payload: payload
       });
       if (error) {
         this.onError({ message: "\u52A8\u4F5C\u53D1\u9001\u5931\u8D25\uFF1A" + error.message });
         throw new Error(error.message);
       }
     }
-    // 房主自己操作：直接进内核算，不写队列
     local(payload) {
       return this.core.handle(this.seatId, payload);
     }
-    async destroy() {
-      this.destroyed = true;
-      clearTimeout(this.writeTimer);
-      for (const ch of this.channels) {
-        try {
-          await this.sb.removeChannel(ch);
-        } catch {
-        }
+    async closeRoom() {
+      if (this.closed || this.role !== "host" || !this.code || !this.token) return;
+      this.closed = true;
+      try {
+        await this.sb.rpc("board_room_katan_close", { p_code: this.code, p_token: this.token });
+      } catch {
       }
-      this.channels = [];
+    }
+    async destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      if (this.writeTimer) clearTimeout(this.writeTimer);
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.pollTimer = null;
+      this.writeTimer = null;
+      this.retryTimer = null;
+      await this.closeRoom();
       this.core?.destroy();
       this.core = null;
     }

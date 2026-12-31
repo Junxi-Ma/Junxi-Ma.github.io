@@ -93,7 +93,7 @@ function scorePoint(bd, i, side) {
   for (const [dr, dc] of DIRS) {
     const s = lineScoreOf(dirStats(bd, r, c, dr, dc, side));
     total += s;
-    if (s >= PAT.FOUR && s < PAT.OPEN_THREE) four++;
+    if (s >= PAT.FOUR && s < PAT.FIVE) four++;
     else if (s === PAT.OPEN_THREE) openThree++;
   }
   if (four + (total >= PAT.OPEN_FOUR ? 1 : 0) >= 2) total += 600000;       // 双四 / 活四+四
@@ -331,7 +331,7 @@ function vcfFirstMove(eng, me, maxPly) {
   const pt = eng.pt[me - 1];
   const bd = eng.bd;
   for (let i = 0; i < N; i++) {
-    if (bd[i] !== 0 || pt[i] < PAT.FOUR || pt[i] >= PAT.OPEN_THREE) continue;
+    if (bd[i] !== 0 || pt[i] < PAT.FOUR || pt[i] >= PAT.FIVE) continue;
     const undo = eng.make(i, me);
     const threats = eng.fivePoints(me);
     let ok = false;

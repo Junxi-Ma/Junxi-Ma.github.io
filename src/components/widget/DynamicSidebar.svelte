@@ -59,10 +59,10 @@ onMount(async () => {
 });
 
 function updateCountBadge() {
-	const badge = document.querySelector("[data-dynamic-count]");
-	if (badge && totalCount > 0) {
+	if (totalCount <= 0) return;
+	document.querySelectorAll("[data-dynamic-count]").forEach((badge) => {
 		badge.textContent = `(${totalCount})`;
-	}
+	});
 }
 
 // 从 HTML 中提取纯文本摘要
@@ -76,15 +76,6 @@ function getPlainText(html: string): string {
 // 本地 API 使用 formatDynamicDate（带时区转换）
 // 第三方 API 和 Memos 使用浏览器本地时区，不做额外转换
 function formatDate(timestamp: number): string {
-	if (apiUrl.startsWith("http") || memos?.enable) {
-		return new Date(timestamp).toLocaleDateString("zh-CN", {
-			year: "numeric",
-			month: "2-digit",
-			day: "2-digit",
-			hour: "2-digit",
-			minute: "2-digit",
-		});
-	}
 	return formatDynamicDate(new Date(timestamp));
 }
 </script>
@@ -97,7 +88,11 @@ function formatDate(timestamp: number): string {
 				<path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
 			</svg>
 		</div>
-	{:else if error || entries.length === 0}
+	{:else if error}
+		<p class="m-0 p-3 text-center text-sm text-neutral-500">
+			加载失败，请稍后刷新重试。
+		</p>
+	{:else if entries.length === 0}
 		<p class="m-0 p-3 text-center text-sm text-neutral-500">
 			{i18n(I18nKey.dynamicEmpty)}
 		</p>

@@ -1,9 +1,6 @@
-// Supabase 联机层：房主浏览器跑权威内核，状态写 board_rooms，动作走 board_room_actions。
-// 与上游 server.js 的模型同构，只是把 ws.broadcast 换成了 Realtime。
-import { RoomCore, genRoomCode } from './local-room.js';
-
-const ROOM_TABLE = 'board_rooms';
-const ACTION_TABLE = 'board_room_actions';
+// Supabase 联机层：房主浏览器跑权威内核；公开局面与私密视角由令牌 RPC 隔离。
+import { RoomCore } from './local-room.js';
+import { randomUUID } from './shim-crypto.js';
 
 export class CloudSession {
   constructor(supabase, { onState, onRoom, onStatus, onError } = {}) {
@@ -14,143 +11,193 @@ export class CloudSession {
     this.onError = onError || (() => {});
     this.code = null;
     this.seatId = null;
+    this.token = null;
     this.role = null;
+    this.hostName = '';
     this.core = null;
-    this.channels = [];
+    this.pollTimer = null;
     this.writeTimer = null;
+    this.retryTimer = null;
     this.pending = null;
     this.lastWrittenSeq = 0;
+    this.lastRevision = 0;
+    this.polling = false;
+    this.closed = false;
     this.destroyed = false;
   }
 
   // ---------- 房主 ----------
-  async host({ name, seatId }) {
+  async host({ name } = {}) {
     this.role = 'host';
-    this.seatId = seatId;
-    let code = genRoomCode();
-    for (let i = 0; i < 8; i++) {
-      const { data } = await this.sb.from(ROOM_TABLE).select('code').eq('code', code).maybeSingle();
-      if (!data) break;
-      code = genRoomCode();
-    }
-    // 房间码是随机的，撞码概率极低；清一次旧动作纯粹是防脏数据累积。
-    await this.sb.from(ACTION_TABLE).delete().eq('room_code', code);
-    const { error } = await this.sb.from(ROOM_TABLE).insert({
-      code, kind: 'catan', state: {}, host_name: String(name || '房主').slice(0, 12), status: 'waiting',
+    const { data, error } = await this.sb.rpc('board_room_katan_create', {
+      p_host_name: String(name || '房主').slice(0, 20),
+      p_password: '',
     });
-    if (error) throw new Error('建房失败：' + error.message);
+    if (error || !data?.code || !data?.token || !data?.seat_id) {
+      throw new Error('建房失败：' + (error?.message || '云端没有返回房间凭证'));
+    }
 
-    this.code = code;
+    this.code = data.code;
+    this.seatId = data.seat_id;
+    this.token = data.token;
+    this.hostName = String(name || '房主').slice(0, 12);
     this.core = new RoomCore((payload) => {
       this.applyState(payload);
       this.queueWrite(payload);
     });
-    this.core.createRoom({ code, mode: 'multiplayer' });
-    this.core.join({ seatId, name });
+    this.core.createRoom({ code: this.code, mode: 'multiplayer' });
+    this.core.join({ seatId: this.seatId, name });
 
-    await this.subscribeActions();
-    this.onStatus({ role: 'host', code, ready: true });
-    return code;
+    this.startHostPolling();
+    this.onStatus({ role: 'host', code: this.code, ready: true, seatId: this.seatId });
+    return this.code;
   }
 
-  async subscribeActions() {
-    // 必须等到 SUBSCRIBED 才算就绪：否则房主会在通道还没连上时就开始接收动作。
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = (ok) => {
-        if (settled) return;
-        settled = true;
-        this.onStatus({ role: 'host', code: this.code, ready: ok });
-        resolve(ok);
-      };
-      const channel = this.sb.channel('catan-actions-' + this.code)
-        .on('postgres_changes',
-          { event: 'INSERT', schema: 'public', table: ACTION_TABLE, filter: `room_code=eq.${this.code}` },
-          (payload) => this.consumeAction(payload.new))
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') done(true);
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') done(false);
-        });
-      this.channels.push(channel);
-      setTimeout(() => done(false), 8000);
-    });
+  startHostPolling() {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.pollTimer = setInterval(() => { this.pollActions(); }, 700);
+    setTimeout(() => { this.pollActions(); }, 0);
+  }
+
+  async pollActions() {
+    if (!this.code || !this.token || this.polling || this.destroyed) return;
+    this.polling = true;
+    try {
+      const { data, error } = await this.sb.rpc('board_room_katan_fetch_actions', {
+        p_code: this.code,
+        p_token: this.token,
+        p_limit: 100,
+      });
+      if (error) {
+        if (!this.destroyed) this.onError({ message: '同步动作失败：' + error.message });
+        return;
+      }
+      for (const row of data || []) this.consumeAction(row);
+    } finally {
+      this.polling = false;
+    }
   }
 
   consumeAction(row) {
-    if (!row || this.destroyed) return;
-    if (row.seat_id === this.seatId) return; // 房主自己的操作直接进内核，不走队列
+    if (!row || this.destroyed || !this.core) return;
+    if (row.seat_id === this.seatId) return;
     const result = this.core.handle(row.seat_id, row.payload);
     if (result?.error && result.error !== '未知消息类型') {
       this.onError({ seatId: row.seat_id, message: result.error });
     }
   }
 
-  // 写库节流：合并 120ms 内的多次变更，只写最新一份（机器人连续行动时会连发）。
+  // 状态写库节流：只发布单调递增的序号，RPC 会拆出私密视角。
   queueWrite(payload) {
     this.pending = payload;
-    if (this.writeTimer) return;
+    if (this.writeTimer || this.retryTimer) return;
     this.writeTimer = setTimeout(() => {
       this.writeTimer = null;
-      const next = this.pending;
-      this.pending = null;
-      if (!next || next.seq <= this.lastWrittenSeq) return;
-      this.lastWrittenSeq = next.seq;
-      this.sb.from(ROOM_TABLE)
-        .update({ state: next, status: next.type === 'state' ? 'playing' : 'waiting', updated_at: new Date().toISOString() })
-        .eq('code', this.code)
-        .then(({ error }) => { if (error) this.onError({ message: '状态同步失败：' + error.message }); });
+      this.flushWrite();
     }, 120);
   }
 
-  // ---------- 玩家 ----------
-  async join({ code, name, seatId, kind }) {
-    this.role = 'guest';
-    this.code = String(code || '').trim().toUpperCase();
-    this.seatId = seatId;
-
-    const { data, error } = await this.sb.from(ROOM_TABLE).select('*').eq('code', this.code).maybeSingle();
-    if (error) throw new Error('查询房间失败：' + error.message);
-    if (!data) throw new Error('房间不存在');
-    if (data.kind !== 'catan') throw new Error('这不是卡坦岛房间');
-    if (data.status === 'finished') throw new Error('这个房间已经结束了，请让房主重新建房');
-
-    this.hostName = data.host_name || '';
-    this.onStatus({ role: 'guest', code: this.code, ready: false, hostName: this.hostName });
-    // 先把已有状态渲染出来，避免进房瞬间空白
-    if (data.state) this.applyState(data.state);
-
-    await this.subscribeRoom();
-    await this.send({ type: 'join', name, kind });
-
-    // 兜底：订阅就绪前房主可能已经推过一轮，主动拉一次最新状态。
-    const { data: fresh } = await this.sb.from(ROOM_TABLE).select('state').eq('code', this.code).maybeSingle();
-    if (fresh?.state) this.applyState(fresh.state);
-    return this.code;
-  }
-
-  async subscribeRoom() {
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = (ok) => {
-        if (settled) return;
-        settled = true;
-        this.onStatus({ role: 'guest', code: this.code, ready: ok, hostName: this.hostName });
-        resolve(ok);
-      };
-      const channel = this.sb.channel('catan-room-' + this.code)
-        .on('postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: ROOM_TABLE, filter: `code=eq.${this.code}` },
-          (payload) => this.applyState(payload.new?.state))
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') done(true);
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') done(false);
-        });
-      this.channels.push(channel);
-      setTimeout(() => done(false), 8000);
+  flushWrite() {
+    const next = this.pending;
+    this.pending = null;
+    if (!next || !this.code || !this.token || this.destroyed) return;
+    const seq = Number(next.seq) || 0;
+    if (seq <= this.lastWrittenSeq) return;
+    const previousSeq = this.lastWrittenSeq;
+    this.lastWrittenSeq = seq;
+    const password = this.core?.room ? String(this.core.room.password || '') : null;
+    this.sb.rpc('board_room_katan_publish', {
+      p_code: this.code,
+      p_token: this.token,
+      p_seq: seq,
+      p_snapshot: next,
+      p_password: password,
+    }).then(({ data, error }) => {
+      if (this.destroyed) return;
+      if (error) {
+        this.lastWrittenSeq = previousSeq;
+        this.pending = this.pending || next;
+        this.onError({ message: '状态同步失败：' + error.message });
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          this.queueWrite(this.pending || next);
+        }, 1500);
+        return;
+      }
+      if (data?.revision) this.lastRevision = Number(data.revision);
     });
   }
 
-  // 房主与玩家共用：从快照里取出自己那份视角
+  // ---------- 玩家 / 观战者 ----------
+  async join({ code, name, kind, password }) {
+    this.code = String(code || '').trim().toUpperCase();
+    this.role = kind === 'spectator' ? 'spectator' : 'guest';
+    const { data, error } = await this.sb.rpc('board_room_katan_join', {
+      p_code: this.code,
+      p_name: String(name || '玩家').slice(0, 20),
+      p_kind: kind === 'spectator' ? 'spectator' : 'human',
+      p_password: String(password || ''),
+    });
+    if (error || !data?.code || !data?.token || !data?.seat_id) {
+      throw new Error(error?.message || '加入房间失败');
+    }
+
+    this.code = data.code;
+    this.seatId = data.seat_id;
+    this.token = data.token;
+    this.role = data.role === 'spectator' ? 'spectator' : 'guest';
+    this.hostName = data.room?.host_name || '';
+    this.lastRevision = Number(data.revision) || 0;
+    this.onStatus({
+      role: this.role,
+      code: this.code,
+      ready: false,
+      hostName: this.hostName,
+      seatId: this.seatId,
+    });
+
+    if (data.view) this.applyGuestView(data.view, data.room, data.public_state);
+    else if (data.room) this.onRoom(data.room, data.public_state || null);
+
+    this.startGuestPolling();
+    await this.send({ type: 'join', name, kind, password });
+    return this.code;
+  }
+
+  startGuestPolling() {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.pollTimer = setInterval(() => { this.pollView(); }, 900);
+    setTimeout(() => { this.pollView(); }, 0);
+  }
+
+  async pollView() {
+    if (!this.code || !this.token || this.polling || this.destroyed) return;
+    this.polling = true;
+    try {
+      const { data, error } = await this.sb.rpc('board_room_katan_get_view', {
+        p_code: this.code,
+        p_token: this.token,
+        p_since_revision: this.lastRevision,
+      });
+      if (error) {
+        if (!this.destroyed) this.onError({ message: '同步局面失败：' + error.message });
+        return;
+      }
+      if (!data) return;
+      this.lastRevision = Number(data.revision) || this.lastRevision;
+      if (data.view) this.applyGuestView(data.view, data.room, data.public_state);
+      else if (data.room) this.onRoom(data.room, data.public_state || null);
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  applyGuestView(view, room, publicState) {
+    if (!view || this.destroyed) return;
+    this.onState(view, room || publicState?.room || null, publicState || null);
+  }
+
+  // 房主本地快照可直接取自己的视角；访客只能收到 RPC 返回的单个 view。
   applyState(payload) {
     if (!payload || this.destroyed) return;
     if (!payload.views) {
@@ -163,10 +210,13 @@ export class CloudSession {
     this.onState(view, payload.room, payload);
   }
 
-  // 玩家发动作：走 INSERT 队列
   async send(payload) {
-    const { error } = await this.sb.from(ACTION_TABLE).insert({
-      room_code: this.code, seat_id: this.seatId, payload,
+    if (!this.code || !this.token) throw new Error('房间凭证不存在');
+    const { error } = await this.sb.rpc('board_room_katan_submit_action', {
+      p_code: this.code,
+      p_token: this.token,
+      p_action_id: randomUUID(),
+      p_payload: payload,
     });
     if (error) {
       this.onError({ message: '动作发送失败：' + error.message });
@@ -174,18 +224,28 @@ export class CloudSession {
     }
   }
 
-  // 房主自己操作：直接进内核算，不写队列
   local(payload) {
     return this.core.handle(this.seatId, payload);
   }
 
+  async closeRoom() {
+    if (this.closed || this.role !== 'host' || !this.code || !this.token) return;
+    this.closed = true;
+    try {
+      await this.sb.rpc('board_room_katan_close', { p_code: this.code, p_token: this.token });
+    } catch { /* 页面卸载时尽力而为 */ }
+  }
+
   async destroy() {
+    if (this.destroyed) return;
     this.destroyed = true;
-    clearTimeout(this.writeTimer);
-    for (const ch of this.channels) {
-      try { await this.sb.removeChannel(ch); } catch { /* noop */ }
-    }
-    this.channels = [];
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.writeTimer) clearTimeout(this.writeTimer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.pollTimer = null;
+    this.writeTimer = null;
+    this.retryTimer = null;
+    await this.closeRoom();
     this.core?.destroy();
     this.core = null;
   }

@@ -75,6 +75,13 @@ function pageFromUrl() {
 	);
 }
 
+function yearInTimezone(value: number | string): string {
+	return new Intl.DateTimeFormat("en-US", {
+		timeZone: timezone,
+		year: "numeric",
+	}).format(new Date(value));
+}
+
 function updateUrl(clearHash = false) {
 	const current = new URL(window.location.href);
 	if (currentPage > 1) current.searchParams.set("page", String(currentPage));
@@ -89,7 +96,7 @@ function applyFilters(resetPage = true) {
 	filtered = entries.filter(
 		(entry) =>
 			(year === "all" ||
-				String(new Date(entry.published).getUTCFullYear()) === year) &&
+				yearInTimezone(entry.published) === year) &&
 			(!query || entry.searchText.includes(query)),
 	);
 	if (resetPage) currentPage = 1;
@@ -107,7 +114,7 @@ function populateYears() {
 	yearSelect.append(all);
 	const years = [
 		...new Set(
-			entries.map((entry) => new Date(entry.published).getUTCFullYear()),
+			entries.map((entry) => yearInTimezone(entry.published)),
 		),
 	];
 	for (const year of years) {
@@ -158,30 +165,19 @@ function createItem(entry: DynamicData) {
 	if (time) {
 		const date = new Date(entry.published);
 		time.dateTime = date.toISOString();
-		// 第三方 API 和 Memos 使用浏览器本地时区，不做额外时区转换
-		if (source.startsWith("http") || memos?.enable) {
-			time.textContent = date.toLocaleDateString("zh-CN", {
+		time.textContent = new Intl.DateTimeFormat(
+			document.documentElement.lang || "zh-CN",
+			{
+				timeZone: timezone,
 				year: "numeric",
 				month: "2-digit",
 				day: "2-digit",
 				hour: "2-digit",
 				minute: "2-digit",
-			});
-		} else {
-			time.textContent = new Intl.DateTimeFormat(
-				document.documentElement.lang || undefined,
-				{
-					timeZone: "UTC",
-					year: "numeric",
-					month: "2-digit",
-					day: "2-digit",
-					hour: "2-digit",
-					minute: "2-digit",
-					second: "2-digit",
-				},
-			).format(date);
-			time.textContent += ` ${formatTimezoneOffset(timezone, date)}`;
-		}
+				hourCycle: "h23",
+			},
+		).format(date);
+		time.textContent += ` ${formatTimezoneOffset(timezone, date)}`;
 	}
 	const location = root.querySelector<HTMLElement>("[data-dynamic-location]");
 	if (location) {
@@ -298,7 +294,12 @@ onMount(() => {
 			populateYears();
 			currentPage = pageFromUrl();
 			applyFilters(false);
-			const anchorId = decodeURIComponent(window.location.hash.slice(1));
+			let anchorId = "";
+			try {
+				anchorId = decodeURIComponent(window.location.hash.slice(1));
+			} catch {
+				anchorId = window.location.hash.slice(1);
+			}
 			if (anchorId) {
 				const anchorIndex = filtered.findIndex(
 					(entry) =>
@@ -331,7 +332,12 @@ onMount(() => {
 		<span class="page-loading-spinner" aria-hidden="true"></span>
 		<p>{loadingText}</p>
 	</div>
-{:else if failed || entries.length === 0}
+{:else if failed}
+	<div class="page-empty card-base" role="alert">
+		<p>加载失败，请稍后刷新重试。</p>
+		<button type="button" class="mt-3 rounded-lg bg-(--primary) px-4 py-2 text-sm text-white" onclick={() => window.location.reload()}>重新加载</button>
+	</div>
+{:else if entries.length === 0}
 	<div class="page-empty card-base">
 		<p>{emptyText}</p>
 	</div>

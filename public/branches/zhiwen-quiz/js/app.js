@@ -54,6 +54,12 @@ const modal = document.querySelector("#modal");
 const modalBody = document.querySelector("#modal-body");
 const toastLayer = document.querySelector("#toast-layer");
 
+function cloneValue(value) {
+	return typeof structuredClone === "function"
+		? structuredClone(value)
+		: JSON.parse(JSON.stringify(value));
+}
+
 const THEMES = [
 	{
 		id: "cinnabar",
@@ -409,8 +415,9 @@ function scheduleSave(delay = 260) {
 async function flushSave() {
 	clearTimeout(saveTimer);
 	try {
-		await persistState(state);
-		setSaveState("已保存到本机");
+		const result = await persistState(state);
+		if (!result.ok) throw new Error("persist-failed");
+		setSaveState(result.backend === "indexeddb" ? "已保存到本机" : "已保存到浏览器", "saved");
 	} catch {
 		setSaveState("保存失败", "error");
 	}
@@ -2587,7 +2594,7 @@ function loadEditorForm(bankId, questionId, force = false) {
 	) {
 		ui.editor.bankId = bank.id;
 		ui.editor.questionId = question.id;
-		ui.editor.form = typeof structuredClone === "function" ? structuredClone(question) : JSON.parse(JSON.stringify(question));
+		ui.editor.form = cloneValue(question);
 		ui.editor.issues = validateQuestion(ui.editor.form, bank);
 		ui.editor.savedNotice = "";
 	}
@@ -4267,7 +4274,7 @@ function persistEditorForm(options = {}) {
 		delete ui.study.optionOrders[next.id];
 		delete ui.study.reveals[next.id];
 	}
-	if (index >= 0) bank.questions[index] = structuredClone ? structuredClone(next) : JSON.parse(JSON.stringify(next));
+	if (index >= 0) bank.questions[index] = cloneValue(next);
 	else bank.questions.push(next);
 	bank.updatedAt = new Date().toISOString();
 	ui.editor.issues = validateQuestion(next, bank);
@@ -4303,6 +4310,18 @@ function persistEditorForm(options = {}) {
 	return true;
 }
 
+function commitEditorStructure() {
+	const form = ui.editor.form;
+	if (!form) return;
+	const bank = state.banks.find((item) => item.id === ui.editor.bankId);
+	if (!bank) return;
+	const index = bank.questions.findIndex((item) => item.id === form.id);
+	if (index >= 0) bank.questions[index] = cloneValue(form);
+	else bank.questions.push(cloneValue(form));
+	bank.updatedAt = new Date().toISOString();
+	scheduleSave(0);
+}
+
 function selectEditorQuestion(questionId) {
 	if (!ui.editor.questionId || ui.editor.questionId === questionId) return;
 	persistEditorForm();
@@ -4311,7 +4330,7 @@ function selectEditorQuestion(questionId) {
 	const question = questionById(bank, questionId);
 	if (!question) return;
 	ui.editor.questionId = question.id;
-	ui.editor.form = typeof structuredClone === "function" ? structuredClone(question) : JSON.parse(JSON.stringify(question));
+	ui.editor.form = cloneValue(question);
 	ui.editor.issues = validateQuestion(ui.editor.form, bank);
 	history.replaceState(null, "", `#/editor/${encodeURIComponent(bank.id)}/${encodeURIComponent(question.id)}`);
 	renderEditor();
@@ -4343,7 +4362,7 @@ function addEditorQuestion() {
 	bank.questions.push(question);
 	bank.updatedAt = new Date().toISOString();
 	ui.editor.questionId = question.id;
-	ui.editor.form = structuredClone(question);
+	ui.editor.form = cloneValue(question);
 	ui.editor.issues = validateQuestion(question, bank);
 	history.replaceState(null, "", `#/editor/${encodeURIComponent(bank.id)}/${encodeURIComponent(question.id)}`);
 	scheduleSave(0);
@@ -4370,7 +4389,7 @@ function deleteEditorQuestion() {
 			bank.updatedAt = new Date().toISOString();
 			const next = bank.questions[0];
 			ui.editor.questionId = next?.id || "";
-			ui.editor.form = next ? structuredClone(next) : null;
+			ui.editor.form = next ? cloneValue(next) : null;
 			if (next) loadEditorForm(bank.id, next.id, true);
 			history.replaceState(null, "", next ? `#/editor/${encodeURIComponent(bank.id)}/${encodeURIComponent(next.id)}` : `#/editor/${encodeURIComponent(bank.id)}`);
 			scheduleSave(0);
@@ -4423,7 +4442,7 @@ function createBlankBank(data) {
 	);
 	bank.questions.push(question);
 	ui.editor.questionId = question.id;
-	ui.editor.form = structuredClone(question);
+	ui.editor.form = cloneValue(question);
 	ui.editor.issues = validateQuestion(question, bank);
 	ui.editor.bankId = bank.id;
 	navigate(`editor/${encodeURIComponent(bank.id)}/${encodeURIComponent(question.id)}`);
@@ -4758,7 +4777,7 @@ function handleAction(rawAction, element) {
 		case "bank-duplicate": {
 			const source = state.banks.find((item) => item.id === element.dataset.bankId);
 			if (!source) break;
-			const clone = normalizeBank(structuredClone(source), { id: makeId("bank") });
+			const clone = normalizeBank(cloneValue(source), { id: makeId("bank") });
 			clone.id = makeId("bank");
 			clone.name = `${source.name}（副本）`;
 			clone.builtIn = false;
@@ -4810,6 +4829,10 @@ function handleAction(rawAction, element) {
 					}
 					for (const key of Object.keys(state.progress))
 						if (key.startsWith(`${bank.id}::`)) delete state.progress[key];
+					for (const day of Object.values(state.daily || {})) {
+						if (day && typeof day === "object") delete day[bank.id];
+					}
+					state.history = (state.history || []).filter((item) => item.bankId !== bank.id);
 					for (const draftId of Object.keys(state.examDrafts))
 						if (state.examDrafts[draftId].bankId === bank.id) delete state.examDrafts[draftId];
 					if (state.cloudMeta?.bankResetAt) delete state.cloudMeta.bankResetAt[bank.id];
@@ -5199,12 +5222,14 @@ function handleAction(rawAction, element) {
 		case "editor-add-blank":
 			if (!persistEditorForm()) break;
 			ui.editor.form.blanks.push({ accepted: [] });
+			commitEditorStructure();
 			renderEditor();
 			break;
 		case "editor-remove-blank":
 			if (!persistEditorForm()) break;
 			ui.editor.form.blanks.splice(Number(element.dataset.index), 1);
 			if (!ui.editor.form.blanks.length) ui.editor.form.blanks.push({ accepted: [] });
+			commitEditorStructure();
 			renderEditor();
 			break;
 		case "editor-add-media-url": {
@@ -5213,12 +5238,14 @@ function handleAction(rawAction, element) {
 			if (!persistEditorForm()) break;
 			ui.editor.form.media ||= [];
 			ui.editor.form.media.push({ type: "image", src: url, alt: "" });
+			commitEditorStructure();
 			renderEditor();
 			break;
 		}
 		case "editor-remove-media":
 			if (!persistEditorForm()) break;
 			ui.editor.form.media.splice(Number(element.dataset.index), 1);
+			commitEditorStructure();
 			renderEditor();
 			break;
 	}
@@ -5253,6 +5280,7 @@ function addEditorOption() {
 	}
 	form.options.push({ key, text: "" });
 	form.options.sort((a, b) => a.key.localeCompare(b.key));
+	commitEditorStructure();
 	renderEditor();
 }
 
@@ -5264,6 +5292,7 @@ function removeEditorOption(index) {
 	}
 	const removed = form.options.splice(index, 1)[0];
 	form.answerKeys = (form.answerKeys || []).filter((key) => key !== removed?.key);
+	commitEditorStructure();
 	renderEditor();
 }
 
@@ -5276,6 +5305,7 @@ function setJudgeDefaults() {
 	];
 	form.answerKeys = form.answerKeys?.filter((key) => ["A", "B"].includes(key)) || [];
 	form.answerText ||= form.answerKeys[0] === "B" ? "B. 错误" : "A. 正确";
+	commitEditorStructure();
 	renderEditor();
 }
 
@@ -5306,7 +5336,7 @@ function handleEditorTypeChange(value) {
 	ui.editor.form = form;
 	const bank = state.banks.find((item) => item.id === ui.editor.bankId);
 	const index = bank.questions.findIndex((item) => item.id === form.id);
-	if (index >= 0) bank.questions[index] = structuredClone(form);
+	if (index >= 0) bank.questions[index] = cloneValue(form);
 	renderEditor();
 	scheduleSave(150);
 }
@@ -5364,7 +5394,7 @@ function handleEditorImage(event) {
 		});
 		const bank = state.banks.find((item) => item.id === ui.editor.bankId);
 		const index = bank.questions.findIndex((item) => item.id === ui.editor.questionId);
-		if (index >= 0) bank.questions[index] = structuredClone(ui.editor.form);
+		if (index >= 0) bank.questions[index] = cloneValue(ui.editor.form);
 		scheduleSave(100);
 		renderEditor();
 		toast("本地图片已添加到题目。", "ok");
@@ -5598,7 +5628,7 @@ function handleDocumentChange(event) {
 			ui.editor.form.answerKeys = target.checked ? [target.value] : [];
 			const bank = state.banks.find((item) => item.id === ui.editor.bankId);
 			const index = bank.questions.findIndex((item) => item.id === ui.editor.questionId);
-			if (index >= 0) bank.questions[index] = structuredClone(ui.editor.form);
+			if (index >= 0) bank.questions[index] = cloneValue(ui.editor.form);
 		}
 		renderEditor();
 		scheduleSave(250);

@@ -265,10 +265,9 @@ header.top{position:sticky;top:0;z-index:50;background:var(--top-bg);backdrop-fi
           <span class="chart-meta" id="cloudMeta"></span>
         </div>
         <div class="chart-head" style="padding-top:0">
-          <span class="seg" id="cloudSeg" title="夜间可见光通道为黑屏，自动模式会改用红外">
+          <span class="seg" id="cloudSeg" title="当前公开图源仅提供 FY-4B 可见光，夜间画面可能偏暗">
             <button data-mode="auto" class="active">自动</button>
             <button data-mode="visible">可见光</button>
-            <button data-mode="ir">红外</button>
           </span>
         </div>
         <div class="imgwrap" id="cloudWrap">
@@ -343,7 +342,7 @@ header.top{position:sticky;top:0;z-index:50;background:var(--top-bg);backdrop-fi
           <h3>③ 卫星云图：云的实况照片</h3>
           <ul>
             <li><b>可见光通道（白天）</b>：越白越亮=云越厚，多半正在下雨。</li>
-            <li><b>红外通道（全天候）</b>：越白=云顶越高越冷=对流越猛；一大片均匀的灰=层云或雾。</li>
+            <li><b>图源说明</b>：当前中央气象台公开页只提供 FY-4B 可见光云图，夜间画面会偏暗；红外通道待图源恢复后开放。</li>
             <li><b>螺旋涡旋</b>=台风；长长的拖尾云带=锋面云系，和地面图的锋线对照着看最直观。</li>
           </ul>
         </div>
@@ -475,11 +474,6 @@ function cloudVisibleURL(realUTC){
   const t = `${y}${m}${d}${pad(realUTC.getUTCHours())}${pad(realUTC.getUTCMinutes())}`;
   return `https://image.nmc.cn/product/${y}/${m}/${d}/WXBL/medium/SEVP_NSMC_WXBL_FY4B_ETCC_ACHN_LNO_PY_${t}00000.JPG`;
 }
-function cloudIRURL(realUTC){
-  const y = realUTC.getUTCFullYear(), m = pad(realUTC.getUTCMonth()+1), d = pad(realUTC.getUTCDate());
-  const t = `${y}${m}${d}${pad(realUTC.getUTCHours())}${pad(realUTC.getUTCMinutes())}`;
-  return `https://image.nmc.cn/product/${y}/${m}/${d}/WXSP/medium/SEVP_NSMC_WXSP_ASC_EIR_ACWP_LNO_PY_${t}00000.png`;
-}
 
 /* ═══════════════════ 全局状态 ═══════════════════ */
 const state = {
@@ -548,7 +542,6 @@ function setImgChain(img, fall, cands, onPicked){
     if(i >= cands.length){ fall.hidden = false; if(onPicked) onPicked(null); return; }
     const c = cands[i];
     const probe = new Image();
-    probe.crossOrigin = 'anonymous';
     probe.referrerPolicy = 'no-referrer';
     probe.onload = () => {
       if(img._want !== token) return;
@@ -619,24 +612,14 @@ function loadCharts(){
 }
 function cloudCandidates(bjSlot, mode){
   const u = slotToRealUTC(bjSlot);
-  const bjHour = bjSlot.getUTCHours();
-  const preferVisible = mode === 'visible' || (mode === 'auto' && (bjHour === 8 || bjHour === 14));
   const mins = x => new Date(u.getTime() + x * 60e3);
-  if(preferVisible){
-    return [
-      { url: cloudVisibleURL(u),          eff: 'visible' },
-      { url: cloudVisibleURL(mins(30)),   eff: 'visible' },
-      { url: cloudVisibleURL(mins(-30)),  eff: 'visible' },
-      { url: cloudIRURL(u),               eff: 'ir', note: '该时次可见光图缺失，已自动改用红外' },
-    ];
-  }
+  const nightNote = mode === 'auto' && (bjSlot.getUTCHours() < 6 || bjSlot.getUTCHours() >= 18)
+    ? '夜间可见光画面可能偏暗' : '';
   return [
-    { url: cloudIRURL(u),               eff: 'ir' },
-    { url: cloudIRURL(mins(30)),        eff: 'ir' },
-    { url: cloudIRURL(mins(-30)),       eff: 'ir' },
-    { url: cloudIRURL(mins(-60)),       eff: 'ir', note: '该时次红外图未发布，已用前一小时的图替代' },
-    { url: cloudIRURL(mins(60)),        eff: 'ir', note: '该时次红外图未发布，已用后一小时的图替代' },
-    { url: cloudVisibleURL(u),          eff: 'visible', note: '该时次红外图缺失，已改用可见光（夜间可能偏暗）' },
+    { url: cloudVisibleURL(u),          eff: 'visible', note: nightNote },
+    { url: cloudVisibleURL(mins(-30)),  eff: 'visible', note: '该时次云图尚未发布，已回退到最近一张' },
+    { url: cloudVisibleURL(mins(-60)),  eff: 'visible', note: '该时次云图尚未发布，已回退到前一小时' },
+    { url: cloudVisibleURL(mins(30)),   eff: 'visible', note: '该时次云图尚未发布，已改用后一时次' },
   ];
 }
 function applyCloud(){
@@ -645,12 +628,10 @@ function applyCloud(){
   setImgChain($('#cloudImg'), $('#cloudFall'), cands, picked => {
     const b = document.createElement('b'); b.textContent = '云图提示：';
     $('#cloudNote').textContent = '';
-    $('#cloudMeta').textContent = picked ? (picked.eff === 'visible' ? 'FY-4B 真彩' : 'FY-2G 红外') : '';
+    $('#cloudMeta').textContent = picked ? 'FY-4B 真彩' : '';
     if(!picked){ $('#cloudNote').append(b, ' 该时次各通道云图都还没出，稍后点「重试」。'); return; }
     $('#cloudNote').append(b,
-      picked.eff === 'visible'
-        ? ' FY-4B 真彩可见光，白亮厚实处多为发展旺盛的云团（仅白天有效）。'
-        : ' 红外通道昼夜可用，越白越冷 = 云顶越高，深对流一目了然。',
+      ' FY-4B 真彩可见光，白亮厚实处多为发展旺盛的云团（仅白天有效）。',
       picked.note ? '（' + picked.note + '）' : '',
       '（双击图片可看全图）');
   });
@@ -784,10 +765,11 @@ function renderCloudBanner(){
 const msgStore = {
   async list(slotKey){
     if(state.cloudReady){
-      const { data, error } = await sb.from('sky_watch_messages')
-        .select('*').eq('slot_key', slotKey).order('created_at', { ascending: false }).limit(200);
+      const { data, error } = await sb.rpc('sky_watch_messages_list', {
+        p_slot_key: slotKey, p_limit: 200, p_mine: false,
+      });
       if(error) throw error;
-      return data;
+      return data || [];
     }
     return LS.get('skywatch-local-msgs-v1', {})[slotKey] || [];
   },
@@ -795,9 +777,9 @@ const msgStore = {
     if(state.cloudReady){
       const { data, error } = await sb.from('sky_watch_messages')
         .insert({ slot_key: slotKey, user_id: state.user?.id ?? null, name, guess, reason: reason || null })
-        .select();
+        .select('id,slot_key,name,guess,reason,likes,created_at');
       if(error) throw error;
-      return data[0];
+      return { ...(data?.[0] || {}), is_own: !!state.user };
     }
     const all = LS.get('skywatch-local-msgs-v1', {});
     const m = { id: 'l_' + Math.random().toString(36).slice(2, 10), slot_key: slotKey,
@@ -943,7 +925,7 @@ function renderMsg(m){
   };
   ops.appendChild(like);
   const own = m._local ? (state.user && m.user_id === state.user.id) || (!m.user_id && m.name === guestName())
-                       : (state.user && m.user_id === state.user.id);
+                       : m.is_own === true;
   if(own){
     const del = document.createElement('button'); del.className = 'op'; del.textContent = '删除'; del.title = '删除这条研判';
     del.onclick = async () => {
@@ -959,6 +941,7 @@ function renderMsg(m){
 function guestName(){ return ($('#guestName').value || '').trim(); }
 
 $('#postBtn').onclick = async () => {
+  const slotKey = state.activeKey;
   const guess = $('#guessInput').value.trim();
   const reason = $('#reasonInput').value.trim();
   if(!guess){ toast('先写下你的猜测（点快捷语或自己说）', 'err'); $('#guessInput').focus(); return; }
@@ -969,7 +952,11 @@ $('#postBtn').onclick = async () => {
   }
   $('#postBtn').disabled = true;
   try{
-    const m = await msgStore.add(state.activeKey, { name, guess, reason });
+    const m = await msgStore.add(slotKey, { name, guess, reason });
+    if(state.activeKey !== slotKey){
+      toast('研判已发布到你发布时选择的时次', 'ok');
+      return;
+    }
     state.messages.unshift(m);
     $('#msgList').prepend(renderMsg(m));
     $('#msgEmpty').hidden = true;
@@ -1007,9 +994,9 @@ async function snap(img, maxW = 680, q = 0.62){
 async function myLatestMessageIn(slotKey){
   try{
     if(state.cloudReady && state.user){
-      const { data } = await sb.from('sky_watch_messages')
-        .select('id, guess, reason').eq('slot_key', slotKey).eq('user_id', state.user.id)
-        .order('created_at', { ascending: false }).limit(1);
+      const { data } = await sb.rpc('sky_watch_messages_list', {
+        p_slot_key: slotKey, p_limit: 1, p_mine: true,
+      });
       return data?.[0] || null;
     }
     const local = LS.get('skywatch-local-msgs-v1', {})[slotKey] || [];
@@ -1099,8 +1086,9 @@ async function renderMine(){
   try{ favs = await favStore.list(); }catch(e){ toast('收藏加载失败：' + (e?.message || ''), 'err'); }
   try{
     if(state.cloudReady){
-      const { data, error } = await sb.from('sky_watch_messages')
-        .select('*').eq('user_id', state.user.id).order('created_at', { ascending: false }).limit(200);
+      const { data, error } = await sb.rpc('sky_watch_messages_list', {
+        p_slot_key: null, p_limit: 200, p_mine: true,
+      });
       if(error) throw error; mine = data || [];
     }else{
       const all = LS.get('skywatch-local-msgs-v1', {});
@@ -1204,9 +1192,17 @@ $('#lightbox').addEventListener('click', () => $('#lightbox').hidden = true);
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ $('#lightbox').hidden = true; $('#authModal').hidden = true; } });
 // 实时图双击 → 全图查看
 for(const id of ['#chartImg', '#cloudImg']){
-  $(id).addEventListener('dblclick', () => {
-    const el = $(id);
+  const el = $(id);
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.addEventListener('dblclick', () => {
     if(!el.hidden && el.src) openLightbox(el.src);
+  });
+  el.addEventListener('keydown', e => {
+    if((e.key === 'Enter' || e.key === ' ') && !el.hidden && el.src){
+      e.preventDefault();
+      openLightbox(el.src);
+    }
   });
 }
 
@@ -1236,6 +1232,17 @@ applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   renderSig();
   loadBoard();
   refreshFavState();
+  window.addEventListener('online', async () => {
+    if(state.cloudReady) return;
+    await probeCloud();
+    loadBoard();
+    refreshFavState();
+  });
+  window.addEventListener('focus', async () => {
+    if(state.cloudReady || !sb) return;
+    await probeCloud();
+    if(state.cloudReady) { loadBoard(); refreshFavState(); }
+  });
 })();
 </script>
   <script type="module" src="../../assets/js/site-gate.js"></script>

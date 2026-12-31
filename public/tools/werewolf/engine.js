@@ -682,11 +682,18 @@ export function resetRoundVotes(game, roundId, now = Date.now()) {
 }
 
 export function hasVoteData(game) {
-	return (game.rounds || []).some(
-		(round) =>
-			round.confirmed ||
-			String(round.note || "").trim() ||
-			game.players.some((player) => (round.votes?.[player.id] ?? VOTE_UNRECORDED) !== VOTE_UNRECORDED),
+	return (
+		Boolean(game.dealtAt) ||
+		Boolean(game.assignments && Object.keys(game.assignments).length) ||
+		(game.rounds || []).some(
+			(round) =>
+				round.confirmed ||
+				String(round.note || "").trim() ||
+				game.players.some(
+					(player) =>
+						(round.votes?.[player.id] ?? VOTE_UNRECORDED) !== VOTE_UNRECORDED,
+				),
+		)
 	);
 }
 

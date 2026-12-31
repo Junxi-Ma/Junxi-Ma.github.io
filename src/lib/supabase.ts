@@ -76,7 +76,7 @@ export function visitorId(): string {
 		/* 隐私模式忽略 */
 	}
 	if (!id) {
-		id = globalThis.crypto?.randomUUID
+		id = typeof globalThis.crypto?.randomUUID === "function"
 			? crypto.randomUUID()
 			: `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 		try {

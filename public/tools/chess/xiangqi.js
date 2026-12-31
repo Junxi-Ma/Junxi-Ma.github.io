@@ -72,12 +72,14 @@ export function kingsFacing(bd) {
 
 /* (r,c) 是否被 side 的马攻击（马腿未蹩）——马腿以马的位置取长轴相邻格 */
 function horseAttacks(bd, r, c, side) {
-  const L = [[-2, -1, 1, -1], [-2, 1, 1, 1], [2, -1, -1, -1], [2, 1, -1, 1], [-1, -2, -1, 1], [1, -2, 1, 1], [-1, 2, -1, -1], [1, 2, 1, -1]];
-  for (const [hr, hc, lr, lc] of L) {
+  const L = [[-2, -1], [-2, 1], [2, -1], [2, 1], [-1, -2], [1, -2], [-1, 2], [1, 2]];
+  for (const [hr, hc] of L) {
     const rr = r + hr, cc = c + hc;
     if (!onB(rr, cc)) continue;
     const p = bd[rr * 9 + cc];
-    if (p && p.c === side && p.t === 'n' && !bd[(r + lr) * 9 + (c + lc)]) return true;
+    const lr = r + (Math.abs(hr) === 2 ? hr / 2 : hr);
+    const lc = c + (Math.abs(hc) === 2 ? hc / 2 : hc);
+    if (p && p.c === side && p.t === 'n' && !bd[lr * 9 + lc]) return true;
   }
   return false;
 }

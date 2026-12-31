@@ -11,6 +11,34 @@ const mobileMenuViewports = new WeakMap<
 	{ width: number; scale: number; orientation: string }
 >();
 const scrollUnlockCleanup = new WeakMap<HTMLElement, () => void>();
+const panelBackgroundInert = new WeakMap<HTMLElement, HTMLElement[]>();
+
+function getFocusableElements(panel: HTMLElement): HTMLElement[] {
+	return Array.from(
+		panel.querySelectorAll<HTMLElement>(
+			'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+		),
+	).filter(isVisible);
+}
+
+function setBackgroundInert(panel: HTMLElement, inert: boolean): void {
+	if (panel.id !== "nav-menu-panel") return;
+	if (inert) {
+		const targets = Array.from(
+			document.querySelectorAll<HTMLElement>("#navbar, main, footer, #floating-toc-wrapper"),
+		).filter((element) => element !== panel && !element.inert);
+		targets.forEach((element) => {
+			element.inert = true;
+		});
+		panelBackgroundInert.set(panel, targets);
+		return;
+	}
+	const targets = panelBackgroundInert.get(panel) || [];
+	targets.forEach((element) => {
+		element.inert = false;
+	});
+	panelBackgroundInert.delete(panel);
+}
 
 function getPanelTriggers(panel: HTMLElement): HTMLElement[] {
 	const triggerIds = panel.dataset.floatingPanelTrigger
@@ -85,6 +113,21 @@ function syncFloatingPanelState(panel: HTMLElement): void {
 	}
 
 	panelOpenStates.set(panel, isOpen);
+	if (panel.id === "nav-menu-panel") {
+		if (isOpen && wasOpen !== true) {
+			setBackgroundInert(panel, true);
+			requestAnimationFrame(() => {
+				const closeButton = panel.querySelector<HTMLElement>(
+					".mobile-menu-close",
+				);
+				(closeButton || getFocusableElements(panel)[0])?.focus();
+			});
+		} else if (!isOpen && wasOpen === true) {
+			setBackgroundInert(panel, false);
+			const trigger = getPanelTriggers(panel).find(isVisible);
+			trigger?.focus();
+		}
+	}
 	if (wasOpen === true && !isOpen) {
 		panel.dispatchEvent(new Event(FLOATING_PANEL_CLOSE_EVENT));
 	}
@@ -145,15 +188,37 @@ function setFloatingPanelOpen(panel: HTMLElement, isOpen: boolean): void {
 	syncFloatingPanelState(panel);
 }
 
-function handleEscape(event: KeyboardEvent): void {
-	if (event.key !== "Escape") return;
-
+function handlePanelKeydown(event: KeyboardEvent): void {
 	const target = event.target instanceof Node ? event.target : null;
 	const openPanels = Array.from(
 		document.querySelectorAll<HTMLElement>(PANEL_SELECTOR),
 	).filter((panel) => !panel.classList.contains(CLOSED_CLASS));
+	const mobileMenu = openPanels.find(
+		(panel) => panel.id === "nav-menu-panel",
+	);
 
-	const activePanel = openPanels.find((panel) => {
+	if (event.key === "Tab" && mobileMenu) {
+		const focusable = getFocusableElements(mobileMenu);
+		if (!focusable.length) return;
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		const active = document.activeElement;
+		if (!mobileMenu.contains(active)) {
+			event.preventDefault();
+			first.focus();
+		} else if (event.shiftKey && active === first) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && active === last) {
+			event.preventDefault();
+			first.focus();
+		}
+		return;
+	}
+
+	if (event.key !== "Escape") return;
+
+	const activePanel = mobileMenu || openPanels.find((panel) => {
 		if (!target) return false;
 		return (
 			panel.contains(target) ||
@@ -213,7 +278,7 @@ export function initializeFloatingPanels(root: ParentNode = document): void {
 	}
 
 	if (!escapeListenerAttached) {
-		document.addEventListener("keydown", handleEscape);
+		document.addEventListener("keydown", handlePanelKeydown);
 		const updateOpenMenu = () => {
 			const panel = document.getElementById("nav-menu-panel");
 			if (panel && !panel.classList.contains(CLOSED_CLASS))

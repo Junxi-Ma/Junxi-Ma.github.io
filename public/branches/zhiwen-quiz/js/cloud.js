@@ -133,10 +133,11 @@ export function createCloudController(options = {}) {
 			const state = getState();
 			const owner = getOwner();
 			const activeOwner = runtime.activeFor || (runtime.user && owner === runtime.user.id ? owner : "");
+			const previousOwner = activeOwner || owner;
 			const previousSlice = captureProgressSlice(state);
-			if (activeOwner && activeOwner !== user.id) {
-				await snapshotSave(accountSnapshotKey(activeOwner), previousSlice);
-			} else if (!owner || owner !== user.id) {
+			if (previousOwner && previousOwner !== user.id) {
+				await snapshotSave(accountSnapshotKey(previousOwner), previousSlice);
+			} else if (!previousOwner) {
 				await snapshotSave(GUEST_SNAPSHOT, previousSlice);
 			}
 
@@ -379,6 +380,8 @@ export function createCloudController(options = {}) {
 				if (!sb) {
 					runtime.lastError = "云端客户端加载失败，本机记录仍可离线使用。";
 					emit({ reason: "client-error", applied: false });
+					initializePromise = null;
+					runtime.initialized = false;
 					return controller.getStatus();
 				}
 				runtime.sb = sb;
@@ -415,6 +418,8 @@ export function createCloudController(options = {}) {
 			} catch (error) {
 				runtime.lastError = friendlyAuthError(error);
 				emit({ reason: "init-error", applied: false });
+				initializePromise = null;
+				runtime.initialized = false;
 			}
 			return controller.getStatus();
 		})();

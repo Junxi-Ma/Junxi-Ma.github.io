@@ -80,10 +80,14 @@ export class ChessGame {
   captured() {
     const start = { p: 8, n: 2, b: 2, r: 2, q: 1 };
     const cnt = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
-    for (const row of this.g.board())
-      for (const p of row) if (p && p.type !== 'k') cnt[p.color][p.type]++;
-    for (const c of ['w', 'b'])
-      for (const t of ['p', 'n', 'b', 'r', 'q']) cnt[c][t] = Math.max(0, start[t] - cnt[c][t]);
+    for (const move of this.g.history({ verbose: true })) {
+      if (!move.captured) continue;
+      const color = move.color === 'w' ? 'b' : 'w';
+      cnt[color][move.captured] = Math.min(
+        start[move.captured] || 0,
+        cnt[color][move.captured] + 1,
+      );
+    }
     return cnt;
   }
 

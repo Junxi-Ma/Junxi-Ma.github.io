@@ -93,6 +93,9 @@ let isMobileWidth = $state(
 let isMobileViewport = $state(
 	typeof window !== "undefined" ? window.innerWidth < 1024 : false,
 );
+let isTinyScreen = $state(
+	typeof window !== "undefined" ? window.innerWidth < 380 : false,
+);
 let isSwitching = $state(false);
 let wavesEnabled = $state(true);
 const defaultWavesEnabled = getDefaultWavesEnabled();
@@ -472,6 +475,7 @@ function checkScreenSize() {
 	isSmallScreen = window.innerWidth < 1200;
 	isMobileWidth = window.innerWidth < 780;
 	isMobileViewport = window.innerWidth < 1024;
+	isTinyScreen = window.innerWidth < 380;
 	// 低于380px强制网格模式
 	if (window.innerWidth < 380 && currentLayout === "list") {
 		currentLayout = "grid";
@@ -506,12 +510,17 @@ function refreshAllRangeProgress() {
 	});
 }
 
-function switchLayout() {
-	if (!mounted || isSwitching) return;
+function switchLayout(target: "list" | "grid") {
+	if (!mounted || isSwitching || currentLayout === target) return;
+	if (target === "list" && isTinyScreen) return;
 
 	isSwitching = true;
-	currentLayout = currentLayout === "list" ? "grid" : "list";
-	localStorage.setItem("postListLayout", currentLayout);
+	currentLayout = target;
+	try {
+		localStorage.setItem("postListLayout", currentLayout);
+	} catch {
+		/* 隐私模式下仍允许本次切换 */
+	}
 
 	// 触发自定义事件，通知页面布局已改变
 	const event = new CustomEvent("layoutChange", {
@@ -726,8 +735,8 @@ $effect(() => {
 					class="flex-1 btn-regular rounded-md py-2 px-3 flex items-center justify-center gap-2 active:scale-95 transition-all relative overflow-hidden"
 					class:opacity-60={currentLayout !== 'list'}
 					class:bg-(--btn-regular-bg-hover)={currentLayout === 'list'}
-					disabled={isSwitching}
-					onclick={switchLayout}
+					disabled={isSwitching || isTinyScreen}
+					onclick={() => switchLayout('list')}
 					title={i18n(I18nKey.postListLayoutList)}
 				>
 					<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -741,7 +750,7 @@ $effect(() => {
 					class:opacity-60={currentLayout !== 'grid'}
 					class:bg-(--btn-regular-bg-hover)={currentLayout === 'grid'}
 					disabled={isSwitching}
-					onclick={switchLayout}
+					onclick={() => switchLayout('grid')}
 					title={i18n(I18nKey.postListLayoutGrid)}
 				>
 					<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">

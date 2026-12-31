@@ -342,11 +342,13 @@ const wallpaperPosition = state.isFullscreenMode
                 isPlaying: false,
                 autoPlayTimer: null,
                 touchStartX: 0,
-                touchEndX: 0
+                touchEndX: 0,
+                touchActive: false
             };
 
             function startAutoPlay() {
                 stopAutoPlay();
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
                 if (!isCarouselEnabled()) return;
                 if (!isBannerWallpaperMode()) return;
 
@@ -368,9 +370,16 @@ const wallpaperPosition = state.isFullscreenMode
                 }
             }
 
+            function isInteractiveTarget(target) {
+                return target instanceof Element && Boolean(
+                    target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="slider"]')
+                );
+            }
+
             // 键盘控制
             document.addEventListener('keydown', function(e) {
                 if (!isBannerWallpaperMode() || !isCarouselEnabled()) return;
+                if (e.ctrlKey || e.metaKey || e.altKey || isInteractiveTarget(e.target)) return;
                 if (e.key === 'ArrowRight') {
                     var slides = getVisibleSlides();
                     changeToSlide(getCurrentIndex(slides) + 1);
@@ -385,10 +394,13 @@ const wallpaperPosition = state.isFullscreenMode
 
             // 触屏滑动
             document.addEventListener('touchstart', function(e) {
+                if (!isBannerWallpaperMode() || !isCarouselEnabled() || isInteractiveTarget(e.target)) return;
+                appState.touchActive = true;
                 appState.touchStartX = e.changedTouches[0].screenX;
             }, { passive: true });
             document.addEventListener('touchend', function(e) {
-                if (!isBannerWallpaperMode() || !isCarouselEnabled()) return;
+                if (!appState.touchActive || !isBannerWallpaperMode() || !isCarouselEnabled()) return;
+                appState.touchActive = false;
                 appState.touchEndX = e.changedTouches[0].screenX;
                 var diff = appState.touchEndX - appState.touchStartX;
                 if (Math.abs(diff) > 50) {

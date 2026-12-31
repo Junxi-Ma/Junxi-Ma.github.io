@@ -260,7 +260,7 @@
         try {
           const value = JSON.parse(text);
           if (format) {
-            const space = indent === '\\t' ? '\t' : Number(indent);
+            const space = indent === '\t' ? '\t' : Number(indent);
             text = JSON.stringify(value, null, space);
             input.value = text;
           }

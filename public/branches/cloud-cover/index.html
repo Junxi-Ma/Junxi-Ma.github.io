@@ -618,7 +618,10 @@
     /* ROI 交互层：覆盖在画布上，拖动选区 */
     .roi-overlay {
       position: absolute;
-      inset: 0;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
       touch-action: none;
       z-index: 2;
     }
@@ -672,6 +675,14 @@
       opacity: 0;
       width: 0;
       height: 0;
+    }
+    .m3-switch input:focus-visible + .switch-slider {
+      outline: 2px solid var(--g-blue);
+      outline-offset: 3px;
+    }
+    #thSlider:focus-visible {
+      outline: 2px solid var(--g-blue);
+      outline-offset: 3px;
     }
     .switch-slider {
       position: absolute;
@@ -1290,9 +1301,9 @@
                 <span style="font-size:11px;color:var(--g-blue);">AI 优先推荐</span>
               </div>
               <div class="segmented-control">
-                <label class="segment-btn is-disabled" id="lblEngAI" title="AI 模型加载中，就绪后自动启用">
-                  <input type="radio" name="engine" value="ai" id="engAI" disabled>
-                  <span id="engAIText">✨ U-Net（模型加载中…）</span>
+                <label class="segment-btn" id="lblEngAI" title="点击后加载端侧模型">
+                  <input type="radio" name="engine" value="ai" id="engAI">
+                  <span id="engAIText">✨ U-Net（按需加载）</span>
                 </label>
                 <label class="segment-btn is-on" id="lblEngColor">
                   <input type="radio" name="engine" value="color" id="engColor" checked>
@@ -1331,7 +1342,7 @@
                   <div class="option-desc">在原图上半透明叠加云层(粉红)与地物遮挡(深灰)</div>
                 </div>
                 <label class="m3-switch">
-                  <input type="checkbox" id="showMask" checked>
+                  <input type="checkbox" id="showMask" aria-label="显示云层与地物分割掩码" checked>
                   <span class="switch-slider"></span>
                 </label>
               </div>
@@ -1344,7 +1355,7 @@
                     <div class="option-desc">双峰自动找阈值；单峰（厚云铺满/纯晴空）改用物理先验阈值，并叠加低饱和度补判暗云底</div>
                   </div>
                   <label class="m3-switch">
-                    <input type="checkbox" id="autoTh" checked>
+                    <input type="checkbox" id="autoTh" aria-label="启用 Otsu 自适应阈值" checked>
                     <span class="switch-slider"></span>
                   </label>
                 </div>
@@ -1354,7 +1365,7 @@
                     <div class="option-title">手动色差阈值 (R−B)</div>                    <span class="slider-val-tag" id="thLabel">自动</span>
                   </div>
                   <div class="slider-row">
-                    <input type="range" id="thSlider" min="-60" max="40" value="-10" step="1" disabled>
+                    <input type="range" id="thSlider" min="-60" max="40" value="-10" step="1" aria-label="手动色差阈值 R−B" disabled>
                   </div>
                   <div class="option-desc" style="margin-top:4px;">朝晚霞或重度雾霾时可手动拖动滑块修正色差判据</div>
                 </div>
@@ -1520,6 +1531,7 @@
       hudInfo.textContent = src.width + ' × ' + src.height + ' px';
       stopCam();
       syncRoiOverlayMode();
+      requestAnimationFrame(syncRoiOverlayRect);
       process();
     }
 
@@ -1673,16 +1685,19 @@
     }
 
     /* ---------- 主处理流程 ---------- */
+    var processGeneration = 0;
     function process() {
-      processAsync().then(function () { errBox.hidden = true; })
+      var generation = ++processGeneration;
+      processAsync(generation).then(function () { errBox.hidden = true; })
         .catch(function (e) {
+          if (generation !== processGeneration) return;
           errBox.textContent = '处理失败：' + (e && e.message ? e.message : e);
           errBox.hidden = false;
         });
     }
 
     var aiMs = 0;
-    async function processAsync() {
+    async function processAsync(generation) {
       if (!src.width) return;
       var t0 = performance.now();
       var w = src.width, h = src.height, n = w * h;
@@ -1720,6 +1735,7 @@
       var mask = new Uint8Array(n), engineName, modeText;
       if (engAI.checked && aiReady) {
         var m3 = await runAI(w, h);
+        if (generation !== processGeneration) return;
         for (i = 0; i < n; i++) mask[i] = inRoi[i] ? m3[i] : 0;
         engineName = 'U-Net 深度学习';
         modeText = '端侧耗时 ' + aiMs.toFixed(0) + ' ms';
@@ -1735,6 +1751,7 @@
       lastMask = mask;
       lastRoi = inRoi;
       lastCx = cx; lastCy = cy; lastR = r; lastShape = shape; lastRect = rect;
+      syncRoiOverlayRect();
 
       // 3) 云量统计
       var cloudN = 0, skyN = 0, obsN = 0;
@@ -1892,13 +1909,29 @@
     function roiDragEnd() { if (roiDrag) { roiDrag = null; process(); } }
     roiOverlay.addEventListener('pointerup', roiDragEnd);
     roiOverlay.addEventListener('pointercancel', roiDragEnd);
+    function syncRoiOverlayRect() {
+      if (!stageWrapper || !view.width || !view.height) return;
+      var r = view.getBoundingClientRect();
+      var p = stageWrapper.getBoundingClientRect();
+      roiOverlay.style.left = Math.max(0, r.left - p.left) + 'px';
+      roiOverlay.style.top = Math.max(0, r.top - p.top) + 'px';
+      roiOverlay.style.width = Math.max(0, Math.min(p.width, r.width)) + 'px';
+      roiOverlay.style.height = Math.max(0, Math.min(p.height, r.height)) + 'px';
+    }
     function syncRoiOverlayMode() {
       roiOverlay.classList.toggle('roi-full', roiState.shape === 'full' || !src.width);
       if (roiState.shape === 'full' || !src.width) roiOverlay.style.cursor = 'default';
+      syncRoiOverlayRect();
+    }
+    window.addEventListener('resize', function () { requestAnimationFrame(syncRoiOverlayRect); });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(function () { requestAnimationFrame(syncRoiOverlayRect); }).observe(view);
     }
 
     /* ---------- 实时摄像头 ---------- */
+    var camPending = false, camRequest = 0;
     btnCam.onclick = function () {
+      if (camPending) return;
       if (stream) { stopCam(); return; }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         alert('当前环境（file:// 直接打开）不允许调用摄像头。\n' +
@@ -1906,21 +1939,36 @@
               '（手机端可直接点【相机拍摄】调用系统相机）');
         return;
       }
+      var request = ++camRequest;
+      camPending = true;
+      btnCam.disabled = true;
       navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false
       }).then(function (s) {
+        if (request !== camRequest) {
+          s.getTracks().forEach(function (t) { t.stop(); });
+          return;
+        }
+        camPending = false;
+        btnCam.disabled = false;
         stream = s; video.srcObject = s;
         video.hidden = false; btnShot.hidden = false;
         btnCam.innerHTML = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor"><path d="M6 6h12v12H6z"/></svg> 关闭摄像头';
         btnCam.classList.add('btn-danger');
         return video.play();
       }).catch(function (err) {
+        if (request !== camRequest) return;
+        camPending = false;
+        btnCam.disabled = false;
         alert('摄像头打开失败：' + err.message);
         stopCam();
       });
     };
     btnShot.onclick = function () { setSource(video); };
     function stopCam() {
+      camRequest++;
+      camPending = false;
+      btnCam.disabled = false;
       if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
       video.hidden = true; btnShot.hidden = true;
       btnCam.innerHTML = '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg> 实时摄像头';
@@ -1943,7 +1991,12 @@
     }
     var engineRadios = document.querySelectorAll('input[name="engine"]');
     for (var k = 0; k < engineRadios.length; k++) {
-      engineRadios[k].onchange = function () { syncSegHighlight(); toggleColorOpts(); process(); };
+      engineRadios[k].onchange = function () {
+        if (this.value === 'ai' && !aiReady) ensureAI();
+        syncSegHighlight();
+        toggleColorOpts();
+        process();
+      };
     }
     /* ROI 形状切换 */
     var roiRadios = document.querySelectorAll('input[name="roishape"]');
@@ -1981,7 +2034,7 @@
       if (!autoTh.checked) process();
     };
     syncSegHighlight();
-    engAIText.textContent = '✨ U-Net（模型加载中…）';
+    engAIText.textContent = '✨ U-Net（按需加载）';
     syncRoiOverlayMode();
 
     /* Technical Docs Tabs Switching */
@@ -1997,8 +2050,6 @@
         }
       };
     }
-
-    initAI();
 
     /* ---------- AI 模型推理 (256x256 U-Net) ---------- */
     var ortSession = null, aiReady = false;
@@ -2097,11 +2148,30 @@
         return realFetch.apply(window, arguments);
       };
     }
+    var aiInitStarted = false;
+    function ensureAI() {
+      if (aiInitStarted) return;
+      aiInitStarted = true;
+      initAI();
+    }
     async function initAI() {
+      engAI.disabled = true;
       lblEngAI.title = 'AI 模型加载中，就绪后自动启用';
+      engAIText.textContent = '✨ U-Net（模型加载中…）';
+      syncSegHighlight();
       if (!window.ort) {
         var ok = await loadScript('model/ort.min.js?v=1');
-        if (!ok || !window.ort) { setAiStatus('未找到 ort.min.js', false); engAIText.textContent = '✨ U-Net（不可用）'; return; }
+        if (!ok || !window.ort) {
+          setAiStatus('未找到 ort.min.js', false);
+          engAIText.textContent = '✨ U-Net（不可用）';
+          engAI.disabled = false;
+          engAI.checked = false;
+          engColor.checked = true;
+          syncSegHighlight();
+          toggleColorOpts();
+          process();
+          return;
+        }
       }
       try {
         if (!window.ORT_WASM_B64) await loadScript('model/ort_wasm_b64.js?v=1');
@@ -2125,6 +2195,12 @@
       } catch (e) {
         setAiStatus('离线模型不可用', false);
         engAIText.textContent = '✨ U-Net（不可用）';
+        engAI.disabled = false;
+        engAI.checked = false;
+        engColor.checked = true;
+        syncSegHighlight();
+        toggleColorOpts();
+        process();
       }
     }
 

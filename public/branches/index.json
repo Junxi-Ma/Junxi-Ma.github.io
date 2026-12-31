@@ -45,6 +45,15 @@
       "tags": ["天气学原理"],
       "icon": "🛰️",
       "order": 4
+    },
+    {
+      "folder": "story-library",
+      "url": "branches/story-library/index.html",
+      "title": "纸间 · 文游书柜",
+      "description": "一间暖色纸感文字游戏书柜，收藏独立创作者的故事，支持本地与登录后的云存档。",
+      "tags": ["文字冒险", "阅读", "悬疑"],
+      "icon": "📚",
+      "order": 5
     }
   ]
 }

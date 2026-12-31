@@ -4,6 +4,7 @@
  * @author: CuteLeaf <xiaye@msn.com>
  */
 import { Marked } from "marked";
+import sanitizeHtml from "sanitize-html";
 
 interface MemoAttachment {
 	name: string;
@@ -57,12 +58,19 @@ export interface DynamicEntry {
  * 图片由 extractImages 单独提取并追加到内容后，故此处直接渲染为空
  */
 const memosMarked = new Marked({ gfm: true, breaks: true });
+function escapeAttribute(value: string): string {
+	return String(value).replace(/[&<>"']/g, (char) =>
+		({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] || char,
+	);
+}
+
 memosMarked.use({
 	renderer: {
 		link({ href, title, tokens }) {
 			const text = this.parser.parseInline(tokens);
-			const titleAttr = title ? ` title="${title}"` : "";
-			return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
+			const safeHref = /^(https?:|mailto:)/i.test(href) ? href : "#";
+			const titleAttr = title ? ` title="${escapeAttribute(title)}"` : "";
+			return `<a href="${escapeAttribute(safeHref)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
 		},
 		image() {
 			return "";
@@ -75,7 +83,22 @@ memosMarked.use({
  * 图片语法由 marked 的 image 渲染器置空，避免重复渲染
  */
 function markdownToHtml(markdown: string): string {
-	return memosMarked.parse(markdown) as string;
+	return sanitizeHtml(memosMarked.parse(markdown) as string, {
+		allowedTags: [
+			"p", "br", "strong", "em", "del", "code", "pre", "blockquote",
+			"ul", "ol", "li", "a", "span",
+		],
+		allowedAttributes: {
+			a: ["href", "title", "target", "rel"],
+		},
+		allowedSchemes: ["http", "https", "mailto"],
+		transformTags: {
+			a: sanitizeHtml.simpleTransform("a", {
+				target: "_blank",
+				rel: "noopener noreferrer",
+			}),
+		},
+	});
 }
 
 /**

@@ -33,6 +33,7 @@ declare global {
 			toc: HTMLElement | null;
 			manager: ITOCManager | null;
 			prevScroll: number;
+			prevPath: string;
 			isImmersive: boolean;
 		};
 		toggleImmersiveReading: () => void;

@@ -75,7 +75,15 @@ let message = $state("");
 let isError = $state(false);
 let submitting = $state(false);
 
+function removeBootVeil() {
+	if (typeof document !== "undefined") {
+		document.querySelector(".sg-veil-boot")?.remove();
+	}
+}
+
 function openGate() {
+	removeBootVeil();
+	password = "";
 	phase = "open";
 	writeCache("open");
 	// 解除 <head> 里首帧钩子设下的隐藏（见 Layout.astro 的 data-gate-check）。
@@ -86,6 +94,7 @@ function openGate() {
 }
 
 function showGate() {
+	removeBootVeil();
 	phase = "login";
 	writeCache("login");
 	if (typeof document !== "undefined") {
@@ -161,6 +170,7 @@ async function decide(sb: any) {
 }
 
 onMount(() => {
+	removeBootVeil();
 	// 初始阶段就是 open（缓存命中）时，确保 <head> 钩子设下的隐藏已解除。
 	// 缓存刚好过期、但 head 与组件判断不一致时，这一步能兜住。
 	if (phase === "open") {

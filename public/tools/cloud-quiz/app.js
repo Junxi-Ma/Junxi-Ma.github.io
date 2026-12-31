@@ -115,6 +115,13 @@ const CQ_BANK_TYPES = ['stmt', 'cause', 'proverb', 'angle', 'scene'];
 function makeQuestion(type, genusIds, targetSpecies, targetGenus) {
   const genera = CLOUD_GENERA.filter(g => genusIds.includes(g.id));
   const species = CLOUD_SPECIES.filter(s => genusIds.includes(s.genus));
+  const scopeNames = new Set(species.map(s => s.cn));
+  const pickScoped = (entries, targetId) => {
+    if (targetId) return entries.find(x => x.id === targetId);
+    const scoped = entries.filter(x => scopeNames.has(x.cn));
+    const pool = scoped.length ? scoped : entries;
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
   const q = { type, answered: false };
   let opts, answerVal, prompt, sub = '', explain;
 
@@ -221,8 +228,7 @@ function makeQuestion(type, genusIds, targetSpecies, targetGenus) {
       sub = '单选题';
     }
   } else if (type === 'proverb') {
-    const entry = (targetSpecies && CQ_PROVERBS.find(x => x.id === targetSpecies))
-      || CQ_PROVERBS[Math.floor(Math.random() * CQ_PROVERBS.length)];
+    const entry = pickScoped(CQ_PROVERBS, targetSpecies);
     q.targetId = entry.id;
     prompt = entry.p;
     sub = '这句谚语说的是哪种云？';
@@ -230,8 +236,7 @@ function makeQuestion(type, genusIds, targetSpecies, targetGenus) {
     answerVal = entry.cn;
     explain = `${entry.cn}（${entry.abbr}）。${entry.why}`;
   } else if (type === 'angle') {
-    const entry = (targetSpecies && CQ_ANGLES.find(x => x.id === targetSpecies))
-      || CQ_ANGLES[Math.floor(Math.random() * CQ_ANGLES.length)];
+    const entry = pickScoped(CQ_ANGLES, targetSpecies);
     q.targetId = entry.id;
     prompt = entry.q;
     sub = '单选题：波状家族靠视张角大小区分';
@@ -239,8 +244,7 @@ function makeQuestion(type, genusIds, targetSpecies, targetGenus) {
     answerVal = entry.cn;
     explain = `${entry.cn}（${entry.abbr}）。${entry.why}`;
   } else if (type === 'scene') {
-    const entry = (targetSpecies && CQ_SCENES.find(x => x.id === targetSpecies))
-      || CQ_SCENES[Math.floor(Math.random() * CQ_SCENES.length)];
+    const entry = pickScoped(CQ_SCENES, targetSpecies);
     q.targetId = entry.id;
     q.sceneSvg = entry.svg();
     prompt = '图中是哪种云？';
@@ -639,7 +643,11 @@ const Quiz = {
 function switchTab(tab) {
   $('cq-learn-wrap').hidden = tab !== 'learn';
   $('cq-quiz-wrap').hidden = tab !== 'quiz';
-  document.querySelectorAll('.cq-tab').forEach(b => b.classList.toggle('is-active', b.dataset.tab === tab));
+  document.querySelectorAll('.cq-tab').forEach(b => {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-selected', String(active));
+  });
 }
 
 function refreshStats() {

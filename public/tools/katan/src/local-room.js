@@ -153,7 +153,7 @@ export class RoomCore {
       }
     } else {
       // 满 8 席或主动要求观战时，直接以观众身份进来，不占玩家位
-      const asSpectator = kind === 'spectator' || room.mode === 'ai-only' || room.players.length >= 8;
+      const asSpectator = kind === 'spectator' || Boolean(room.game) || room.mode === 'ai-only' || room.players.length >= 8;
       pl = {
         seatId,
         name: String(name || '玩家').trim().slice(0, 12) || '玩家',
@@ -183,6 +183,10 @@ export class RoomCore {
     if (!msg || typeof msg !== 'object') return { error: '无效消息' };
     // join 必须排在座位检查之前：新玩家此刻还不在名单里。
     if (msg.type === 'join') {
+      const existing = this.findSeat(seatId);
+      if (room.password && !existing && String(msg.password || '') !== room.password) {
+        return { error: '房间密码错误' };
+      }
       this.join({ seatId, name: msg.name, kind: msg.kind });
       return {};
     }

@@ -13,6 +13,12 @@ export const SEED_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const RETIRED_SEED_BANK_IDS = ["military-topography"];
 const RETIRED_SEED_ID_SET = new Set(RETIRED_SEED_BANK_IDS);
 
+function cloneValue(value) {
+	return typeof structuredClone === "function"
+		? structuredClone(value)
+		: JSON.parse(JSON.stringify(value));
+}
+
 export const DEFAULT_SETTINGS = {
 	theme: "cinnabar",
 	background: "mountain",
@@ -268,8 +274,18 @@ function migrateState(input) {
 export async function loadState() {
 	let stored = null;
 	let storage = "indexeddb";
+	let localBackup = null;
 	try {
 		stored = await idbGet(STATE_KEY);
+		localBackup = readLocalState();
+		const storedBanks = Array.isArray(stored?.banks) ? stored.banks.length : 0;
+		const localBanks = Array.isArray(localBackup?.banks) ? localBackup.banks.length : 0;
+		if (!stored || (storedBanks === 0 && localBanks > 0)) {
+			if (localBackup) {
+				stored = localBackup;
+				storage = "localstorage";
+			}
+		}
 	} catch {
 		storage = "localstorage";
 		stored = readLocalState();
@@ -287,8 +303,7 @@ let saveChain = Promise.resolve();
 let lastWriteAt = 0;
 
 export function persistState(state) {
-	const snapshot =
-		typeof structuredClone === "function" ? structuredClone(state) : JSON.parse(JSON.stringify(state));
+	const snapshot = cloneValue(state);
 	const localOk = writeLocalState(snapshot);
 	saveChain = saveChain
 		.catch(() => {})
@@ -312,7 +327,17 @@ export async function clearStoredState() {
 		/* ignore */
 	}
 	try {
-		localStorage.removeItem(LOCAL_KEY);
+		for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+			const key = localStorage.key(index) || "";
+			if (
+				key === LOCAL_KEY ||
+				key === "zhiwen-quiz-progress-owner-v1" ||
+				key.startsWith("zhiwen-progress:") ||
+				key.startsWith(SNAPSHOT_LOCAL_PREFIX)
+			) {
+				localStorage.removeItem(key);
+			}
+		}
 	} catch {
 		/* ignore */
 	}
@@ -397,7 +422,7 @@ function mergeSeedQuestionMetadata(existing, incoming, previousVersion) {
 	// v3 only restores missing rubrics. Preserve local corrections and deleted questions.
 	if (incoming.keywords && !existing.keywords && existing.type === incoming.type &&
 		existing.stem === incoming.stem && existing.answerText === incoming.answerText) {
-		merged.keywords = structuredClone(incoming.keywords);
+		merged.keywords = cloneValue(incoming.keywords);
 	}
 	if (previousVersion >= 2) return merged;
 	for (const key of [
@@ -409,7 +434,7 @@ function mergeSeedQuestionMetadata(existing, incoming, previousVersion) {
 		"tags",
 	]) {
 		if (incoming[key] !== undefined) {
-			merged[key] = structuredClone(incoming[key]);
+			merged[key] = cloneValue(incoming[key]);
 		}
 	}
 	return merged;

@@ -284,6 +284,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
      siteConfig.imageOptimization.noReferrerDomains.length > 0 && (
       <script
         is:inline
+        data-swup-ignore-script
         define:vars={{
           noReferrerDomains: JSON.stringify(
             siteConfig.imageOptimization.noReferrerDomains
@@ -533,8 +534,34 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
       })();
     </script>
     <style is:inline>
-      html[data-gate-check="check"] body > :not(.sg-veil) {
+      html[data-gate-check="check"] body > :not(.sg-veil):not(astro-island:has(.sg-veil)) {
         visibility: hidden;
+      }
+      .sg-veil-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: var(--page-bg, #f7f7f7);
+        color: var(--deep-text, #334155);
+        font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .sg-boot-spinner {
+        width: 22px;
+        height: 22px;
+        border: 2px solid var(--btn-regular-bg, #dbe3e8);
+        border-top-color: var(--primary, #0ea47a);
+        border-radius: 50%;
+        animation: sg-boot-spin 0.8s linear infinite;
+      }
+      html[data-gate-check="open"] .sg-veil-boot {
+        display: none;
+      }
+      @keyframes sg-boot-spin {
+        to { transform: rotate(360deg); }
       }
     </style>
   </head>
@@ -588,6 +615,11 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
     <ConfigCarrier />
     <MusicManager />
     <slot />
+
+    <div class="sg-veil sg-veil-boot" role="status" aria-live="polite">
+      <span class="sg-boot-spinner" aria-hidden="true"></span>
+      <span>正在检查访问权限…</span>
+    </div>
 
     <!-- 全站门禁：client:only 是因为它要读 localStorage 与 location，
          并且要在浏览器里同步裁决。放行时不渲染任何 DOM。

@@ -27,6 +27,8 @@ export class TOCManager {
 	private contentId: string;
 	private indicatorId: string;
 	private scrollOffset: number;
+	private readonly boundHandleClick = (event: Event) =>
+		this.handleClick(event);
 
 	constructor(config: TOCConfig) {
 		this.contentId = config.contentId;
@@ -306,6 +308,9 @@ export class TOCManager {
 		const targetElement = document.getElementById(id);
 
 		if (targetElement) {
+			if (id) {
+				history.replaceState(history.state, "", `#${encodeURIComponent(id)}`);
+			}
 			const targetTop =
 				targetElement.getBoundingClientRect().top +
 				window.pageYOffset -
@@ -315,6 +320,9 @@ export class TOCManager {
 				top: targetTop,
 				behavior: "smooth",
 			});
+			window.setTimeout(() => {
+				window.tocInternalNavigation = false;
+			}, 0);
 		}
 	}
 
@@ -350,7 +358,8 @@ export class TOCManager {
 	 */
 	public bindClickEvents(): void {
 		this.tocItems.forEach((item) => {
-			item.addEventListener("click", this.handleClick.bind(this));
+			item.removeEventListener("click", this.boundHandleClick);
+			item.addEventListener("click", this.boundHandleClick);
 		});
 	}
 
@@ -358,6 +367,9 @@ export class TOCManager {
 	 * 清理
 	 */
 	public cleanup(): void {
+		this.tocItems.forEach((item) => {
+			item.removeEventListener("click", this.boundHandleClick);
+		});
 		if (this.observer) {
 			this.observer.disconnect();
 			this.observer = null;

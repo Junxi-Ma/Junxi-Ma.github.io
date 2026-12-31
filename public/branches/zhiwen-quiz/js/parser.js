@@ -240,15 +240,18 @@ function getAnswerKeys(raw, options) {
 
 	const matched = [];
 	for (const value of values) {
-		const direct = [...value].filter((char) => optionKeys.has(char));
-		if (direct.length) {
-			matched.push(...direct);
+		const option = options.find(
+			(item) => normalizeKey(cleanText(item.text)) === value,
+		);
+		if (option) {
+			matched.push(option.key);
 			continue;
 		}
-		const option = options.find(
-			(item) => cleanText(item.text).toLowerCase() === value.toLowerCase(),
-		);
-		if (option) matched.push(option.key);
+		if (/^[A-H]+$/.test(value)) {
+			for (const char of value) {
+				if (optionKeys.has(char)) matched.push(char);
+			}
+		}
 	}
 
 	let keys = [...new Set(matched)];
@@ -558,6 +561,15 @@ export function normalizeBank(rawInput, defaults = {}) {
 	const questions = questionInput
 		.map((question, index) => normalizeQuestion(question, index, { ...defaults, figures }))
 		.filter((question) => question.stem);
+	const seenQuestionIds = new Map();
+	for (const question of questions) {
+		const baseId = question.id || makeId("q");
+		let nextId = baseId;
+		let suffix = 2;
+		while (seenQuestionIds.has(nextId)) nextId = `${baseId}-${suffix++}`;
+		question.id = nextId;
+		seenQuestionIds.set(nextId, true);
+	}
 	for (const question of questions) {
 		if (question.sources.some((source) => /^原卷第\d+页$/.test(source))) {
 			const cleaned = question.sources.filter((source) => !/^原卷第\d+页$/.test(source));
@@ -816,6 +828,7 @@ export function parseTextQuestions(source, options = {}) {
 	let current = null;
 	let sectionType = "";
 	let sectionCategory = "";
+	let previousBlank = false;
 
 	const flush = () => {
 		if (!current) return;
@@ -826,6 +839,11 @@ export function parseTextQuestions(source, options = {}) {
 	for (const rawLine of lines) {
 		const line = rawLine.trimEnd();
 		const trimmed = line.trim();
+		if (!trimmed) {
+			if (current) current.lines.push(line);
+			previousBlank = true;
+			continue;
+		}
 		const explicitSectionCategory = trimmed.match(
 			/^##\s*(?:章节|分类|单元)\s*[:：]\s*(.+)$/,
 		);
@@ -854,7 +872,24 @@ export function parseTextQuestions(source, options = {}) {
 			continue;
 		}
 
-		if (looksLikeQuestionStart(trimmed)) {
+		if (current) {
+			const fieldHeader = trimmed.match(FIELD_RE);
+			if (fieldHeader) {
+				const key = fieldHeader[1];
+				if (/^(答案|正确答案|参考答案)$/.test(key)) current.field = "answer";
+				else if (/^(解析|答案解析|分析|详解)$/.test(key)) current.field = "explanation";
+				else if (/^(备注|校对|更正|说明)$/.test(key)) current.field = "note";
+				else if (key === "题型") current.field = "stem";
+				else if (/^(分类|章节|单元|来源|关键词|标签)$/.test(key)) current.field = "other";
+			}
+		}
+		const answerListContinuation =
+			current &&
+			!previousBlank &&
+			["answer", "explanation", "note"].includes(current.field) &&
+			/^\d+\s*[.、．]/.test(trimmed);
+
+		if (looksLikeQuestionStart(trimmed) && !answerListContinuation) {
 			flush();
 			let rest = trimmed;
 			let type = sectionType;
@@ -878,8 +913,10 @@ export function parseTextQuestions(source, options = {}) {
 				number,
 				type: options.defaultType || type,
 				category: sectionCategory,
+				field: "stem",
 				lines: [rest],
 			};
+			previousBlank = false;
 			continue;
 		}
 
@@ -889,12 +926,15 @@ export function parseTextQuestions(source, options = {}) {
 					number: blocks.length + 1,
 					type: options.defaultType || sectionType,
 					category: sectionCategory,
+					field: "stem",
 					lines: [trimmed],
 				};
 			}
+			previousBlank = false;
 			continue;
 		}
 		current.lines.push(line);
+		previousBlank = false;
 	}
 	flush();
 
@@ -1655,7 +1695,15 @@ function localName(element) {
 export async function extractDocxText(file) {
 	const { strFromU8, unzipSync } = await import("../vendor/fflate.mjs");
 	const bytes = new Uint8Array(await file.arrayBuffer());
+	if (bytes.byteLength > 30 * 1024 * 1024) {
+		throw new Error("DOCX 文件超过 30 MB，请拆分或压缩后再导入。");
+	}
 	const archive = unzipSync(bytes);
+	const entries = Object.values(archive);
+	const totalBytes = entries.reduce((sum, entry) => sum + (entry?.byteLength || 0), 0);
+	if (entries.length > 5000 || totalBytes > 80 * 1024 * 1024) {
+		throw new Error("DOCX 内部内容过大或结构异常，已拒绝解压以避免浏览器内存不足。");
+	}
 	const documentBytes = archive["word/document.xml"];
 	if (!documentBytes) throw new Error("未找到 word/document.xml，可能不是有效的 DOCX 文件。");
 	const doc = parseXml(strFromU8(documentBytes), "DOCX");
@@ -1730,7 +1778,15 @@ function columnNumber(reference) {
 export async function extractXlsxRows(file) {
 	const { strFromU8, unzipSync } = await import("../vendor/fflate.mjs");
 	const bytes = new Uint8Array(await file.arrayBuffer());
+	if (bytes.byteLength > 30 * 1024 * 1024) {
+		throw new Error("XLSX 文件超过 30 MB，请拆分或压缩后再导入。");
+	}
 	const archive = unzipSync(bytes);
+	const entries = Object.values(archive);
+	const totalBytes = entries.reduce((sum, entry) => sum + (entry?.byteLength || 0), 0);
+	if (entries.length > 5000 || totalBytes > 80 * 1024 * 1024) {
+		throw new Error("XLSX 内部内容过大或结构异常，已拒绝解压以避免浏览器内存不足。");
+	}
 	const sheetEntry =
 		Object.keys(archive)
 			.filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name))
